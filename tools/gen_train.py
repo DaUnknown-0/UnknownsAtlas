@@ -172,9 +172,21 @@ FIXED = {
     # ihre Grundflaechen bildeten eine Sperre zwischen Telegraf-Tuer und Faltenbalg. Jetzt alle an die Waende: Nordwand
     # westlich der Treppe (mit Vent 9 in der Ecke), Suedwand oestlich des Dynamos; frei bleibt ein Gang y ~2,4..4,3.
     "Electrical/DivertPowerConsole/0": (3.9, 4.95),
-    "Electrical/CalibrateConsole/0": (4.6, 4.95),
-    "Electrical/UploadDataConsole/0": (5.05, 1.45),
-    "Electrical/FixWiringConsole/0": (5.75, 1.45),
+    # 04.12. (Task-Umbau, Assets/TaskRework): Kohle im Tender statt im Gepaeckraum, zweite Feuerstelle im Schlafwagen
+    # (Fuel-Kette 105 m), Vista Dome von fuenf auf vier, Dynamo Room entzerrt, Align-Schritte weiter auseinander (lagen
+    # 9 m), enge Paare abgerueckt. Die Konsole bekommt im Spiel den Raum, in dessen Flaeche sie steht (AtlasConsoleRooms).
+    "Storage/gasCanConsole/0": (19.6, 5.05),            # Tender, Kohlenbunker Nordost (wo die Feuerstelle stand)
+    "LowerEngine/FuelEngineConsole/0": (-16.4, -3.7),   # Sleeper Car, Ofen im zweiten Abteil (gegenueber der Kontrolle)
+    "Nav/FixWiringConsole/3": (-20.7, -6.5),            # Sleeper Car, Gang an der Suedwand, Westende
+    "Electrical/UploadDataConsole/0": (-24.7, 1.45),    # Conductor's Office, Suedwand zwischen Vent und Lochzange
+    "Comms/DivertPowerConsole/1": (-18.7, 4.9),         # Luggage Room, erster Kaefig (Platz des Kohlekastens)
+    "UpperEngine/AlignEngineConsole/0": (2.1, 1.45),    # Telegraph, Suedostecke neben der Tuer zum Dynamo (16 m zum Tender)
+    "Electrical/FixWiringConsole/0": (9.7, 3.5),        # Generator, vor dem Maschinensatz (Platz der Triebwerksausrichtung)
+    "Electrical/CalibrateConsole/0": (5.05, 1.45),      # Dynamo Room, Suedwand (lag 0,7 m neben der Umleitung)
+    "LowerEngine/DivertPowerConsole/1": (18.1, 3.6),    # Tender, vor dem Kohlenhaufen (lag 0,8 m neben Align)
+    "Cafeteria/DataConsole/2": (-10.0, 2.45),           # Dining Car, vor dem westlichen Tisch (lag 1,6 m vom Aschekasten)
+    "Cafeteria/GarbageConsole/2": (-8.7, 4.1),
+    "Shields/DivertPowerConsole/1": (-27.3, 1.5),       # Rear Platform, Suedwand (lag 1,8 m neben den Signallampen)
 }
 # 24.10.: alle uebrigen Konsolen bleiben auf dem Stand vom 20.10. (place_consoles verschiebt sonst ganze Raeume, sobald
 # sich eine feste Position oder ein Vent aendert). Neue Konsolen oder bewusste Umstellungen gehoeren in FIXED.
@@ -183,10 +195,10 @@ PINNED = {
     "Admin/NoOxyConsole/1": (14.4, 4.0),
     "Admin/SwipeCardConsole/0": (13.3, 1.9),
     "Admin/UploadDataConsole/0": (12.5, 4.1),
-    "Cafeteria/DataConsole/2": (-8.9, 2.5),
+    "Cafeteria/DataConsole/2": (-10.0, 2.45),
     "Cafeteria/FixWiringConsole/4": (-5.7, 4.1),
-    "Cafeteria/GarbageConsole/2": (-9.1, 4.1),
-    "Comms/DivertPowerConsole/1": (1.1, 3.7),
+    "Cafeteria/GarbageConsole/2": (-8.7, 4.1),
+    "Comms/DivertPowerConsole/1": (-18.7, 4.9),
     "Comms/FixCommsConsole/0": (-0.7, 1.4),
     "Comms/UploadDataConsole/1": (2.1, 4.9),
     "LifeSupp/CleanFilterConsole/0": (-9.5, -3.9),
@@ -194,13 +206,13 @@ PINNED = {
     "LifeSupp/GarbageConsole/0": (-11.1, -6.5),
     "LifeSupp/NoOxyConsole/0": (-5.5, -6.6),
     "LowerEngine/AlignEngineConsole/1": (18.0, 1.5),
-    "LowerEngine/DivertPowerConsole/1": (18.8, 1.7),
-    "LowerEngine/FuelEngineConsole/0": (19.6, 4.1),
+    "LowerEngine/DivertPowerConsole/1": (18.1, 3.6),
+    "LowerEngine/FuelEngineConsole/0": (-16.4, -3.7),
     "MedBay/MedBayConsole/0": (-13.9, -5.5),
     "MedBay/MedScanner/0": (-18.4, -3.5),
     "Nav/ChartCourseConsole/0": (2.7, -3.7),
     "Nav/DivertPowerConsole/1": (3.9, -5.7),
-    "Nav/FixWiringConsole/3": (4.5, -3.7),
+    "Nav/FixWiringConsole/3": (-20.7, -6.5),
     "Nav/StabilizeSteeringConsole/0": (-0.7, -6.5),
     "Nav/UploadDataConsole/0": (1.5, -5.7),
     "Reactor/LowerHandConsole/1": (23.4, 1.4),
@@ -209,12 +221,12 @@ PINNED = {
     "Reactor/UpperHandConsole/0": (23.4, 5.1),
     "Security/DivertPowerConsole/1": (-26.1, 4.7),
     "Security/FixWiringConsole/5": (-23.5, 4.5),
-    "Shields/DivertPowerConsole/1": (-27.1, 2.1),
+    "Shields/DivertPowerConsole/1": (-27.3, 1.5),
     "Shields/ShieldConsole/0": (-28.5, 3.3),
     "Storage/AirlockConsole/0": (-16.1, 4.9),
     "Storage/FixWiringConsole/1": (-20.5, 1.5),
-    "Storage/gasCanConsole/0": (-18.7, 4.9),
-    "UpperEngine/AlignEngineConsole/0": (9.7, 3.5),
+    "Storage/gasCanConsole/0": (19.6, 5.05),
+    "UpperEngine/AlignEngineConsole/0": (2.1, 1.45),
     "UpperEngine/DivertPowerConsole/1": (11.03, 4.95),
     "UpperEngine/FuelEngineConsole/0": (10.5, 1.5),
     "Weapons/DivertPowerConsole/1": (25.6, 1.5),

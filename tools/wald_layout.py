@@ -107,6 +107,25 @@ FIXED = {
     "Electrical/SwitchConsole/0": (-15.1, -8.2),    # Sicherungen im Generatorhaus
     "Comms/FixCommsConsole/0": (2.4, 14.6),         # Funkgeraet neben dem Mast
     "MedBay/MedScanner/0": (-22.5, -1.2),           # Scanner im Labor
+    # 04.12. (Task-Umbau, Assets/TaskRework): Lookout Rock, Water Works und Boathouse von fuenf auf vier Tasks.
+    # Die Konsole bekommt im Spiel den Raum, in dessen Flaeche sie steht (AtlasConsoleRooms).
+    "Nav/UploadDataConsole/0": (-22.5, -11.95),     # Ranger Office, Suedwand
+    "LifeSupp/DivertPowerConsole/1": (-19.9, -2.45),  # Field Lab, Suedwand neben der Ostecke
+    "Shields/DivertPowerConsole/1": (-12.0, 4.45),  # Field Station, Nordwand zwischen Regal und Nordausgang
+    # 04.12.: festgeschrieben wie in der eingecheckten AtlasWaldLayout.cs; die neuen festen Plaetze verschoeben sie sonst
+    "Nav/DivertPowerConsole/1": (-22.37, 16.45),
+    "Nav/FixWiringConsole/3": (-18.55, 14.22),
+    "Reactor/StartReactorConsole/2": (15.05, 16.45),
+    "Reactor/UnlockManifoldsConsole/2": (16.57, 9.55),
+    "Security/DivertPowerConsole/1": (-19.55, -10.44),
+    "Security/FixWiringConsole/5": (-24.24, -6.05),
+    "Admin/FixWiringConsole/2": (-14.95, -1.3),
+    "Admin/SwipeCardConsole/0": (-9.05, 3.69),
+    "Admin/UploadDataConsole/0": (-14.95, 3.54),
+    "LifeSupp/CleanFilterConsole/0": (11.14, 16.45),
+    "LifeSupp/GarbageConsole/0": (9.57, 10.8),
+    "Nav/ChartCourseConsole/0": (-19.96, 16.45),
+    "Nav/StabilizeSteeringConsole/0": (-26.45, 12.38),
 }
 
 # Vents: Skeld-Id -> Platz, drei Netze (keins verbindet A1/A2 oder B1/B2)

@@ -170,6 +170,7 @@ internal sealed class KeypadMechanic : IAtlasMechanic
     private InputScript _script;
     public float Progress => _typed.Length / 5f;
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
@@ -212,7 +213,7 @@ internal sealed class KeypadMechanic : IAtlasMechanic
             _typed += k.Digit;
             if (_typed.Length < 5) return;
             if (_typed == _code) { SabKit.Send(SystemTypes.LifeSupp, LifeSuppSystemType.AddUserOp | (_console & LifeSuppSystemType.ConsoleIdMask)); Done = true; }
-            else { _typed = ""; _red = 1f; }
+            else { _typed = ""; _red = 1f; Errors++; }
             return;
         }
     }

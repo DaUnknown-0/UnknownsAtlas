@@ -132,6 +132,7 @@ internal static class AtlasMuseumBuilder
         FadeProps.Clear();
         AtlasDoorCamArt.Reset();
         AtlasForeignTasks.Release();
+        AtlasConsoleRooms.Reset();
         VentArt.Clear(); SealedVentArt.Clear();
         AppDomain.CurrentDomain.SetData(AppDomainKey, null);
     }
@@ -403,8 +404,10 @@ internal static class AtlasMuseumBuilder
             SortLikePlayer(c.transform);
             DisableOwnColliders(c.gameObject);
             c.checkWalls = false;
-            if (D.Key == "museum" && key is "Security/FixWiringConsole/5" or "LifeSupp/DivertPowerConsole/1")
-                WallCheckOffsets[c.Pointer] = Vector2.down * (key == "Security/FixWiringConsole/5" ? 0.30f : 0.35f);
+            // (LifeSupp/DivertPowerConsole/1 brauchte an der Rotunden-Nordwand 0,35 m; seit 04.12. steht sie frei vor
+            // dem Werktisch der Restaurierung und nimmt den Standardtest)
+            if (D.Key == "museum" && key == "Security/FixWiringConsole/5")
+                WallCheckOffsets[c.Pointer] = Vector2.down * 0.30f;
             else if ((D.Key == "park" && key is "Admin/FixWiringConsole/2" or "Electrical/CalibrateConsole/0" or "LifeSupp/CleanFilterConsole/0" or "Storage/gasCanConsole/0" or "UpperEngine/FuelEngineConsole/0") ||
                 (D.Key == "wald" && key is "Security/FixWiringConsole/5" or "LowerEngine/FuelEngineConsole/0") ||
                 D.World is AmberhiveWorld &&
@@ -459,6 +462,11 @@ internal static class AtlasMuseumBuilder
             mc.Image = ApplyBlock(mc.gameObject, "AdminTable", mc.Image, outlineMat);
             AtlasPlugin.Logger.LogInfo($"{LogPrefix} map console '{mc.name}' -> admin table");
         }
+
+        // Raum je Konsole aus der Lage (eine Konsole darf in einem anderen Kartenraum stehen als ihrem Skeld-Raum);
+        // zieht DivertPower-Ziel, Download-Platz, Garbage-Start und Align-Raum mit. Vor AtlasForeignTasks (eigene Raeume).
+        try { AtlasConsoleRooms.Apply(ship, consoles, consoleKeys); }
+        catch (Exception e) { AtlasPlugin.Logger.LogError($"{LogPrefix} console rooms: {e}"); }
 
         foreach (var t in parked)
         {

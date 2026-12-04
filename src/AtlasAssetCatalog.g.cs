@@ -9,7 +9,7 @@ namespace UnknownsAtlas;
 
 internal static class AtlasAssetCatalog
 {
-    public const string Tag = "v19";
+    public const string Tag = "v20";
 
     public static readonly (string Name, string Res, long Size, string Sha256)[] Files =
     {
@@ -314,6 +314,7 @@ internal static class AtlasAssetCatalog
         ("task_hive_flood_1.png", "UnknownsAtlas.Maps.amberhive.task_hive_flood_1.png", 36793L, "5fa17e6975e5486327b0669e7b8a696fdf42f1d6c6877d795ebd59ee2bb67c3f"),
         ("task_hive_flood_2.png", "UnknownsAtlas.Maps.amberhive.task_hive_flood_2.png", 18925L, "e8effe3e27f0d178a263eb76f0c491d691f87e67a679c0f0f2a82f231f61fe7b"),
         ("task_hive_flood_3.png", "UnknownsAtlas.Maps.amberhive.task_hive_flood_3.png", 21516L, "f2cd1bcb9ae61ca5632b3a824628a6c3578572460329027c88a694122ea5c88d"),
+        ("task_hive_panel.png", "UnknownsAtlas.Maps.amberhive.task_hive_panel.png", 344421L, "e1056e444ffe61d100e7b8f9fdc3b8cf48905a672a1c0f39fcfd3a92e38acebe"),
         ("task_icon_dino.png", "UnknownsAtlas.Resources.task_icon_dino.png", 8838L, "ed4056f2c2d26806a9e2d2662dec392d3cec627e6dbeafd11b2e6a3ffb0d3b12"),
         ("task_icon_gem.png", "UnknownsAtlas.Resources.task_icon_gem.png", 9473L, "4b1ea7e0c4cc1ba95c534014314cfc514d897be73fcc77918309eef85bc1e4e4"),
         ("task_icon_mummy.png", "UnknownsAtlas.Resources.task_icon_mummy.png", 8039L, "51a027a60e09296031e59d1f21456d881dc4fc19b0132a9f1542c1d5696229b5"),
@@ -476,6 +477,17 @@ internal static class AtlasAssetCatalog
         ("task_trash_wrapper.png", "UnknownsAtlas.Resources.task_trash_wrapper.png", 4763L, "dfffa78da41bc4c3c345081bf9a6c384cfd43ceccd992b1b96d4dbaeacf576d1"),
         ("task_tray.png", "UnknownsAtlas.Resources.task_tray.png", 9658L, "1af0219476d2497eaae16b6320aef8954f0246132cbc6e2539769bd2ab8872df"),
         ("task_turn_hint.png", "UnknownsAtlas.Resources.task_turn_hint.png", 6732L, "6ea1f8764b3ed8866f01053169e20851cf5f2c87c4fae0ec873155bbd75e3e3f"),
+        ("task_ui_bar.png", "UnknownsAtlas.Resources.task_ui_bar.png", 1188L, "b284cd38ad9ea2fb16b02de26ab449fe7b4fdbc8cb34813389298dfcd7fc7f26"),
+        ("task_ui_bar_fill.png", "UnknownsAtlas.Resources.task_ui_bar_fill.png", 142L, "385f10ff0e1d43182bd5a6f430fcf7180f3636229e01c128f06e3a61c6f84b65"),
+        ("task_ui_dot_off.png", "UnknownsAtlas.Resources.task_ui_dot_off.png", 990L, "8d794c5b64957b85a4b8a23509629e23f0402d1b1d4460a46ea5d18547c09926"),
+        ("task_ui_dot_on.png", "UnknownsAtlas.Resources.task_ui_dot_on.png", 2253L, "e443f079751c3d03bb82843ab0f0f28c0bc59234f847e5f69916309b8c85a8f9"),
+        ("task_ui_plaque.png", "UnknownsAtlas.Resources.task_ui_plaque.png", 17528L, "30e4c7e548d9389000d1e665cbe74abcc0367d637b30cd492710ea2658fc8100"),
+        ("task_ui_plaque_hive.png", "UnknownsAtlas.Resources.task_ui_plaque_hive.png", 22010L, "d497616c292ad486d45d0334ff9576380599d6ffcf963aef70aa7dee796e0379"),
+        ("task_ui_plaque_museum.png", "UnknownsAtlas.Resources.task_ui_plaque_museum.png", 18107L, "9ecc4577dbd0beab474b34a76cccda2dfcd3723bcbef5874e4d87951d6f35ae6"),
+        ("task_ui_plaque_park.png", "UnknownsAtlas.Resources.task_ui_plaque_park.png", 22214L, "65eda1153b5129b04f0287333d84c8bef00f9c7e3814be39ef9c74adfb786d36"),
+        ("task_ui_plaque_train.png", "UnknownsAtlas.Resources.task_ui_plaque_train.png", 20965L, "b090a64accead759c3b1757b109270cb370aaa6c8340a5588a8ef006316a15cc"),
+        ("task_ui_plaque_wald.png", "UnknownsAtlas.Resources.task_ui_plaque_wald.png", 21517L, "aa070fe8e4810121e1c80b8b5a2d9d838b3716bdd28fc65fe9a233a2d50d7c1e"),
+        ("task_ui_stamp.png", "UnknownsAtlas.Resources.task_ui_stamp.png", 67644L, "fa8fac92e35c1f073806103700461e5bf1b16e69c7df1f0dc9dba742f8957168"),
         ("task_valve.png", "UnknownsAtlas.Resources.task_valve.png", 23834L, "00d1b90bf0a5a0733dba84e6c3b4e46165542d8e7a2cd784af1c1f785240586d"),
         ("task_vc_blackout_gauge.png", "UnknownsAtlas.Resources.task_vc_blackout_gauge.png", 23163L, "aa80b27371dd2909399c00da84f267dac48b9c122f8352f1f47e0bfda5951ada"),
         ("task_vc_blackout_lever.png", "UnknownsAtlas.Resources.task_vc_blackout_lever.png", 37313L, "3093bbe8110bbc3ef21788a8796bd5489b1e898e69aac44cca69bf28a3ee5b30"),

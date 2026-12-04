@@ -172,6 +172,7 @@ internal sealed class HieroMechanic : IAtlasMechanic
     private InputScript _script;
     public float Progress => _next / 10f;
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
@@ -213,7 +214,7 @@ internal sealed class HieroMechanic : IAtlasMechanic
         {
             if (!MatchKit.In(mouse, b.P, new Vector2(0.5f, 0.72f))) continue;
             if (b.Glyph == _order[_next]) { if (++_next >= 10) Done = true; }
-            else if (Array.IndexOf(_order, b.Glyph) >= _next) { _next = 0; _red = 1f; }   // falsch: alles zurueck
+            else if (Array.IndexOf(_order, b.Glyph) >= _next) { _next = 0; _red = 1f; Errors++; }   // falsch: alles zurueck
         }
     }
 
