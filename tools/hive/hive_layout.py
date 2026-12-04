@@ -140,6 +140,36 @@ FIXED = {
     "Electrical/SwitchConsole/0": (-15.9, 2.4),          # Glow Fade
     "Comms/FixCommsConsole/0": (18.4, 12.3),             # Dance Jam
     "MedBay/MedScanner/0": (8.6, -7.0),
+    # 04.12. (Task-Umbau, Assets/TaskRework), beide Fassungen: Nektarfass in die Mitte zwischen die Pressen (Fuel-Kette
+    # war 105 m), Sun Compass von fuenf auf drei, enges Paar in der Lamphouse abgerueckt. Die Konsole bekommt im Spiel
+    # den Raum, in dessen Flaeche sie steht (AtlasConsoleRooms).
+    "Storage/gasCanConsole/0": (0.0, -11.5),             # Queen's Chamber, vor dem Thron (stand im Jar Cellar)
+    "Nav/FixWiringConsole/3": (7.02, -4.03),             # Brood Nursery, Nordwestwand
+    "Nav/UploadDataConsole/0": (19.9, 1.05),             # Wax Foundry, Ostwand
+    "Electrical/UploadDataConsole/0": (-17.2, 2.5),      # Lamphouse, Nordwand (lag 1,6 m neben Calibrate)
+    # 04.12.: festgeschrieben wie in den eingecheckten Kartendateien; die neuen festen Plaetze verschoeben sie sonst
+    "Electrical/CalibrateConsole/0": (-19.27, 2.08),
+    "Electrical/DivertPowerConsole/0": (-16.09, -2.5),
+    "Shields/DivertPowerConsole/1": (14.5, -0.92),
+    "Shields/ShieldConsole/0": (16.97, 2.5),
+}
+# 04.12.: je Fassung festgeschrieben wie in den eingecheckten Kartendateien (die Automatik verteilt beide Fassungen
+# verschieden und wuerde die Raeume nach dem Task-Umbau neu ordnen). gen_hive.Variant legt sie ueber FIXED.
+FIXED_FLOORS = {
+    1: {
+        "Nav/DivertPowerConsole/1": (10.8, -12.12),
+        "Nav/ChartCourseConsole/0": (7.99, -11.84),
+        "Nav/StabilizeSteeringConsole/0": (11.51, -14.84),
+        "Storage/AirlockConsole/0": (-6.91, 8.78),
+        "Storage/FixWiringConsole/1": (-6.58, 4.8),
+    },
+    2: {
+        "Nav/DivertPowerConsole/1": (7.99, -11.84),
+        "Nav/ChartCourseConsole/0": (10.39, -11.82),
+        "Nav/StabilizeSteeringConsole/0": (6.74, -13.64),
+        "Storage/AirlockConsole/0": (-6.58, 4.8),
+        "Storage/FixWiringConsole/1": (-11.4, 4.76),
+    },
 }
 
 VENTS = {

@@ -183,6 +183,8 @@ public sealed class AtlasMapDef
             { TaskTypes.ResetReactor, "alarm" }, { TaskTypes.RestoreOxy, "climatefail" },
             { TaskTypes.FixLights, "fusebox" }, { TaskTypes.FixComms, "cctv" },
         },
+        // Titelschild der Minispiele (AtlasTaskUi) in der Kartenvariante
+        TaskArt = new() { { "task_ui_plaque.png", "task_ui_plaque_museum.png" } },
     };
 
     /// <summary>Moonlight Carnival (docs/PARK_KONZEPT.md), Karte aus tools/gen_park.py, Minispiel-Grafik aus
@@ -281,6 +283,8 @@ public sealed class AtlasMapDef
             { "blackout:task_fuse_ok.png", "task_park_bulb_ok.png" }, { "blackout:task_fuse_dead.png", "task_park_bulb_dead.png" },
             { "blackout:task_fuse_new.png", "task_park_bulb_new.png" },
             { "feedback:task_dish.png", "task_park_speaker.png" },
+            // Titelschild der Minispiele (AtlasTaskUi)
+            { "task_ui_plaque.png", "task_ui_plaque_park.png" },
         };
         for (int k = 0; k < 10; k++) a[$"ridekeys:task_glyph{k}.png"] = $"task_park_glyph{k}.png";
         return a;
@@ -345,5 +349,7 @@ public sealed class AtlasMapDef
             { TaskTypes.ResetReactor, "fire" }, { TaskTypes.RestoreOxy, "waterworks" },
             { TaskTypes.FixLights, "breakers" }, { TaskTypes.FixComms, "antenna" },
         },
+        // Titelschild der Minispiele (AtlasTaskUi) in der Kartenvariante
+        TaskArt = new() { { "task_ui_plaque.png", "task_ui_plaque_wald.png" } },
     };
 }

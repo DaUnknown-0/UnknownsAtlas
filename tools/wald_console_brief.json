@@ -145,10 +145,10 @@
  ],
  [
   "LifeSupp/DivertPowerConsole/1",
-  13.95,
-  9.64,
-  "wassertank",
-  "clearing",
+  -19.9,
+  -2.45,
+  "labor",
+  "building",
   "-",
   "Divert Power (Empfang: Strom umleiten, kleiner Wandschalter)"
  ],
@@ -253,10 +253,10 @@
  ],
  [
   "Nav/UploadDataConsole/0",
-  -24.44,
-  9.55,
-  "aussicht",
-  "clearing",
+  -22.5,
+  -11.95,
+  "wachstube",
+  "building",
   "-",
   "Download/Upload Data (Datenterminal)"
  ],
@@ -316,10 +316,10 @@
  ],
  [
   "Shields/DivertPowerConsole/1",
-  21.85,
-  -9.15,
-  "bachsteg",
-  "clearing",
+  -12.0,
+  4.45,
+  "feldstation",
+  "building",
   "N",
   "Divert Power (Empfang: Strom umleiten, kleiner Wandschalter)"
  ],

@@ -265,6 +265,7 @@ internal sealed class FillMechanic : IAtlasMechanic
     private InputScript _script;
     public float Progress => _level;
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     public FillMechanic(bool pour, bool wald) { _pour = pour; _wald = wald; }
 
@@ -307,11 +308,11 @@ internal sealed class FillMechanic : IAtlasMechanic
         _stream.enabled = _holding;
         if (!_pour)
         {
-            if (_level > 1f) { _level = 0f; _red = 1f; _msg.text = "OVERFLOW"; }
+            if (_level > 1f) { _level = 0f; _red = 1f; Errors++; _msg.text = "OVERFLOW"; }
             if (_wasHolding && !_holding && !Done)
             {
                 if (_level >= LineLo && _level <= LineHi) { Done = true; _msg.text = ""; }
-                else if (_level > LineHi) { _level = 0f; _red = 1f; _msg.text = "TOO MUCH"; }
+                else if (_level > LineHi) { _level = 0f; _red = 1f; Errors++; _msg.text = "TOO MUCH"; }
             }
         }
         else if (_level >= 1f) { _level = 1f; Done = true; }
@@ -528,6 +529,7 @@ internal sealed class TargetsMechanic : IAtlasMechanic
     private SpriteRenderer _bg;
     public float Progress => _hits / (float)Goal;
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     public TargetsMechanic(bool census) { _census = census; }
 
@@ -618,7 +620,7 @@ internal sealed class TargetsMechanic : IAtlasMechanic
         if (best < 0) return;
         var hit = _live[best];
         _live.RemoveAt(best);
-        if (hit.Bad) { _hits = Mathf.Max(0, _hits - 2); _red = 1f; Object.Destroy(hit.T.gameObject); }
+        if (hit.Bad) { _hits = Mathf.Max(0, _hits - 2); _red = 1f; Errors++; Object.Destroy(hit.T.gameObject); }
         else
         {
             _hits++;
@@ -661,11 +663,13 @@ internal sealed class SampleMechanic : IAtlasMechanic
     private readonly List<(Vector2 P, SpriteRenderer R)> _samples = new();
     private int _odd;
     private TextMeshPro _msg;
-    private static readonly Vector2 Start = new(2.5f, -1.6f);
+    // Knopf unter dem fuenften Roehrchen, Beschriftung links daneben (die Beschriftung darueber lag auf dem Roehrchen)
+    private static readonly Vector2 Start = new(2.5f, -1.78f);
     private float _red;
     private InputScript _script;
     public float Progress => _state / 2f;
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
     public bool Leave { get; private set; }
 
     public SampleMechanic(bool water) { _water = water; }
@@ -715,8 +719,8 @@ internal sealed class SampleMechanic : IAtlasMechanic
         if (_state == 0)
         {
             AtlasTaskKit.Sprite(root, "task_button.png", 100f, Start, 2);
-            MatchKit.Text(root, Start + new Vector2(0f, 0.75f), "START", 2f, Color.white, 3);
-            _msg.text = "INSERT SAMPLES";
+            MatchKit.Text(root, Start + new Vector2(-1.0f, 0f), "START", 2f, Color.white, 3);
+            _msg.text = AtlasTaskKit.T("INSERT SAMPLES");
         }
         if (_state == 2) _msg.text = "PICK THE ANOMALY";
     }
@@ -760,7 +764,7 @@ internal sealed class SampleMechanic : IAtlasMechanic
             else
             {
                 // falsch: Messung verworfen, neu starten
-                _red = 1f;
+                _red = 1f; Errors++;
                 _msg.text = "WRONG - RESTART";
                 if (t != null && AtlasMinigame.DiagStep < 0) t.TimerStarted = NormalPlayerTask.TimerState.NotStarted;
                 Leave = true;
@@ -795,6 +799,7 @@ internal sealed class TransferMechanic : IAtlasMechanic
     private InputScript _script;
     public float Progress => _running ? 0.5f + 0.5f * _t / Duration : 0f;
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     public TransferMechanic(bool wald) { _wald = wald; }
 
@@ -873,7 +878,7 @@ internal sealed class TransferMechanic : IAtlasMechanic
                 if (MatchKit.In(mouse, c.P, new Vector2(0.9f, 0.7f)))
                 {
                     if (c.Ok) { _running = true; _msg.text = AtlasTaskKit.T(_wald ? "COPYING" : "DOWNLOADING"); }
-                    else _red = 1f;
+                    else { _red = 1f; Errors++; }
                 }
             return;
         }
@@ -923,6 +928,7 @@ internal sealed class TimecardMechanic : IAtlasMechanic
     private float _st;
     public float Progress => _inserted ? 0.5f : 0f;
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
@@ -988,7 +994,7 @@ internal sealed class TimecardMechanic : IAtlasMechanic
                         c.T.localPosition = new Vector3(Clock.x - 1.35f, Clock.y - 0.2f, c.T.localPosition.z);
                         _msg.text = "PUNCH AT THE FULL HOUR";
                     }
-                    else _red = 1f;
+                    else { _red = 1f; Errors++; }
                 }
             return;
         }
@@ -996,7 +1002,7 @@ internal sealed class TimecardMechanic : IAtlasMechanic
         {
             float off = Mathf.Abs(Mathf.DeltaAngle(_a, 0f));
             if (off < 20f) { Done = true; _msg.text = "PUNCHED"; }
-            else _red = 1f;
+            else { _red = 1f; Errors++; }
         }
     }
 
@@ -1092,7 +1098,7 @@ internal sealed class LanternsMechanic : IAtlasMechanic
             // Reiben: mit der Kuppe ueber die Reibflaeche der Schachtel
             if (MatchKit.In(tip, Box, new Vector2(1.0f, 0.45f))) _strike += Mathf.Abs(mouse.x - _strikeStart.x);
             _strikeStart = mouse;
-            if (_strike > 1.0f) { _burning = true; _burn = Burn; _flame.enabled = true; _msg.text = "LIGHT THE LANTERNS"; }
+            if (_strike > 1.0f) { _burning = true; _burn = Burn; _flame.enabled = true; _msg.text = AtlasTaskKit.T("LIGHT THE LANTERNS"); }
             return;
         }
         _burn -= dt;

@@ -1,12 +1,16 @@
 // Unknown's Atlas - Copyright (C) 2026 DaUnknown-0
 // Licensed under GPL-3.0-or-later. See LICENSE for details.
 //
-// Wohin jedes Skeld-Objekt im Vesper-Museum wandert. Grundregel: eine Konsole landet im
-// Museumsraum, dessen SystemTypes-Traeger ihr Console.Room ist (Zuordnung in
-// tools/museum_layout.py, ROOMS). Dann stimmen die Ortsangaben der Taskliste ("Gallery:
-// Clear Asteroids") ohne jeden Eingriff in die Tasks. Ausnahmen sind nur die Sabotage-
-// Stationen, deren Raum im Spiel nirgends angezeigt wird: Einbruchalarm A1/A2 (Reaktor-
-// Handflaechen) und Loeschgas G1/G2 (O2-Keypads) stehen dort, wo der Bauplan sie will.
+// Wohin jedes Skeld-Objekt im Vesper-Museum wandert. Diese Datei fuehrt die Konsolenplaetze,
+// tools/museum_layout.py die Raeume und Waende. Urspruenglich landete jede Konsole im
+// Museumsraum, dessen SystemTypes-Traeger ihr Console.Room ist. Seit 04.12. darf sie in einem
+// anderen Raum stehen: AtlasConsoleRooms gibt ihr beim Bau den Raum aus der Lage und zieht die
+// Task-Felder mit (Divert-Ziel, Download-Platz, Garbage-Start, Align-Raum). Umzuege 04.12.
+// (Verteilung, Assets/TaskRework): Wiring Shop -> Machine Hall, Depot -> Gallery,
+// Planetarium -> Switchboard; Download Foyer -> Security Office; Divert Laderampe -> Egyptian
+// Hall, Rotunde -> Restoration; Align rueckt ans Rampenende. Die Sabotage-Stationen bleiben
+// unberuehrt: Einbruchalarm A1/A2 (Reaktor-Handflaechen) und Loeschgas G1/G2 (O2-Keypads)
+// stehen dort, wo der Bauplan sie will.
 //
 // Kartenverkleinerung 24.09. (docs/KARTEN_VERKLEINERUNG.md): zusammengelegte Raeume bestehen aus
 // Teilflaechen gleichen Namens, je Skeld-System eine (Foyer = Cafeteria + Admin-Shop-Ecke,
@@ -28,24 +32,23 @@ public static class AtlasMuseumLayout
     public static readonly Dictionary<string, Vector2> Consoles = new()
     {
         // Foyer (Cafeteria)
-        ["Cafeteria/DataConsole/2"] = new(7.75f, -8.2f),                // Download (Ostwand, noerdlich des Kassenhaeuschens; das Ost-Tor liegt jetzt weiter noerdlich)
         ["Cafeteria/FixWiringConsole/4"] = new(-6.5f, -3.3f),
         ["Cafeteria/GarbageConsole/2"] = new(6.3f, -3.3f),
 
         // Foyer, Shop-Ecke (Admin)
         ["Admin/SwipeCardConsole/0"] = new(-4.7f, -11.2f),              // Kasse (Shop-Ecke, Kundenseite des Tresens)
         ["Admin/UploadDataConsole/0"] = new(-7.75f, -12.4f),            // Upload (Westwand unter dem Wandregal)
-        ["Admin/FixWiringConsole/2"] = new(-1.6f, -12.8f),
         ["Admin/NoOxyConsole/1"] = new(20.8f, -7.1f),                   // G2 Loeschgas (Depot)
 
         // Sicherheitszentrale (Security)
-        ["Security/DivertPowerConsole/1"] = new(-8.75f, -1.8f),         // Ostwand, noerdlich des Foyer-Tors
+        ["Security/DivertPowerConsole/1"] = new(-8.75f, -0.95f),        // Ostwand, Nordecke (rueckte 04.12. fuer den Download nach oben)
+        ["Cafeteria/DataConsole/2"] = new(-8.75f, -3.1f),               // Download, aus dem Foyer (04.12.): Ostwand zwischen Divert und Foyer-Tor
         ["Security/FixWiringConsole/5"] = new(-14.4f, -0.75f),
         ["Reactor/UpperHandConsole/0"] = new(-13.0f, -0.8f),            // A1 Einbruchalarm
 
         // Haustechnik (Electrical)
         ["Electrical/SwitchConsole/0"] = new(-23.0f, -5.2f),            // L Sicherungskasten
-        ["Electrical/CalibrateConsole/0"] = new(-17.2f, -3.8f),
+        ["Electrical/CalibrateConsole/0"] = new(-22.1f, -3.8f),         // Nordwand westlich des Tors (stand 04.12. 1 m neben Divert)
         ["Electrical/DivertPowerConsole/0"] = new(-16.2f, -4.0f),
         ["Electrical/UploadDataConsole/0"] = new(-22.7f, -11.2f),       // Download
         ["Electrical/FixWiringConsole/0"] = new(-16.2f, -9.6f),
@@ -55,18 +58,19 @@ public static class AtlasMuseumLayout
         ["Reactor/StartReactorConsole/2"] = new(-23.0f, 1.5f),
         ["Reactor/UnlockManifoldsConsole/2"] = new(-17.4f, 2.9f),
         ["Reactor/LowerHandConsole/1"] = new(20.35f, 6.4f),             // A2 Einbruchalarm (Rampe, noerdlich des Rolltors)
+        ["LowerEngine/DivertPowerConsole/1"] = new(-16.2f, -1.9f),      // Divert-Ziel, von der Laderampe (04.12.): Ostwand suedlich der Stele, 2 m zu Wiring/Divert hinter der Wand
 
         // Gemaeldegalerie (Weapons)
         ["Weapons/WeaponConsole/0"] = new(-10.5f, 7.7f),
         ["Weapons/UploadDataConsole/1"] = new(-15.1f, 6.6f),            // Download (Westwand; Nordwand hat das Planetarium-Tor)
         ["Weapons/DivertPowerConsole/1"] = new(-15.1f, 1.6f),           // Westwand, suedlich der Aegypten-Tuer
+        ["Storage/FixWiringConsole/1"] = new(-12.4f, 2.0f),             // aus dem Depot (04.12.): Ostseite der suedlichen Stellwand
 
         // Planetarium (Nav)
         ["Nav/ChartCourseConsole/0"] = new(-14.5f, 16.2f),
         ["Nav/StabilizeSteeringConsole/0"] = new(-13.3f, 13.1f),        // am Projektor (ostseitig, frei vom Linsenarm)
         ["Nav/UploadDataConsole/0"] = new(-17.1f, 10.5f),               // Download
         ["Nav/DivertPowerConsole/1"] = new(-17.1f, 14.0f),
-        ["Nav/FixWiringConsole/3"] = new(-8.8f, 10.0f),
 
         // Rotunden-Nische, ehemals Mineralienkabinett (Shields)
         ["Shields/ShieldConsole/0"] = new(0.0f, 13.9f),                 // vor der Tresorvitrine (Rotunden-Nische)
@@ -76,30 +80,30 @@ public static class AtlasMuseumLayout
         ["Comms/FixCommsConsole/0"] = new(12.5f, 15.1f),                // C Telefonanlage
         ["Comms/UploadDataConsole/1"] = new(17.7f, 15.8f),              // Download (Ostwand, noerdlich des Funkregals)
         ["Comms/DivertPowerConsole/1"] = new(9.3f, 10.6f),
+        ["Nav/FixWiringConsole/3"] = new(17.1f, 12.4f),                 // aus dem Planetarium (04.12.): Westseite des Funkregals
 
         // Technikhalle (UpperEngine)
         ["UpperEngine/AlignEngineConsole/0"] = new(17.6f, 4.95f),       // vor der Turbine (dahinter verdeckte sie das Sprite)
         ["UpperEngine/FuelEngineConsole/0"] = new(9.2f, 4.6f),          // Kessel der Dampfmaschine
         ["UpperEngine/DivertPowerConsole/1"] = new(10.0f, 1.3f),
+        ["Admin/FixWiringConsole/2"] = new(12.3f, 1.3f),                // aus der Shop-Ecke (04.12.): Suedwand zwischen Divert und Werkstatt-Tor
 
         // Depot & Laderampe, Rampenteil (LowerEngine)
-        ["LowerEngine/AlignEngineConsole/1"] = new(21.5f, 9.0f),
+        ["LowerEngine/AlignEngineConsole/1"] = new(27.6f, 9.0f),        // Rampenende, Platz des alten Divert-Ziels (04.12.: Align-Weg 12 m)
         ["LowerEngine/FuelEngineConsole/0"] = new(24.2f, 3.8f),         // Tank des Lieferwagens
-        ["LowerEngine/DivertPowerConsole/1"] = new(27.6f, 9.0f),
 
         // Restaurierungswerkstatt (MedBay)
         ["MedBay/MedScanner/0"] = new(16.0f, -4.5f),                    // Roentgenrahmen
         ["MedBay/MedBayConsole/0"] = new(11.2f, -0.9f),                 // Inspect Sample
+        ["LifeSupp/DivertPowerConsole/1"] = new(18.0f, -0.7f),          // Divert-Ziel, aus der Rotunde (04.12.): vor dem oestlichen Werktisch
 
         // Depot & Laderampe, Depotteil (Storage)
         ["Storage/gasCanConsole/0"] = new(23.0f, -7.1f),                // Kanister (Fuel Teil 1)
-        ["Storage/FixWiringConsole/1"] = new(20.3f, -6.4f),
         ["Storage/AirlockConsole/0"] = new(27.6f, -5.8f),               // Muellschacht
 
         // Rotunde (LifeSupp)
         ["LifeSupp/CleanFilterConsole/0"] = new(-3.4f, 2.5f),              // Skelett abstauben: vor dem ueberragenden Kopf
         ["LifeSupp/GarbageConsole/0"] = new(3.75f, -1.2f),              // an der SO-Diagonalwand (stand hinter der Vitrine)
-        ["LifeSupp/DivertPowerConsole/1"] = new(2.2f, 10.3f),           // an der Nordwand
     };
 
     // SystemConsole/MapConsole: ueber Typ und Rolle statt Namen gefunden (AtlasMuseumBuilder).

@@ -37,6 +37,7 @@ internal sealed class SpiritMechanic : IAtlasMechanic
     private InputScript _script;
     public float Progress => _word == null ? 0f : _next / (float)(_word.Length + 1);
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
@@ -112,7 +113,7 @@ internal sealed class SpiritMechanic : IAtlasMechanic
             {
                 _wrong = 0f;
                 _next = 0;
-                _red = 1f;
+                _red = 1f; Errors++;
                 foreach (var g in _glows) if (g != null) Object.Destroy(g.gameObject);
                 _glows.Clear();
             }

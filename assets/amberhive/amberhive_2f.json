@@ -10333,7 +10333,7 @@
    2.4
   ],
   "Electrical/UploadDataConsole/0": [
-   -17.68,
+   -17.2,
    2.5
   ],
   "LifeSupp/CleanFilterConsole/0": [
@@ -10381,16 +10381,16 @@
    -11.84
   ],
   "Nav/FixWiringConsole/3": [
-   8.01,
-   -16.18
+   7.02,
+   -4.03
   ],
   "Nav/StabilizeSteeringConsole/0": [
    6.74,
    -13.64
   ],
   "Nav/UploadDataConsole/0": [
-   10.82,
-   -15.87
+   19.9,
+   1.05
   ],
   "Reactor/LowerHandConsole/1": [
    4.4,
@@ -10441,8 +10441,8 @@
    4.76
   ],
   "Storage/gasCanConsole/0": [
-   -11.1,
-   8.75
+   0.0,
+   -11.5
   ],
   "UpperEngine/AlignEngineConsole/0": [
    15.85,
@@ -10898,7 +10898,7 @@
   "UploadData": "Copy the Dance Notes",
   "AlignEngineOutput": "Set the Press Screw",
   "ClearAsteroids": "Shoo the Wasps",
-  "EmptyGarbage": "Empty the Wax Scraps",
+  "EmptyGarbage": "Sort the Keeper's Trash",
   "EmptyChute": "Clear the Wax Chute",
   "FuelEngines": "Fill the Nectar Tanks",
   "InspectSample": "Taste the Honey",
@@ -10915,9 +10915,44 @@
   "PutAwayPistols": "Rack the Drone Stingers",
   "MakeBurger": "Pack the Pollen Lunch"
  },
- "customTasks": {},
- "taskArt": {},
- "taskText": {},
+ "customTasks": {
+  "FixWiring": "splice",
+  "SwipeCard": "timecard",
+  "CalibrateDistributor": "climate",
+  "DivertPower": "route",
+  "UnlockManifolds": "hiero",
+  "EmptyGarbage": "compost",
+  "FuelEngines": "refuel",
+  "InspectSample": "pigment",
+  "StartReactor": "pump"
+ },
+ "taskArt": {
+  "task_museum_panel.png": "task_hive_panel.png",
+  "task_park_panel.png": "task_hive_panel.png",
+  "task_steel_panel.png": "task_hive_panel.png",
+  "task_ui_plaque.png": "task_ui_plaque_hive.png",
+  "task_wald_panel.png": "task_hive_panel.png"
+ },
+ "taskText": {
+  "climate:HUMIDITY": "HONEY",
+  "climate:LIGHT": "GLOW",
+  "climate:TEMP": "WARMTH",
+  "compost:COMPOST": "COMPOST",
+  "compost:HOLD THE LEVER": "HOLD THE LEVER",
+  "compost:PACKAGING": "PACKAGING",
+  "pigment:REF": "REF",
+  "pigment:START": "TASTE",
+  "refuel:HOLD": "HOLD",
+  "timecard:FORESTER": "BUILDER",
+  "timecard:HIKER": "FANNER",
+  "timecard:KEEPER": "NURSE",
+  "timecard:PUNCH": "STAMP",
+  "timecard:RANGER": "FORAGER",
+  "timecard:SCOUT": "SCOUT",
+  "timecard:TAKE YOUR CARD": "TAKE YOUR LOG",
+  "timecard:TRACKER": "DRONE",
+  "timecard:WARDEN": "GUARD"
+ },
  "foreignTasks": [
   {
    "type": "UnlockSafe",

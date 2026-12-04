@@ -79,7 +79,7 @@ internal static class AtlasTasks
 
     // ------------------------------------------------------------ Autotest (Diagnostics.TaskTest)
 
-    private static float _diagAt = -1f, _shotAt, _sabAt = -1f;
+    private static float _diagAt = -1f, _shotAt, _sabAt = -1f, _doneShotAt = -1f, _worldOpenShotAt = -1f;
     private static int _ejectShots, _ejectN;
     private static bool _ejectClip;          // "eject:0:clip": Bildserie (10 pro Sekunde) statt drei Fotos
     private static int _diagPhase;
@@ -164,6 +164,13 @@ internal static class AtlasTasks
                     _diagPhase = 4;
                     return;
                 }
+                // "rooms": umgezogene Konsolen (Raum aus der Lage, AtlasConsoleRooms) wie ein Spieler benutzen
+                if (kind == "rooms")
+                {
+                    AtlasConsoleRooms.DiagBegin();
+                    _diagPhase = 13;
+                    return;
+                }
                 // "vent:6": neben Vent 6 stellen, hinein und wieder heraus, Fotos der Klappen-Animation
                 if (kind.StartsWith("vent:", StringComparison.Ordinal) && int.TryParse(kind.Substring(5), out int ventId))
                 {
@@ -199,6 +206,7 @@ internal static class AtlasTasks
                 {
                     AtlasWorld.Diag(kind.Substring(6));
                     _shotAt = Time.time + 6f; _diagPhase = 6;
+                    _worldOpenShotAt = Time.time + 1.5f; _doneShotAt = -1f;
                     return;
                 }
                 TaskTypes? type = null;
@@ -263,8 +271,23 @@ internal static class AtlasTasks
             case 11:
                 if (StepRepro.Tick()) _diagPhase = 4;
                 break;
+            case 13:
+                if (AtlasConsoleRooms.DiagTick()) _diagPhase = 4;
+                break;
             case 6:
+                {
+                    // Stationen (Lochzange, Bremse, Luke): ein Minispiel geoeffnet? Foto offen und beim Abschluss (AtlasTaskUi)
+                    var open = Minigame.Instance != null ? Minigame.Instance.TryCast<AtlasMinigame>() : null;
+                    if (_worldOpenShotAt > 0f && Time.time >= _worldOpenShotAt)
+                    {
+                        _worldOpenShotAt = -1f;
+                        if (open != null) Shot(kind, "open");
+                    }
+                    if (open != null && _doneShotAt < 0f && open.amClosing != Minigame.CloseState.None) _doneShotAt = Time.time + 0.35f;
+                    if (_doneShotAt > 0f && Time.time >= _doneShotAt) { _doneShotAt = 0f; Shot(kind, "done"); }
+                }
                 if (Time.time < _shotAt) return;
+                _doneShotAt = -1f;
                 Shot(kind, "view");
                 AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {kind} -> {AtlasWorld.DiagState()}");
                 AtlasMinigame.DiagAuto = false; _diagPhase = 4;
@@ -284,6 +307,11 @@ internal static class AtlasTasks
             case 3:
                 if (_diagGame == null || _diagGame.amClosing != Minigame.CloseState.None)
                 {
+                    // Foto des Abschlusses (Erfolgsstempel, AtlasTaskUi), solange das Minispiel noch steht
+                    if (_doneShotAt < 0f) { _doneShotAt = Time.time + 0.35f; return; }
+                    if (Time.time < _doneShotAt) return;
+                    _doneShotAt = -1f;
+                    Shot(kind, "done");
                     AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {kind} finished and closing");
                     AtlasMinigame.DiagAuto = false; _diagPhase = 4;
                 }

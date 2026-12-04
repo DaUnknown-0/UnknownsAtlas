@@ -138,8 +138,13 @@ FIXED = {
     "Nav/ChartCourseConsole/0": (3.6, 19.35),
     "Nav/StabilizeSteeringConsole/0": (-2.9, 19.35),
     "Nav/DivertPowerConsole/1": (4.45, 10.56),
-    "Nav/FixWiringConsole/3": (-2.18, 9.05),
-    "Nav/UploadDataConsole/0": (-5.44, 10.32),
+    # 04.12. (Task-Umbau, Assets/TaskRework): Ghost Train und Log Flume hatten keinen Task, Riesenrad und Park Office
+    # fuenf. Die Konsole bekommt im Spiel den Raum, in dessen Flaeche sie steht (AtlasConsoleRooms).
+    "Nav/FixWiringConsole/3": (-13.55, -7.85),          # Ghost Train, mittlere Kammer, Suedostecke (lag -2,18/9,05)
+    "Nav/UploadDataConsole/0": (-16.45, -6.85),         # Ghost Train, mittlere Kammer, Nordwestecke (lag -5,44/10,32)
+    "Security/FixWiringConsole/5": (12.8, -5.6),        # Log Flume, Nordrand westlich des Zugangs
+    "LifeSupp/DivertPowerConsole/1": (18.2, -10.45),    # Log Flume, Suedostrand (lag im Cold Store 1,5 m neben zwei Konsolen)
+    "Electrical/FixWiringConsole/0": (5.95, -18.95),    # Substation, Suedostecke (lag 1,5 m neben Calibrate)
 }
 
 # Vents: drei Ringe quer ueber die Karte, dazu zwei Querverbindungen ueber den dritten Nachbarn

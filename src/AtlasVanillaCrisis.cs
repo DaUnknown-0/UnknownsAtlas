@@ -31,7 +31,7 @@ using Object = UnityEngine.Object;
 namespace UnknownsAtlas;
 
 [HarmonyPatch]
-internal static class AtlasVanillaCrisis
+internal static partial class AtlasVanillaCrisis
 {
     private const string LogPrefix = "[Atlas/VanillaCrisis]";
     internal const byte OpCrisis = 20;
@@ -46,7 +46,7 @@ internal static class AtlasVanillaCrisis
         public byte MapId;                       // 0 Skeld, 2 Polus, 4 Airship
         public SystemTypes Replaces;             // Vanilla-Sabotage, die im Modus "Replace" wegfaellt
         public Vector2[] Stations;               // genau zwei
-        public string[] Kinds;                   // Minispiel je Station ("brakelever" = Hebel halten, "handbrake" = Kurbel)
+        public string[] Kinds;                   // Minispiel je Station ("brakelever" = Hebel halten, "handbrake" = Kurbel, "vc..." = AtlasMechanicsCrisis)
         public string[] Verbs;                   // Text am Benutzen-Knopf
         public string[] Hints;                   // Schrift ueber der Station
         public Vector2 Button;                   // Lage des Kartenknopfs (Weltkoordinaten)
@@ -55,7 +55,7 @@ internal static class AtlasVanillaCrisis
         public string LeverTitle, CrankTitle, LeverGauge, CrankGauge, Panel = "task_steel_panel.png";
         public float Shake;                      // Kamera-Rattern waehrend der Krise (0 = keins)
         public string Icon;                      // Motiv des Kartenknopfs (MapIcon): "engine", "meteor", "snow", "lava", "turb"
-        public string Fx = "";                   // Welt-Effekt waehrend der Krise (FxTick): "meteor", "blizzard", "lava", "turbulence", "flashlight", "comms"
+        public string Fx = "";                   // Welt-Effekt waehrend der Krise (FxTick): "engine", "meteor", "blizzard", "lava", "turbulence", "flashlight", "comms" (Welt-Teil: AtlasVanillaCrisisFx)
         public bool Critical = true;             // false: kein Countdown, keine Niederlage, Meeting beendet nichts (wie Licht/Funk)
         // Sabotagen fuer mehrere Karten (MapId 255): Stationen und Kartenknopf je Karte
         public Dictionary<byte, Vector2[]> StationsByMap;
@@ -72,13 +72,13 @@ internal static class AtlasVanillaCrisis
             // (Pruefung gegen die Nightfall-Survey: Fusspunkt <= 0,9 vom Punkt, Reach 1,4).
             // Upper und Lower Engine: Unterkante des Triebwerks an der Duese (Treibstoff-Konsole 1,7 links)
             Stations = new[] { new Vector2(-16.6f, -0.3f), new Vector2(-16.6f, -12.5f) },
-            Kinds = new[] { "brakelever", "handbrake" },
-            Verbs = new[] { "THROTTLE", "PRIME" },
-            Hints = new[] { "HOLD THE THROTTLE", "PRIME THE FUEL PUMP" },
-            Button = new Vector2(-18.4f, -6.9f), Seconds = 45f, Shake = 0.025f, Icon = "engine",
+            Kinds = new[] { "vcspark", "vcleaks" },
+            Verbs = new[] { "IGNITE", "SEAL" },
+            Hints = new[] { "REFIRE THE ENGINE", "SEAL THE FUEL LINE" },
+            Button = new Vector2(-18.4f, -6.9f), Seconds = 45f, Shake = 0.025f, Icon = "engine", Fx = "engine",
             LeverMsgs = new[] { "GRAB THE THROTTLE", "PUSH HARDER", "TOO HARD", "HOLDING" },
             CrankMsgs = new[] { "CRANK CLOCKWISE", "FASTER", "TOO FAST", "PRIMING" },
-            LeverTitle = "HOLD THE ENGINE THROTTLE", CrankTitle = "PRIME THE FUEL PUMP", LeverGauge = "THRUST", CrankGauge = "PUMP RATE",
+            LeverTitle = "TIME THE IGNITION", CrankTitle = "HOLD THE FUEL LEAKS SHUT", LeverGauge = "THRUST", CrankGauge = "PUMP RATE",
         },
         new Def
         {
@@ -86,13 +86,13 @@ internal static class AtlasVanillaCrisis
             MapId = 0, Replaces = SystemTypes.Reactor, ReplacesLabel = "Reactor", BarWord = "HULL DAMAGE", StartSfx = "boom",
             // Weapons: rechtes Geschuetzrohr (weap_pipeR); Shields: Leuchtroehren oben links hinter dem Gelaender
             Stations = new[] { new Vector2(10.3f, 0.2f), new Vector2(7.7f, -11.3f) },
-            Kinds = new[] { "brakelever", "handbrake" },
-            Verbs = new[] { "AIM", "CHARGE" },
-            Hints = new[] { "KEEP THE GUNS ON TARGET", "CHARGE THE SHIELDS" },
+            Kinds = new[] { "vcturret", "vcshield" },
+            Verbs = new[] { "FIRE", "SHIELD" },
+            Hints = new[] { "MAN THE GUNS", "STEER THE SHIELD" },
             Button = new Vector2(10.6f, -4.2f), Seconds = 45f, Shake = 0.02f, Icon = "meteor", Fx = "meteor",
             LeverMsgs = new[] { "GRAB THE TURRET", "PULL HARDER", "OVERSHOT", "ON TARGET" },
             CrankMsgs = new[] { "CRANK CLOCKWISE", "FASTER", "TOO FAST", "CHARGING" },
-            LeverTitle = "TRACK THE METEORS", CrankTitle = "CHARGE THE SHIELD GENERATOR", LeverGauge = "AIM", CrankGauge = "CHARGE RATE",
+            LeverTitle = "SHOOT DOWN THE METEORS", CrankTitle = "TURN THE SHIELD INTO THE IMPACTS", LeverGauge = "AIM", CrankGauge = "CHARGE RATE",
         },
         new Def
         {
@@ -100,13 +100,13 @@ internal static class AtlasVanillaCrisis
             MapId = 2, Replaces = SystemTypes.Laboratory, ReplacesLabel = "Seismic", BarWord = "STORM", StartSfx = "rush",
             // draussen: Wetterknoten MLG im Osten (Wetterfahne) und Gasflasche am Kistenstapel im Nordwesten (Heizung)
             Stations = new[] { new Vector2(30.85f, -12.2f), new Vector2(13.5f, -7.5f) },
-            Kinds = new[] { "brakelever", "handbrake" },
-            Verbs = new[] { "STABILIZE", "WIND UP" },
-            Hints = new[] { "HOLD THE WEATHER VANE", "WIND UP THE HEATER" },
+            Kinds = new[] { "vcvane", "vcheater" },
+            Verbs = new[] { "STABILIZE", "DEFROST" },
+            Hints = new[] { "HOLD THE WEATHER VANE", "DEFROST THE HEATER" },
             Button = new Vector2(21.5f, -8.2f), Seconds = 50f, Shake = 0f, Icon = "snow", Fx = "blizzard",
             LeverMsgs = new[] { "GRAB THE VANE", "PULL HARDER", "TOO FAR", "HOLDING" },
             CrankMsgs = new[] { "CRANK CLOCKWISE", "FASTER", "TOO FAST", "HEATING" },
-            LeverTitle = "RESET THE WEATHER STATION", CrankTitle = "WIND UP THE HEATER", LeverGauge = "WIND", CrankGauge = "HEAT",
+            LeverTitle = "HOLD THE VANE AGAINST THE STORM", CrankTitle = "RUB THE ICE OFF THE HEATER", LeverGauge = "WIND", CrankGauge = "HEAT",
         },
         new Def
         {
@@ -115,13 +115,13 @@ internal static class AtlasVanillaCrisis
             // Kuehlrohr ueber der Lavagrube im Osten (divingboard) und Rohrwand im Kesselraum (von innen, nicht von der
             // Wandkrone im Flur davor)
             Stations = new[] { new Vector2(31.9f, -16.0f), new Vector2(2.4f, -23.0f) },
-            Kinds = new[] { "brakelever", "handbrake" },
-            Verbs = new[] { "COOL", "PUMP" },
-            Hints = new[] { "OPEN THE COOLANT VALVE", "PUMP COLD WATER" },
+            Kinds = new[] { "vcvalves", "vchose" },
+            Verbs = new[] { "VENT", "SPRAY" },
+            Hints = new[] { "VENT THE COOLANT PIPES", "HOSE DOWN THE EMBERS" },
             Button = new Vector2(25.0f, -21.2f), Seconds = 45f, Shake = 0.012f, Icon = "lava", Fx = "lava",
             LeverMsgs = new[] { "GRAB THE VALVE", "PULL HARDER", "TOO FAR", "COOLING" },
             CrankMsgs = new[] { "CRANK CLOCKWISE", "FASTER", "TOO FAST", "PUMPING" },
-            LeverTitle = "OPEN THE COOLANT VALVE", CrankTitle = "PUMP COLD WATER", LeverGauge = "FLOW", CrankGauge = "PUMP RATE",
+            LeverTitle = "KEEP THE PIPES BELOW THE RED LINE", CrankTitle = "HOSE DOWN THE EMBERS", LeverGauge = "FLOW", CrankGauge = "PUMP RATE",
         },
         new Def
         {
@@ -129,13 +129,13 @@ internal static class AtlasVanillaCrisis
             MapId = 4, Replaces = SystemTypes.HeliSabotage, ReplacesLabel = "Crash Course", BarWord = "TILT", StartSfx = "rush",
             // Ballast: Netzladung in der Cargo Bay; Gegengewicht: Zahnraeder unten am linken Gap-Room-Podest
             Stations = new[] { new Vector2(36.9f, 0.2f), new Vector2(5.0f, 7.3f) },
-            Kinds = new[] { "brakelever", "handbrake" },
+            Kinds = new[] { "vclevel", "vcrope" },
             Verbs = new[] { "TRIM", "WINCH" },
             Hints = new[] { "TRIM THE BALLAST", "WINCH THE COUNTERWEIGHT" },
             Button = new Vector2(24.2f, -1.2f), Seconds = 45f, Shake = 0.05f, Icon = "turb", Fx = "turbulence",
             LeverMsgs = new[] { "GRAB THE LEVER", "PULL HARDER", "TOO FAR", "TRIMMED" },
             CrankMsgs = new[] { "WINCH CLOCKWISE", "FASTER", "TOO FAST", "WINCHING" },
-            LeverTitle = "TRIM THE BALLAST", CrankTitle = "WINCH THE COUNTERWEIGHT", LeverGauge = "BALANCE", CrankGauge = "WINCH RATE",
+            LeverTitle = "SHIFT THE BALLAST TO LEVEL THE SHIP", CrankTitle = "KEEP THE CABLE TENSION IN THE GREEN", LeverGauge = "BALANCE", CrankGauge = "WINCH RATE",
         },
         new Def
         {
@@ -158,10 +158,10 @@ internal static class AtlasVanillaCrisis
                 [0] = new Vector2(-7.2f, -12.4f), [1] = new Vector2(16.4f, 19.6f), [2] = new Vector2(7.6f, -12.8f),
                 [4] = new Vector2(14.2f, -10.4f), [5] = new Vector2(-1.6f, 5.6f),
             },
-            Kinds = new[] { "brakelever" }, Verbs = new[] { "RESTORE" }, Hints = new[] { "RESTORE THE POWER" },
+            Kinds = new[] { "vcfuses" }, Verbs = new[] { "RESTORE" }, Hints = new[] { "RESET THE BREAKERS" },
             LeverMsgs = new[] { "GRAB THE BREAKER", "PULL HARDER", "TOO HARD", "RESTORING" },
             CrankMsgs = new[] { "", "", "", "" },
-            LeverTitle = "HOLD THE MAIN BREAKER", CrankTitle = "", LeverGauge = "POWER", CrankGauge = "",
+            LeverTitle = "RESET THE TRIPPED BREAKERS", CrankTitle = "", LeverGauge = "POWER", CrankGauge = "",
         },
         new Def
         {
@@ -183,10 +183,10 @@ internal static class AtlasVanillaCrisis
                 [0] = new Vector2(6.6f, -16.6f), [1] = new Vector2(13.0f, 4.0f), [2] = new Vector2(14.8f, -17.6f),
                 [4] = new Vector2(-11.4f, 1.0f), [5] = new Vector2(20.6f, 11.6f),
             },
-            Kinds = new[] { "brakelever" }, Verbs = new[] { "RETUNE" }, Hints = new[] { "RETUNE THE ANTENNA" },
+            Kinds = new[] { "vcwave" }, Verbs = new[] { "RETUNE" }, Hints = new[] { "RETUNE THE ANTENNA" },
             LeverMsgs = new[] { "GRAB THE DIAL", "TURN HARDER", "TOO FAR", "LOCKING ON" },
             CrankMsgs = new[] { "", "", "", "" },
-            LeverTitle = "RETUNE THE ANTENNA", CrankTitle = "", LeverGauge = "SIGNAL", CrankGauge = "",
+            LeverTitle = "MATCH THE CARRIER WAVE", CrankTitle = "", LeverGauge = "SIGNAL", CrankGauge = "",
         },
     };
     public const float FallOne = 25f;            // nicht kritisch: eine Station haelt, Stoerung faellt in ~4 s
@@ -607,17 +607,14 @@ internal static class AtlasVanillaCrisis
     {
         bool meeting = MeetingHud.Instance != null;
         float t = Time.time;
+        WorldFxTick(d, meeting);
         switch (d.Fx)
         {
             case "meteor":
-                // Einschlag alle 2,5..5 s: Lichtblitz (fx_vc_meteor_flash) an zufaelliger Stelle, heller Schleier, Donner, Rattern
+                // Lichtblitz (fx_vc_meteor_flash) und heller Schleier bei jedem Einschlag; die Meteore selbst, Donner und
+                // Ruck setzt AtlasVanillaCrisisFx.Impact (_impactUntil, _burstAt)
                 if (_tint == null) _tint = Overlay("Atlas_VCrisisTint", null);
                 if (_burst == null) { var bs = FxSprite("fx_vc_meteor_flash.png", BurstSize); if (bs != null) _burst = Overlay("Atlas_VCrisisBurst", bs, false); }
-                if (!meeting && t >= _nextImpact)
-                {
-                    _nextImpact = t + UnityEngine.Random.Range(2.5f, 5f); _impactUntil = t + 0.35f; AtlasWeatherFx.Sfx("boom", 0.45f);
-                    _burstAt = new Vector2(UnityEngine.Random.Range(-3.5f, 3.5f), UnityEngine.Random.Range(-1.8f, 1.8f));
-                }
                 {
                     float kb = t < _impactUntil && !meeting ? (_impactUntil - t) / 0.35f : 0f;    // 1 -> 0
                     if (_tint != null)
@@ -690,6 +687,7 @@ internal static class AtlasVanillaCrisis
         if (FakeTargets.Count > 0) RestoreArrows();
         FakeTargets.Clear();
         _nextImpact = _impactUntil = 0f;
+        WorldFxClear();
     }
 
     // ---- Taschenlampe: schwarze Flaeche mit Lichtkegel, folgt dem Spieler und seiner Laufrichtung (HUD-Ebene wie

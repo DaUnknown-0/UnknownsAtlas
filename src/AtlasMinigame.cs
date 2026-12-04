@@ -17,6 +17,7 @@
 using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime.Attributes;
+using TMPro;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -102,6 +103,9 @@ public class AtlasMinigame : Minigame
             gameObject.layer = 5;
             _mech.Build(transform, ctx);
             _close = AtlasTaskKit.Sprite(transform, "task_close.png", 100f, new Vector2(-3.3f, 2.3f), 20);
+            // Gemeinsame Rueckmeldung (Schild, Punkte, Leiste, Stempel); ein Fehler darin darf das Minispiel nicht kosten
+            try { _ui = AtlasTaskUi.Build(transform, kind, MyTask, MyNormTask, ctx.Step); }
+            catch (Exception e) { AtlasPlugin.Logger.LogWarning($"[Atlas/Task] ui build failed: {e.Message}"); _ui = null; }
             _opened = Time.realtimeSinceStartup;
             AtlasPlugin.Logger.LogInfo($"[Atlas/Task] {kind} opened (step {(MyNormTask != null ? MyNormTask.taskStep : -1)})");
         }
@@ -166,6 +170,19 @@ public class AtlasMinigame : Minigame
         "brakelever" => new BrakeLeverMechanic(),
         "handbrake" => new HandbrakeMechanic(),
         "hatchcrank" => new HatchCrankMechanic(),
+        // Krisen auf Vanilla-Karten (AtlasMechanicsCrisis)
+        "vcturret" => new VcTurretMechanic(),
+        "vcshield" => new VcShieldMechanic(),
+        "vcfuses" => new VcFusesMechanic(),
+        "vcspark" => new VcSparkMechanic(),
+        "vcleaks" => new VcLeaksMechanic(),
+        "vcvane" => new VcVaneMechanic(),
+        "vcheater" => new VcHeaterMechanic(),
+        "vcvalves" => new VcValvesMechanic(),
+        "vchose" => new VcHoseMechanic(),
+        "vclevel" => new VcLevelMechanic(),
+        "vcrope" => new VcRopeMechanic(),
+        "vcwave" => new VcWaveMechanic(),
         // Moonlight Carnival: bekannte Bausteine, eigene Grafik und Texte ueber AtlasMapDef.TaskArt/TaskText
         "lightstring" => new SpliceMechanic(),
         "motors" => new ClimateMechanic(),
@@ -208,6 +225,7 @@ public class AtlasMinigame : Minigame
             // VOR der amClosing-Pruefung (03.10.): CoStartClose setzt amClosing schon im ersten
             // Schritt, also im selben Frame wie Done - danach kam dieser Zweig nie mehr dran.
             try { _mech.Tick(Time.deltaTime, _lastMouse, false, false); } catch { }
+            TickUi(Time.deltaTime, true);
             return;
         }
         if (amClosing != CloseState.None) return;
@@ -233,6 +251,7 @@ public class AtlasMinigame : Minigame
                 return;
             }
             _mech.Tick(dt, mouse, down, pressed);
+            TickUi(dt, _mech.Done || _mech.Leave);
             DiagProgress = _mech.Progress;
             if (_mech.Leave)
             {
@@ -272,6 +291,21 @@ public class AtlasMinigame : Minigame
     // Task (User 24.09.: Motten zum fuenften Mal, Log "ClearAsteroids: step 0 -> 1 of 20").
     private static readonly HashSet<TaskTypes> WholeTaskInOneGame = new() { TaskTypes.ClearAsteroids };
 
+    private AtlasTaskUi _ui;
+
+    /// <summary>Anzeige nachfuehren; ended = das Minispiel nimmt keine Eingabe mehr (kein Wackeln).</summary>
+    private void TickUi(float dt, bool ended)
+    {
+        if (_ui == null) return;
+        try { _ui.Tick(dt, _mech.Progress, _mech.Done, _mech.Errors, ended); }
+        catch (Exception e) { AtlasPlugin.Logger.LogWarning($"[Atlas/Task] ui tick failed: {e.Message}"); _ui.Drop(); _ui = null; }
+    }
+
+    /// <summary>Zeigt das Minispiel Schrittpunkte? Nur mit sichtbarem Zaehler und wenn ein Besuch genau einen Schritt
+    /// abhakt (CompleteStep); sonst stimmten die Punkte nicht mit der Taskliste ueberein.</summary>
+    internal static bool StepsVisible(NormalPlayerTask task) =>
+        task != null && task.ShowTaskStep && !WholeTaskInOneGame.Contains(task.TaskType);
+
     private static void CompleteStep(NormalPlayerTask task)
     {
         int before = task.taskStep, max = task.MaxStep;
@@ -282,6 +316,7 @@ public class AtlasMinigame : Minigame
 
     public void OnDestroy()
     {
+        _ui = null;
         _mech?.Dispose();
         AtlasTaskKit.Kind = null;
         if (_loggerHandle != 0)
@@ -298,6 +333,8 @@ internal interface IAtlasMechanic
     string Name { get; }
     /// <summary>Schliessen OHNE Schritt (z. B. Probe gestartet, Wartezeit laeuft).</summary>
     bool Leave => false;
+    /// <summary>Zahl der bisherigen Fehleingaben (steigt bei jeder); AtlasTaskUi wackelt und brummt bei jedem Anstieg.</summary>
+    int Errors => 0;
     float Progress { get; }
     bool Done { get; }
     void Build(Transform root, AtlasTaskCtx ctx);
@@ -334,6 +371,260 @@ internal static class AtlasTaskKit
         sr.sprite = AtlasAssets.TaskSprite(file, ppu, pivot ?? new Vector2(0.5f, 0.5f));
         sr.sortingOrder = order;
         return sr;
+    }
+}
+
+// ============================================================ Gemeinsame Rueckmeldung aller Minispiele
+
+/// <summary>
+/// Titelschild mit dem Task-Namen der Karte, Schrittpunkte, Fortschrittsleiste, Erfolgsstempel, Wackeln bei einer
+/// Fehleingabe und kurze Toene (Grafik: tools/gen_task_ui.py). Nur Anzeige: alles haengt als Kind am Minispiel und
+/// stirbt mit ihm; Task-Logik, Schrittzaehlung und Schliesszeiten bleiben unberuehrt. Das Schild leitet jede Karte
+/// ueber AtlasMapDef.TaskArt ("task_ui_plaque.png" -> eigene Datei) auf ihre Variante um.
+/// </summary>
+internal sealed class AtlasTaskUi
+{
+    // Lage im Minispiel (Tafel 7,2 x 5,2): Schild auf der Oberkante, Leiste und Punkte im unteren Rahmen der Tafel
+    // (Rahmenband y -2,2 bis -2,5; Fotos 04.12.: tiefer lag die Leiste halb ausserhalb ueber dem Raumnamen). Schild und
+    // Leiste auf 75 %.
+    // Die Ueberschriften der Mechaniken liegen bei y 2,0 bis 2,25 und bleiben frei (Schild ab y 2,39).
+    private const float Scale = 0.75f, DotScale = 0.8f;
+    private static readonly Vector2 PlaqueAt = new(0f, 2.66f), StampAt = new(2.3f, -1.2f);
+    private const float BarY = -2.35f, BarShift = -0.45f;       // mit Punkten rueckt die Leiste nach links
+    private const int Order = 40, MaxDots = 6;
+    private const float DotX0 = 1.45f, DotDx = 0.32f;           // Tafelraum, rechts neben der verschobenen Leiste
+    private const float FillX0 = -2.04f, FillW = 4.08f;         // Fuellfenster der Leiste: x 6..414 von 420 px
+    private const float StampScale = 0.8f, StampIn = 0.16f, ShakeSecs = 0.32f;
+    private static readonly Color Ink = new(0.16f, 0.12f, 0.09f);
+
+    private Transform _root;
+    private string _kind;
+    private SpriteRenderer _fill, _stamp;
+    private readonly List<SpriteRenderer> _dots = new();
+    private Sprite _dotOn;
+    private int _cur = -1, _errSeen;
+    private float _shown, _stampT = -1f, _shakeT, _clock;
+    private Vector3 _shakeOff;
+
+    public static AtlasTaskUi Build(Transform root, string kind, PlayerTask any, NormalPlayerTask norm, int step)
+    {
+        var ui = new AtlasTaskUi { _root = root, _kind = kind };
+        string title = Title(kind, any);
+        var top = Group(root, "AtlasTaskUi_plaque", PlaqueAt);
+        if (!string.IsNullOrEmpty(title))
+        {
+            AtlasTaskKit.Sprite(top, "task_ui_plaque.png", 100f, Vector2.zero, Order);
+            var t = MatchKit.Text(top, Vector2.zero, title, 3f, Ink, Order + 1);
+            t.text = title;                                         // nicht noch einmal ueber TaskText
+            t.enableAutoSizing = true;
+            t.fontSizeMin = 1.2f;
+            t.fontSizeMax = 3f;
+            t.rectTransform.sizeDelta = new Vector2(3.7f, 0.44f);  // Schriftfeld 388 x 48 px mit Rand
+        }
+
+        // Schrittpunkte: nur bei mehrstufigen Tasks mit sichtbarem Zaehler, und nur wenn der Task zu diesem Minispiel gehoert
+        int steps = 0;
+        var d = AtlasMuseumBuilder.Active || AtlasMuseumBuilder.Building ? AtlasMuseumBuilder.D : null;
+        if (d != null && norm != null && d.CustomTasks.TryGetValue(norm.TaskType, out var own) && own == kind
+            && AtlasMinigame.StepsVisible(norm) && norm.MaxStep >= 2 && norm.MaxStep <= MaxDots)
+            steps = norm.MaxStep;
+        if (steps > 0)
+        {
+            int done = Mathf.Clamp(step, 0, steps);
+            ui._dotOn = AtlasAssets.TaskSprite("task_ui_dot_on.png", 100f, new Vector2(0.5f, 0.5f));
+            var row = Group(root, "AtlasTaskUi_steps", new Vector2(0f, BarY), DotScale);
+            for (int i = 0; i < steps; i++)
+                ui._dots.Add(AtlasTaskKit.Sprite(row, i < done ? "task_ui_dot_on.png" : "task_ui_dot_off.png", 100f,
+                    new Vector2((DotX0 + i * DotDx) / DotScale, 0f), Order));
+            ui._cur = done < steps ? done : -1;
+        }
+
+        var bar = Group(root, "AtlasTaskUi_bar", new Vector2(steps > 0 ? BarShift : 0f, BarY));
+        AtlasTaskKit.Sprite(bar, "task_ui_bar.png", 100f, Vector2.zero, Order);
+        ui._fill = AtlasTaskKit.Sprite(bar, "task_ui_bar_fill.png", 100f, new Vector2(FillX0, 0f), Order + 1, new Vector2(0f, 0.5f));
+        ui._fill.transform.localScale = new Vector3(0f, 1f, 1f);
+
+        ui._stamp = AtlasTaskKit.Sprite(root, "task_ui_stamp.png", 100f, StampAt, Order + 20);
+        ui._stamp.transform.localEulerAngles = new Vector3(0f, 0f, -12f);
+        ui._stamp.gameObject.SetActive(false);
+
+        if (AtlasMapShot.AutotestRun)
+            AtlasPlugin.Logger.LogInfo($"[Atlas/Task] ui {kind}: title '{title}', steps {(steps > 0 ? $"{Mathf.Clamp(step, 0, steps)}/{steps}" : "none")}");
+        return ui;
+    }
+
+    private static Transform Group(Transform root, string name, Vector2 at, float scale = Scale)
+    {
+        var go = new GameObject(name) { layer = 5 };
+        go.transform.SetParent(root, false);
+        go.transform.localPosition = new Vector3(at.x, at.y, 0f);
+        go.transform.localScale = new Vector3(scale, scale, 1f);
+        return go.transform;
+    }
+
+    /// <summary>Titel in der Schreibweise der Minispiel-Texte (Grossbuchstaben). Reihenfolge: eigener Kartentext
+    /// "&lt;kind&gt;:TITLE" (TaskText), Task-Name der Karte (TaskNames zum TaskType des Tasks, sonst zum TaskType, der
+    /// dieses Minispiel nutzt), Name der Vanilla-Krise, feste Namen der Stationen ohne eigenen Task.</summary>
+    internal static string Title(string kind, PlayerTask task)
+    {
+        var d = AtlasMuseumBuilder.Active || AtlasMuseumBuilder.Building ? AtlasMuseumBuilder.D : null;
+        if (d != null)
+        {
+            string own = AtlasTaskKit.T("TITLE");
+            if (own != "TITLE" && !string.IsNullOrEmpty(own)) return own.ToUpperInvariant();
+            TaskTypes? type = null;
+            if (task != null && d.CustomTasks.TryGetValue(task.TaskType, out var k) && k == kind) type = task.TaskType;
+            if (type == null) foreach (var kv in d.CustomTasks) if (kv.Value == kind) { type = kv.Key; break; }
+            if (type != null && d.TaskNames.TryGetValue(type.Value, out var n) && !string.IsNullOrEmpty(n)) return n.ToUpperInvariant();
+        }
+        foreach (var c in AtlasVanillaCrisis.Defs)
+            if (c.Kinds != null && Array.IndexOf(c.Kinds, kind) >= 0 && !string.IsNullOrEmpty(c.Title)) return c.Title.ToUpperInvariant();
+        return kind switch
+        {
+            "ticketpunch" => "CONDUCTOR'S ROUND",
+            "brakelever" or "handbrake" => "RUNAWAY TRAIN",
+            "hatchcrank" => "SMOKE IN THE CARS",
+            "rexmusic" or "rexlight" => "REX AWAKE",
+            "sawlog" => "FALLEN TREE",
+            "spirit" => "SPIRIT BOARD",
+            _ => "",
+        };
+    }
+
+    /// <summary>Ein Frame: done = Schritt geschafft (Stempel), ended = keine Eingabe mehr (Wackeln aus).</summary>
+    public void Tick(float dt, float progress, bool done, int errors, bool ended)
+    {
+        if (done && _stampT < 0f) Finish();
+        _clock += dt;                                           // eigene Uhr statt Time.time (ein Il2Cpp-Aufruf weniger je Frame)
+        _shown = Mathf.MoveTowards(_shown, done ? 1f : Mathf.Clamp01(progress), dt * 2f);
+        if (_fill != null) _fill.transform.localScale = new Vector3(_shown * FillW, 1f, 1f);
+
+        if (_cur >= 0 && _cur < _dots.Count && _dots[_cur] != null)
+        {
+            // der laufende Schritt atmet; beim Abschluss springt er gefuellt auf
+            float s = _stampT < 0f ? 1f + 0.12f * Mathf.Sin(_clock * 5f) : Mathf.Lerp(1.6f, 1f, Mathf.Clamp01(_stampT / 0.2f));
+            _dots[_cur].transform.localScale = new Vector3(s, s, 1f);
+        }
+
+        if (_stampT >= 0f && _stamp != null)
+        {
+            _stampT += dt;
+            float k = Mathf.Clamp01(_stampT / StampIn);
+            float e = 1f - (1f - k) * (1f - k);
+            float s = Mathf.Lerp(1.8f, 1f, e) * StampScale;
+            _stamp.transform.localScale = new Vector3(s, s, 1f);
+            _stamp.color = new Color(1f, 1f, 1f, k);
+        }
+
+        if (errors > _errSeen)
+        {
+            _errSeen = errors;
+            if (AtlasMapShot.AutotestRun) AtlasPlugin.Logger.LogInfo($"[Atlas/Task] ui {_kind}: wrong input #{errors}");
+            // Brummen auch, wenn der Fehler das Minispiel schliesst (Probe verworfen); Wackeln nur bei laufender Eingabe
+            if (!done) Play("err", 0.55f);
+            if (!ended && !done) _shakeT = ShakeSecs;
+        }
+        var off = Vector3.zero;
+        if (_shakeT > 0f && !ended)
+        {
+            _shakeT -= dt;
+            float a = 0.09f * Mathf.Clamp01(_shakeT / ShakeSecs);
+            off = new Vector3(Mathf.Sin(_clock * 62f) * a, 0f, 0f);
+        }
+        else _shakeT = 0f;
+        Shift(off);
+    }
+
+    /// <summary>Anzeige aufgeben (Fehler): das Minispiel steht wieder an seinem Platz.</summary>
+    public void Drop() { try { Shift(Vector3.zero); } catch { } }
+
+    // Nur den eigenen Versatz zuruecknehmen, nie die Lage setzen: die Oeffnungs-/Schliessanimation bewegt dasselbe Objekt.
+    private void Shift(Vector3 off)
+    {
+        if (_root == null || off == _shakeOff) return;
+        _root.localPosition += off - _shakeOff;
+        _shakeOff = off;
+    }
+
+    private void Finish()
+    {
+        _stampT = 0f;
+        if (_stamp != null)
+        {
+            _stamp.transform.localScale = Vector3.one * 1.8f * StampScale;
+            _stamp.color = new Color(1f, 1f, 1f, 0f);
+            _stamp.gameObject.SetActive(true);
+        }
+        if (_cur >= 0 && _cur < _dots.Count && _dots[_cur] != null && _dotOn != null) _dots[_cur].sprite = _dotOn;
+        Play("stamp", 0.6f);
+        Play("ok", 0.45f);
+    }
+
+    // ---- Toene: kurz, synthetisch, einmal erzeugt (wie AtlasWeatherFx)
+
+    private const int Rate = 22050;
+    private static readonly Dictionary<string, AudioClip> Clips = new();
+
+    private static void Play(string name, float vol)
+    {
+        try
+        {
+            if (SoundManager.Instance == null) return;
+            if (!Clips.TryGetValue(name, out var c) || c == null)
+            {
+                float[] s = name switch { "ok" => Ok(), "stamp" => Stamp(), _ => Err() };
+                c = AudioClip.Create("atlas_taskui_" + name, s.Length, 1, Rate, false);
+                c.hideFlags |= HideFlags.HideAndDontSave;
+                c.SetData(s, 0);
+                Clips[name] = c;
+            }
+            SoundManager.Instance.PlaySound(c, false, vol);
+        }
+        catch { }
+    }
+
+    /// <summary>Zwei helle Glockentoene aufwaerts (Quinte).</summary>
+    private static float[] Ok()
+    {
+        int n = (int)(Rate * 0.55f);
+        var s = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / Rate, v = Mathf.Sin(2f * Mathf.PI * 1046.5f * t) * Mathf.Exp(-t * 7f) * 0.32f;
+            if (t > 0.09f) { float u = t - 0.09f; v += Mathf.Sin(2f * Mathf.PI * 1568f * u) * Mathf.Exp(-u * 6f) * 0.3f; }
+            s[i] = v * Mathf.Min(1f, t * 300f);
+        }
+        return s;
+    }
+
+    /// <summary>Dumpfer Stempelschlag: kurzer Rauschanschlag ueber tiefem Ton.</summary>
+    private static float[] Stamp()
+    {
+        int n = (int)(Rate * 0.18f);
+        var s = new float[n];
+        var rnd = new System.Random(5);
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / Rate;
+            float noise = (float)(rnd.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-t * 60f) * 0.5f;
+            s[i] = noise + Mathf.Sin(2f * Mathf.PI * (140f - 160f * t) * t) * Mathf.Exp(-t * 22f) * 0.6f;
+        }
+        return s;
+    }
+
+    /// <summary>Zwei kurze tiefe Summer.</summary>
+    private static float[] Err()
+    {
+        int n = (int)(Rate * 0.24f);
+        var s = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / Rate;
+            bool on = t < 0.09f || (t > 0.13f && t < 0.22f);
+            float sq = Mathf.Sin(2f * Mathf.PI * 155f * t) > 0f ? 1f : -1f;
+            s[i] = on ? (sq * 0.16f + Mathf.Sin(2f * Mathf.PI * 310f * t) * 0.08f) : 0f;
+        }
+        return s;
     }
 }
 
@@ -492,6 +783,7 @@ internal sealed class PumpMechanic : IAtlasMechanic
     private int _stage;
     public float Progress => (_stage + _p) / Stages;
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
@@ -556,7 +848,7 @@ internal sealed class PumpMechanic : IAtlasMechanic
         _sinceStroke = 0f;
         _beatT = 0f;                                                     // Taktlampe folgt dem Spieler
         if (_first || iv > TooSlow) { _first = false; _p += Gain * 0.5f; _waterA = 0.35f; }
-        else if (iv < TooFast) { _p = Mathf.Max(0f, _p - 0.18f); _red = 1f; }   // Ueberdruck
+        else if (iv < TooFast) { _p = Mathf.Max(0f, _p - 0.18f); _red = 1f; Errors++; }   // Ueberdruck
         else { _p += Gain; _waterA = 0.8f; }
         if (_p >= 1f)
         {

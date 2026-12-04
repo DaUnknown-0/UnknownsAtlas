@@ -83,6 +83,7 @@ def props_for(floors):
 class Variant:
     def __init__(self, floors):
         self.floors = floors
+        self.fixed = {**L.FIXED, **L.FIXED_FLOORS.get(floors, {})}     # 04.12.: feste Plaetze je Fassung
         self.vents = dict(L.VENTS)
         if floors == 2:
             self.vents.update(L.CROWN_VENTS)
@@ -118,13 +119,13 @@ class Variant:
             if key in L.CROWN_TASKS:
                 plan[key] = [ck for _t, ck in L.CROWN_TASKS[key]] if self.floors == 2 else []
             else:
-                plan[key] = [k for k in L.SKELD_CONSOLES.get(s, []) if k not in L.FIXED]
+                plan[key] = [k for k in L.SKELD_CONSOLES.get(s, []) if k not in self.fixed]
         return plan
 
     def place_consoles(self):
         placed = {}
         door_pts = [box(*p[:4]).centroid for p in L.PASSAGES] + [Point(0, 4.9), Point(0, -4.9)]
-        taken = [Point(p) for p in list(L.FIXED.values()) + [L.EMERGENCY, L.SURVEILLANCE, L.ADMIN_TABLE, L.FREEPLAY, L.SPAWN]]
+        taken = [Point(p) for p in list(self.fixed.values()) + [L.EMERGENCY, L.SURVEILLANCE, L.ADMIN_TABLE, L.FREEPLAY, L.SPAWN]]
         taken += [Point(p) for p in self.vents.values()] + [Point(p) for p in L.CAMERAS]
         for s in L.STAIRS:
             taken += [Point(s[0]), Point(s[1])]
@@ -165,7 +166,7 @@ class Variant:
                 chosen.append(best)
                 placed[k] = (round(best.x, 2), round(best.y, 2))
             taken.extend(chosen)
-        placed.update(L.FIXED)
+        placed.update(self.fixed)
         return placed
 
     # ------------------------------------------------------------------ Pruefung

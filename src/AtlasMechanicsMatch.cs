@@ -244,6 +244,7 @@ internal sealed class TillMechanic : IAtlasMechanic
     private InputScript _script;
     public float Progress => Mathf.Clamp01(_sum / (float)Mathf.Max(1, _target));
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
@@ -289,7 +290,7 @@ internal sealed class TillMechanic : IAtlasMechanic
                         // zu viel: die Rueckgeld-Klappe gibt alles zurueck, neu zaehlen
                         foreach (var g in _inTray) Object.Destroy(g);
                         _inTray.Clear();
-                        _sum = 0; _red = 1f;
+                        _sum = 0; _red = 1f; Errors++;
                     }
                     else if (_sum == _target) Done = true;
                 }
@@ -334,6 +335,7 @@ internal sealed class SortMechanic : IAtlasMechanic
     private InputScript _script;
     public float Progress => _total == 0 ? 0f : _placed / (float)_total;
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     private readonly bool _grate;
 
@@ -413,7 +415,7 @@ internal sealed class SortMechanic : IAtlasMechanic
         }
         else
         {
-            if (hit >= 0) _red[hit] = 1f;
+            if (hit >= 0) { _red[hit] = 1f; Errors++; }
             it.T.localPosition = new Vector3(it.Home.x, it.Home.y, it.T.localPosition.z);
         }
         _drag = -1;
@@ -655,6 +657,7 @@ internal sealed class RouteMechanic : IAtlasMechanic
     private InputScript _script;
     public float Progress => 0f;
     public bool Done { get; private set; }
+    public int Errors { get; private set; }
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
@@ -714,7 +717,7 @@ internal sealed class RouteMechanic : IAtlasMechanic
                 }
                 else
                 {
-                    if (hit >= 0) { _redIdx = hit; _red = 1f; }
+                    if (hit >= 0) { _redIdx = hit; _red = 1f; Errors++; }
                     _plug.localPosition = new Vector3(PlugHome.x, PlugHome.y, _plug.localPosition.z);
                 }
             }

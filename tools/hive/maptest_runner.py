@@ -42,7 +42,11 @@ def main(args):
     sources = {
         plugins / "UnknownsAtlas.dll": PROJECT / "bin/Release/net6.0/UnknownsAtlas.dll",
     }
-    config_before = {p.relative_to(config).as_posix(): digest(p) for p in config.rglob("*") if p.is_file()}
+    # Optional: weitere frisch gebaute DLLs fuer den Lauf (EXTRA_DLLS, mit ";" getrennt), z. B. eine Mod, die eigene Karten
+    # anmeldet. Sie werden unter ihrem Dateinamen eingelegt und wie die Atlas-DLL gesichert und zurueckgelegt.
+    for extra in filter(None, os.environ.get("EXTRA_DLLS", "").split(";")):
+        sources[plugins / Path(extra).name] = Path(extra)
+    config_before ={p.relative_to(config).as_posix(): digest(p) for p in config.rglob("*") if p.is_file()}
     shutil.copytree(config, backup / "config")
     configs = []
     log = GAME / "BepInEx/LogOutput.log"
