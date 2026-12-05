@@ -402,6 +402,7 @@ internal static class AtlasConsoleRooms
                     _dStepBefore = job.Task.taskStep;
                     AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {job.Label} at {ConsoleKey(_dCon)}: CanUse {can}, could {could}, dist {d:F2}");
                     AtlasMinigame.DiagAuto = true;
+                    AtlasMinigame.DiagNoComplete = false;      // Rest eines frueheren Minispiel-Tests
                     _dCon.Use();
                     AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: minigame {(Minigame.Instance != null ? Minigame.Instance.name : "none")}");
                     // Vanilla-Minispiele (Karten ohne eigene Mechanik fuer diesen Task) spielen sich nicht selbst: offen

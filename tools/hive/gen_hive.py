@@ -536,6 +536,22 @@ FLOOD_ZONES = [
 ]
 
 
+def keep_task_plan(path, data):
+    """Minispiel-Zuordnung einer vorhandenen Kartendatei behalten: customTasks, taskArt, taskText und die Namen der
+    Tasks mit eigenem Minispiel. Sonst schaltete jeder Generatorlauf die Minispiele der Karte wieder ab."""
+    if not path.exists():
+        return
+    old = json.loads(path.read_text(encoding="utf-8"))
+    for k in ("customTasks", "taskArt", "taskText", "taskFx"):
+        if old.get(k):
+            data[k] = old[k]
+    names = dict(data.get("taskNames") or {})
+    for t in old.get("customTasks") or {}:
+        if t in (old.get("taskNames") or {}):
+            names[t] = old["taskNames"][t]
+    data["taskNames"] = names
+
+
 def emit(V, cons, tiles, minimap_file, labels, ppm=FLOOR_PPM, props=(), sprites=(), anim=None):
     vert, hori = V.door_slots()
     col = V.collision()
@@ -582,6 +598,7 @@ def emit(V, cons, tiles, minimap_file, labels, ppm=FLOOR_PPM, props=(), sprites=
         data["levels"] = [{"name": "Lower Comb", "z": 0.0, "offset": [0, 0], "areas": []},
                           {"name": "Crown", "z": 4.0, "offset": [0, -21.0], "areas": []}]
     name = f"{L.KEY}_{V.floors}f.json"
+    keep_task_plan(OUT / name, data)
     (OUT / name).write_text(json.dumps(data, indent=1), encoding="utf-8")
     print(f"{name}: rooms {len(V.rooms)}, doors {len(vert)}V/{len(hori)}H, consoles {len(cons)}, vents {len(L.VENTS)}, "
           f"tiles {len(tiles)}, hallways {len(col['hallways'])}")

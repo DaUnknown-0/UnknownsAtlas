@@ -110,8 +110,17 @@ def main(args):
         if not built:
             raise RuntimeError("Kein BUILD DONE im Testlauf")
         deadline = time.monotonic() + wait
+        checked = time.monotonic()
         while process.poll() is None and time.monotonic() < deadline:
             time.sleep(0.5)
+            # Der Task-Autotest meldet sein Ende selbst: dann nicht die restliche Zeit im Leerlauf stehen (sieht wie ein
+            # haengender Test aus), sondern nach ein paar Sekunden fuer die letzten Fotos beenden.
+            if time.monotonic() - checked >= 2:
+                checked = time.monotonic()
+                if log.exists() and "[Atlas/Task] diag: all done" in log.read_text(encoding="utf-8", errors="replace"):
+                    print("Autotest meldet 'diag: all done', Lauf endet vorzeitig", flush=True)
+                    time.sleep(4)
+                    break
         status = 0 if process.poll() is None else 1
     finally:
         errors = []

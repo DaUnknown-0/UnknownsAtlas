@@ -24,16 +24,22 @@ internal sealed class TicketPunchMechanic : IAtlasMechanic
 
     private float _hold, _doneAt;
     private bool _stamped;
+    // Task-Modus (Signatur-Task, CustomTasks -> "ticketpunch"): an einer Konsole geoeffnet, ohne Krise. Kein Verlassen,
+    // kein Stempel fuer AtlasTicket, keine Restzeit; der Schritt zaehlt nach dem Lochen.
+    private bool _asTask;
     private Transform _upper;
     private SpriteRenderer _hole, _fill;
     private TextMeshPro _msg, _timer;
 
     public float Progress => Mathf.Clamp01(_hold / AtlasTicket.PunchHold);
-    public bool Done => false;
+    public bool Done => _asTask && _stamped && Time.time >= _doneAt;
     public bool Leave { get; private set; }
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
+        var d = AtlasMuseumBuilder.D;
+        _asTask = ctx != null && ctx.FromConsole && ctx.Task != null && d?.CustomTasks != null
+                  && d.CustomTasks.TryGetValue(ctx.Task.TaskType, out var k) && k == Name;
         AtlasTaskKit.Sprite(root, "task_wald_panel.png", 100f, Vector2.zero, 0);
         MatchKit.Text(root, new Vector2(0f, 2.0f), "STAMP YOUR TICKET", 2.1f, Color.white, 6);
         // Fahrschein: Papier mit rotem Streifen und Zeilen, gezackte Abrisskante angedeutet
@@ -69,10 +75,10 @@ internal sealed class TicketPunchMechanic : IAtlasMechanic
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
-        if (!AtlasTicket.Active && AtlasMinigame.DiagStep < 0) { Leave = true; return; }
+        if (!_asTask && !AtlasTicket.Active && AtlasMinigame.DiagStep < 0) { Leave = true; return; }
         if (_stamped)
         {
-            if (Time.time >= _doneAt) Leave = true;
+            if (!_asTask && Time.time >= _doneAt) Leave = true;
             Apply();
             return;
         }
@@ -82,7 +88,7 @@ internal sealed class TicketPunchMechanic : IAtlasMechanic
         {
             _stamped = true;
             _doneAt = Time.time + 0.8f;
-            AtlasTicket.Stamp();
+            if (!_asTask) AtlasTicket.Stamp();
         }
         _msg.text = _stamped ? "STAMPED" : onGrip ? "PUNCHING" : "HOLD THE GRIP";
         _msg.color = _stamped ? new Color(0.5f, 1f, 0.6f) : onGrip ? new Color(1f, 0.85f, 0.45f) : Color.white;
@@ -98,7 +104,7 @@ internal sealed class TicketPunchMechanic : IAtlasMechanic
         _fill.transform.localScale = new Vector3(w / 0.16f, 0.24f / 0.16f, 1f);
         var p = _fill.transform.localPosition;
         _fill.transform.localPosition = new Vector3(-3.0f + w / 2f, p.y, p.z);
-        _timer.text = $"CONDUCTOR IN {Mathf.CeilToInt(AtlasTicket.TimeLeft)}s";
+        _timer.text = _asTask ? "" : $"CONDUCTOR IN {Mathf.CeilToInt(AtlasTicket.TimeLeft)}s";
         if (_stamped) _msg.text = "STAMPED";
     }
 

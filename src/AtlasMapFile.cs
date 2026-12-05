@@ -101,6 +101,7 @@ public static class AtlasMapFile
         d.CustomTasks = Obj(r, "customTasks").ToDictionary(p => ParseEnum<TaskTypes>(p.Name), p => p.Value.GetString());
         d.TaskArt = Obj(r, "taskArt").ToDictionary(p => p.Name, p => p.Value.GetString());
         d.TaskText = Obj(r, "taskText").ToDictionary(p => p.Name, p => p.Value.GetString());
+        d.TaskFx = TaskFxIn(r, d.Key);
         if (Prop(r, "dummyRadius") is { ValueKind: JsonValueKind.Array } dr) d.DummyRadius = Vec(dr);
         // Treppen zwischen Ebenen (AtlasStairs); "levels" (3D-Lage der Ebenen) lesen nur Werkzeuge
         d.Stairs = Arr(r, "stairs").Select(e => (V(e, "a"), V(e, "b"), Str(e, "labelA") ?? "STAIRS", Str(e, "labelB") ?? "STAIRS")).ToArray();
@@ -266,6 +267,22 @@ public static class AtlasMapFile
             w.WriteStartObject("customTasks"); foreach (var kv in d.CustomTasks ?? new()) w.WriteString(kv.Key.ToString(), kv.Value); w.WriteEndObject();
             w.WriteStartObject("taskArt"); foreach (var kv in d.TaskArt ?? new()) w.WriteString(kv.Key, kv.Value); w.WriteEndObject();
             w.WriteStartObject("taskText"); foreach (var kv in d.TaskText ?? new()) w.WriteString(kv.Key, kv.Value); w.WriteEndObject();
+            // nur wenn vorhanden: die Exporte der eingebauten Karten bleiben unveraendert
+            if (d.TaskFx != null && d.TaskFx.Count > 0)
+            {
+                w.WriteStartObject("taskFx");
+                foreach (var kv in d.TaskFx)
+                {
+                    var f = kv.Value;
+                    if (f == null) continue;
+                    w.WriteStartObject(kv.Key.ToString());
+                    w.WriteString("kind", f.Kind); w.WriteString("art", f.Art); w.WriteNumber("count", f.Count);
+                    Num(w, "scale", f.Scale); Num(w, "time", f.Time); Num(w, "spread", f.Spread); Num(w, "dx", f.Dx); Num(w, "dy", f.Dy);
+                    w.WriteString("color", HexOut(f.Color));
+                    w.WriteEndObject();
+                }
+                w.WriteEndObject();
+            }
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(ms.ToArray());
@@ -410,6 +427,73 @@ public static class AtlasMapFile
         var a = v.EnumerateArray().Select(x => x.GetSingle()).ToArray();
         return new Color(a[0], a[1], a[2], a.Length > 3 ? a[3] : 1f);
     }
+    // ---- Task-Effekte ("taskFx", AtlasWorldFx) ----
+
+    /// <summary>Bereits gemeldete Fehler in "taskFx": die Datei wird je Bau neu gelesen, gewarnt wird einmal.</summary>
+    private static readonly HashSet<string> FxWarned = new();
+
+    private static void FxWarn(string map, string msg)
+    {
+        if (FxWarned.Add(map + "|" + msg)) AtlasPlugin.Logger.LogWarning($"{LogPrefix} {map}: taskFx {msg}");
+    }
+
+    /// <summary>"taskFx": TaskType -> Effekt. Ungueltige Eintraege werden einmal gemeldet und uebersprungen, nie geworfen.</summary>
+    private static Dictionary<TaskTypes, AtlasTaskFx> TaskFxIn(JsonElement r, string map)
+    {
+        var res = new Dictionary<TaskTypes, AtlasTaskFx>();
+        foreach (var p in Obj(r, "taskFx"))
+        {
+            try
+            {
+                if (!System.Enum.TryParse(p.Name, true, out TaskTypes type) || int.TryParse(p.Name, out _))
+                { FxWarn(map, $"'{p.Name}': unknown task type, entry skipped"); continue; }
+                if (p.Value.ValueKind != JsonValueKind.Object) { FxWarn(map, $"'{p.Name}': not an object, entry skipped"); continue; }
+                var e = p.Value;
+                string kind = (Str(e, "kind") ?? "flash").Trim().ToLowerInvariant();
+                if (Array.IndexOf(AtlasTaskFx.Kinds, kind) < 0) { FxWarn(map, $"'{p.Name}': unknown kind '{kind}', entry skipped"); continue; }
+                string art = Str(e, "art");
+                if (string.IsNullOrWhiteSpace(art)) { FxWarn(map, $"'{p.Name}': no \"art\", entry skipped"); continue; }
+                var fx = new AtlasTaskFx
+                {
+                    Kind = kind, Art = art.Trim(),
+                    Count = Math.Clamp(Int(e, "count", 1), 1, 32),
+                    Scale = Flt(e, "scale", 1f), Time = Flt(e, "time", 1.2f), Spread = Flt(e, "spread", 1f),
+                    Dx = Flt(e, "dx", 0f), Dy = Flt(e, "dy", 0.8f),
+                };
+                if (fx.Scale <= 0f) fx.Scale = 1f;
+                if (fx.Time <= 0.05f) fx.Time = 1.2f;
+                string col = Str(e, "color");
+                if (col != null)
+                {
+                    if (HexIn(col, out var c)) fx.Color = c;
+                    else FxWarn(map, $"'{p.Name}': color '{col}' is not #RRGGBB or #RRGGBBAA, white is used");
+                }
+                res[type] = fx;
+            }
+            catch (Exception ex) { FxWarn(map, $"'{p.Name}': {ex.Message}, entry skipped"); }
+        }
+        return res;
+    }
+
+    private static bool HexIn(string s, out Color c)
+    {
+        c = Color.white;
+        s = s.Trim();
+        if (s.StartsWith("#", StringComparison.Ordinal)) s = s.Substring(1);
+        if (s.Length != 6 && s.Length != 8) return false;
+        if (!uint.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint v)) return false;
+        if (s.Length == 6) v = (v << 8) | 0xFF;
+        c = new Color(((v >> 24) & 0xFF) / 255f, ((v >> 16) & 0xFF) / 255f, ((v >> 8) & 0xFF) / 255f, (v & 0xFF) / 255f);
+        return true;
+    }
+
+    private static string HexOut(Color c)
+    {
+        static int B(float f) => Mathf.Clamp(Mathf.RoundToInt(f * 255f), 0, 255);
+        string rgb = $"#{B(c.r):X2}{B(c.g):X2}{B(c.b):X2}";
+        return B(c.a) == 255 ? rgb : rgb + $"{B(c.a):X2}";
+    }
+
     private static AtlasMuseumLayout.DoorSlot[] Doors(JsonElement e, string n) =>
         Arr(e, n).Select(d => new AtlasMuseumLayout.DoorSlot(Str(d, "label"), Flt(d, "x"), Flt(d, "y"), Flt(d, "length"),
             Enum<SystemTypes>(d, "group"), Bool(d, "seeThrough", true))).ToArray();

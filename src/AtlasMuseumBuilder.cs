@@ -133,6 +133,8 @@ internal static class AtlasMuseumBuilder
         AtlasDoorCamArt.Reset();
         AtlasForeignTasks.Release();
         AtlasConsoleRooms.Reset();
+        AtlasConsoleState.Reset();
+        AtlasMapIcons.Reset();
         VentArt.Clear(); SealedVentArt.Clear();
         AppDomain.CurrentDomain.SetData(AppDomainKey, null);
     }
@@ -241,6 +243,7 @@ internal static class AtlasMuseumBuilder
             foreach (var r in __instance.taskOverlay.GetComponentsInChildren<SpriteRenderer>())
             {
                 if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                if (r.name == AtlasMapIcons.StepName) continue;            // Schrittziffer am Marker (AtlasMapIcons)
                 var w = ToWorld(r.transform.position);
                 string best = "-";
                 float bestD = float.MaxValue;
@@ -502,6 +505,7 @@ internal static class AtlasMuseumBuilder
 
         Lap("place");
         try { AtlasWorld.OnBuilt(ship); } catch (Exception e) { AtlasPlugin.Logger.LogError($"{LogPrefix} world: {e}"); }
+        try { AtlasConsoleState.OnBuilt(ship); } catch (Exception e) { AtlasPlugin.Logger.LogError($"{LogPrefix} console states: {e}"); }
         Lap("world");
         RebuildMinimap(ship);
         Physics2D.SyncTransforms();

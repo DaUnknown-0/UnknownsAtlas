@@ -34,6 +34,7 @@ from shapely.affinity import translate
 from shapely.ops import unary_union
 
 import map_labels
+import keep_foreign  # Signatur-Tasks (map.json "foreignTasks", Assets/TaskRework/signature_tasks.py) ueberleben den Lauf
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
@@ -842,6 +843,22 @@ def levels(gangs):
     return out
 
 
+def keep_task_plan(path, data):
+    """Minispiel-Zuordnung einer vorhandenen Kartendatei behalten: customTasks, taskArt, taskText und die Namen der
+    Tasks mit eigenem Minispiel. Sonst schaltete jeder Generatorlauf die Minispiele der Karte wieder ab."""
+    if not path.exists():
+        return
+    old = json.loads(path.read_text(encoding="utf-8"))
+    for k in ("customTasks", "taskArt", "taskText", "taskFx"):
+        if old.get(k):
+            data[k] = old[k]
+    names = dict(data.get("taskNames") or {})
+    for t in old.get("customTasks") or {}:
+        if t in (old.get("taskNames") or {}):
+            names[t] = old["taskNames"][t]
+    data["taskNames"] = names
+
+
 def emit(walk, rms, doors, tiles, consoles, sw, gangs, floor_ppm=FLOOR_PPM, art=None):
     art = art or {}
     full = box(BX0 - 5, BY0 - 5, BX1 + 5, BY1 + 5)
@@ -907,6 +924,8 @@ def emit(walk, rms, doors, tiles, consoles, sw, gangs, floor_ppm=FLOOR_PPM, art=
         "viewSpots": [v2(SPAWN), v2((-7.3, -4.9)), v2((23.0, 3.25)), v2((-18.4, 3.75)), v2((2.8, 3.25)), v2((-17.4, -5.6))],
         "taskNames": TASK_NAMES, "customTasks": {}, "taskArt": art.get("taskArt", {}), "taskText": art.get("taskText", {}),
     }
+    keep_task_plan(OUT / "map.json", data)
+    keep_foreign.restore(_FOREIGN, data)
     (OUT / "map.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
     print(f"map.json: rooms {len(rms)}, doors {len(vert)}V/{len(hori)}H, consoles {len(consoles)}, vents {len(VENTS)}, "
           f"stairs {len(sw)}, hallways {len(halls)}")
@@ -965,7 +984,12 @@ def art_ctx(walk, rms, gangs, sw, doors, consoles):
     }
 
 
+_FOREIGN = None        # Schnappschuss der Signatur-Tasks (keep_foreign), aus main
+
+
 def main():
+    global _FOREIGN
+    _FOREIGN = keep_foreign.snapshot_or_none(OUT / "map.json", OUT)
     walk, rms, gangs, doors, sw, mouth_pts = build()
     obstacles = [shape(s) for s in OPAQUE + GLASS]
     consoles = place_consoles(walk, rms, mouth_pts, obstacles)

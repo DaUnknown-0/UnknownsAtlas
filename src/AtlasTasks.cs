@@ -59,6 +59,7 @@ internal static class AtlasTasks
                 _nextSwap = Time.time + 0.25f;                     // Sabotage-Tasks erscheinen mitten in der Runde
                 if (EnsurePrefabs()) Swap();
             }
+            AtlasConsoleState.Tick();                              // eigener Takt und eigene Fehlerbehandlung
             DiagTick();
         }
         catch (Exception e) { AtlasPlugin.Logger.LogError($"{LogPrefix} update failed: {e.Message}"); _nextSwap = Time.time + 5f; }
@@ -108,6 +109,9 @@ internal static class AtlasTasks
         int at = kind.IndexOf('@');
         AtlasMinigame.DiagStep = at > 0 && int.TryParse(kind.Substring(at + 1), out var st) ? st : -1;
         if (at > 0) kind = kind.Substring(0, at);
+        // "wrong:dust": dasselbe Minispiel, aber die Anzeige bekommt einmal eine falsche Eingabe gemeldet (Brummen, Wackeln)
+        AtlasMinigame.DiagWrong = kind.StartsWith("wrong:", StringComparison.Ordinal);
+        if (AtlasMinigame.DiagWrong) kind = kind.Substring(6);
         if (_diagAt < 0f) { _diagAt = Time.time + 22f; return; }       // nach den Ansichtsfotos
         if (Time.time < _diagAt) return;
         switch (_diagPhase)
@@ -171,6 +175,34 @@ internal static class AtlasTasks
                     _diagPhase = 13;
                     return;
                 }
+                // "states": Welt-Konsolen mit Zustand (AtlasConsoleState): offene zaehlen, eine erledigen, Fotos
+                if (kind == "states")
+                {
+                    AtlasConsoleState.DiagBegin();
+                    _diagPhase = 14;
+                    return;
+                }
+                // "mapicons": Karte oeffnen, je Task-Markierung Art, Symbol und Schrittziffer loggen (AtlasMapIcons), Foto
+                if (kind == "mapicons")
+                {
+                    AtlasMapIcons.DiagBegin();
+                    _diagPhase = 15;
+                    return;
+                }
+                // "sig": Signatur-Tasks (fremde Konsolen, AtlasForeignTasks) je Schritt benutzen, Fotos, OK/FAIL im Log
+                if (kind == "sig")
+                {
+                    AtlasForeignTasks.DiagBegin();
+                    _diagPhase = 17;
+                    return;
+                }
+                // "fx": Beweis-Effekte der Visual Tasks (AtlasWorldFx) je Typ lokal ausloesen und fotografieren
+                if (kind == "fx")
+                {
+                    AtlasWorldFx.DiagBegin();
+                    _diagPhase = 16;
+                    return;
+                }
                 // "vent:6": neben Vent 6 stellen, hinein und wieder heraus, Fotos der Klappen-Animation
                 if (kind.StartsWith("vent:", StringComparison.Ordinal) && int.TryParse(kind.Substring(5), out int ventId))
                 {
@@ -217,6 +249,10 @@ internal static class AtlasTasks
                     {
                         var sys = kind switch { "sab:lights" => SystemTypes.Electrical, "sab:comms" => SystemTypes.Comms,
                                                 "sab:reactor" => SystemTypes.Reactor, _ => SystemTypes.LifeSupp };
+                        // Abklingzeit der vorigen Sabotage zuruecksetzen, sonst verwirft das Spiel den Start still
+                        // (04.12.: Sauerstoff und Comms liefen im Test deshalb gar nicht an)
+                        DiagCloseDialogue();
+                        try { var sab = SabKit.Sys<SabotageSystemType>(SystemTypes.Sabotage); if (sab != null) { sab.Timer = 0f; sab.IsDirty = true; } } catch { }
                         ShipStatus.Instance.RpcUpdateSystem(SystemTypes.Sabotage, (byte)sys);
                         AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: sabotage {sys} started");
                         _sabAt = Time.time + 2.5f;
@@ -274,6 +310,18 @@ internal static class AtlasTasks
             case 13:
                 if (AtlasConsoleRooms.DiagTick()) _diagPhase = 4;
                 break;
+            case 14:
+                if (AtlasConsoleState.DiagTick()) _diagPhase = 4;
+                break;
+            case 15:
+                if (AtlasMapIcons.DiagTick()) _diagPhase = 4;
+                break;
+            case 16:
+                if (AtlasWorldFx.DiagTick()) _diagPhase = 4;
+                break;
+            case 17:
+                if (AtlasForeignTasks.DiagTick()) _diagPhase = 4;
+                break;
             case 6:
                 {
                     // Stationen (Lochzange, Bremse, Luke): ein Minispiel geoeffnet? Foto offen und beim Abschluss (AtlasTaskUi)
@@ -318,6 +366,19 @@ internal static class AtlasTasks
                 else if (Time.time > _shotAt) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} diag: {kind} did not finish in 60 s"); Shot(kind, "stuck"); _diagPhase = 4; }
                 break;
         }
+    }
+
+    // Freeplay meldet eine abgelaufene kritische Sabotage mit einem Dialog ("Normally The Impostor would have just
+    // won ..."). Solange er offen ist, kann der Spieler sich nicht bewegen und keine Konsole benutzen; der Reaktor-Test
+    // laeuft allein immer ab (zwei Haende noetig), deshalb raeumt die Diagnose den Dialog selbst weg.
+    internal static void DiagCloseDialogue()
+    {
+        try
+        {
+            var box = HudManager.Instance != null ? HudManager.Instance.Dialogue : null;
+            if (box != null && box.gameObject.activeSelf) { box.Hide(); AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: closed the freeplay dialogue"); }
+        }
+        catch { }
     }
 
     private static System.Collections.IEnumerator DoorDiag(SystemTypes grp)
