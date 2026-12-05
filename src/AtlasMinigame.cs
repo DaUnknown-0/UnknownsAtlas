@@ -84,6 +84,7 @@ public class AtlasMinigame : Minigame
     public void Start()
     {
         PinLogger();
+        MatchKit.VisualSent = false;                                    // Welt-Effekt dieses Minispiels (AtlasWorldFx)
         try
         {
             string kind = name.Replace("(Clone)", "").Replace("AtlasTask_", "");
@@ -95,6 +96,7 @@ public class AtlasMinigame : Minigame
             };
             ctx.AnyTask = MyTask;
             try { ctx.ConsoleId = Console != null ? Console.ConsoleId : 0; } catch { ctx.ConsoleId = 0; }
+            try { ctx.FromConsole = Console != null; } catch { ctx.FromConsole = false; }
             var divert = MyTask != null ? MyTask.TryCast<DivertPowerTask>() : null;
             if (divert != null) ctx.Target = divert.TargetSystem;
             AtlasTaskKit.Kind = kind;                                   // fuer "art:datei" in TaskArt/TaskText
@@ -107,6 +109,7 @@ public class AtlasMinigame : Minigame
             try { _ui = AtlasTaskUi.Build(transform, kind, MyTask, MyNormTask, ctx.Step); }
             catch (Exception e) { AtlasPlugin.Logger.LogWarning($"[Atlas/Task] ui build failed: {e.Message}"); _ui = null; }
             _opened = Time.realtimeSinceStartup;
+            _diagErr = 0;
             AtlasPlugin.Logger.LogInfo($"[Atlas/Task] {kind} opened (step {(MyNormTask != null ? MyNormTask.taskStep : -1)})");
         }
         catch (Exception e)
@@ -266,7 +269,14 @@ public class AtlasMinigame : Minigame
                 AtlasPlugin.Logger.LogInfo($"[Atlas/Task] {_mech.Name} step {(MyNormTask != null ? MyNormTask.taskStep : -1)} {Time.realtimeSinceStartup - _opened:F1}s");
                 if (AtlasWorld.IsWorldRepair(_mech.Name)) AtlasWorld.RepairDone(_mech.Name);
                 else if (DiagNoComplete) AtlasPlugin.Logger.LogInfo("[Atlas/Task] diag: no matching task, nothing completed");
-                else if (MyNormTask != null) CompleteStep(MyNormTask);
+                else if (MyNormTask != null)
+                {
+                    CompleteStep(MyNormTask);
+                    // Beweis-Effekt fuer alle Minispiel-Arten: nur ein Teil der Mechaniken sendet ihn selbst. Erst mit dem
+                    // letzten Schritt, denn der Effekt sitzt an der Konsole in Weapons/Shields/Storage (bei Empty Garbage
+                    // ist der erste Schritt an einer anderen Konsole).
+                    if (MyNormTask.IsComplete) MatchKit.PlayVisualIfMissing(MyNormTask.TaskType);
+                }
                 StartCoroutine(CoStartClose(0.9f));
             }
         }
@@ -292,12 +302,17 @@ public class AtlasMinigame : Minigame
     private static readonly HashSet<TaskTypes> WholeTaskInOneGame = new() { TaskTypes.ClearAsteroids };
 
     private AtlasTaskUi _ui;
+    /// <summary>Autotest: der Anzeige eine falsche Eingabe unterschieben (TaskTest "wrong:<art>").</summary>
+    internal static bool DiagWrong;
+    private int _diagErr;
 
     /// <summary>Anzeige nachfuehren; ended = das Minispiel nimmt keine Eingabe mehr (kein Wackeln).</summary>
     private void TickUi(float dt, bool ended)
     {
         if (_ui == null) return;
-        try { _ui.Tick(dt, _mech.Progress, _mech.Done, _mech.Errors, ended); }
+        // Autotest "wrong:<art>": 0,4 s nach dem Oeffnen einmal eine falsche Eingabe melden (der Selbstspieler macht keine)
+        if (DiagWrong && _diagErr == 0 && AtlasMapShot.AutotestRun && Time.realtimeSinceStartup - _opened > 0.4f) _diagErr = 1;
+        try { _ui.Tick(dt, _mech.Progress, _mech.Done, _mech.Errors + _diagErr, ended); }
         catch (Exception e) { AtlasPlugin.Logger.LogWarning($"[Atlas/Task] ui tick failed: {e.Message}"); _ui.Drop(); _ui = null; }
     }
 

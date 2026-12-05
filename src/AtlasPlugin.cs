@@ -26,7 +26,7 @@ public class AtlasPlugin : BasePlugin
 {
     public const string Id = "com.daunknown0.atlas";
     public const string PluginName = "Unknown's Atlas";
-    public const string VersionString = "1.1.9";
+    public const string VersionString = "1.1.9.1";
     public static readonly System.Version Version = System.Version.Parse(VersionString);
 
     public static BepInEx.Logging.ManualLogSource Logger = null!;
@@ -49,6 +49,8 @@ public class AtlasPlugin : BasePlugin
     public static ConfigEntry<string> CfgTaskTest = null!;
     public static ConfigEntry<bool> CfgViewTestVanilla = null!;
     public static ConfigEntry<string> CfgAssetSource = null!;
+    public static ConfigEntry<bool> CfgConsoleStates = null!;
+    public static ConfigEntry<bool> CfgMapIcons = null!;
 
     /// <summary>Die Karte fuer die naechste Skeld-Runde (Auswahl im Freeplay-/Lobby-Menue).</summary>
     internal static AtlasMapDef SelectedMap() => AtlasSelection.Selected();
@@ -91,6 +93,15 @@ public class AtlasPlugin : BasePlugin
         CfgAssetSource = Config.Bind("Assets", "Download source", "",
             "Where the map images are downloaded from. Empty = the UnknownsAtlas-Assets repository at the tag of " +
             "this build. Only that repository or a local test server (http://127.0.0.1:...) is accepted.");
+        // Welt-Konsolen mit Zustand (AtlasConsoleState): nur lokal, kein Netzcode, andere Spieler sehen nichts
+        CfgConsoleStates = Config.Bind("Tasks", "ConsoleStates", true,
+            "On Atlas maps, show the state of your own task consoles in the world: a soft sparkle where your next " +
+            "step waits, a yellow badge while a task still needs the console, a green check once it is done. " +
+            "Only you see it.");
+        // Kartensymbole je Task-Art (AtlasMapIcons): nur lokal, kein Netzcode
+        CfgMapIcons = Config.Bind("Tasks", "MapIcons", true,
+            "On Atlas maps, mark your own tasks on the overview map with a small symbol for the kind of task instead " +
+            "of the plain yellow marker. Tasks with several steps also show the number of the next step. Only you see it.");
         CfgErrorStackTraces = Config.Bind("Diagnostics", "ErrorStackTraces", true,
             "Ask Unity for script stack traces on errors. Answers WHERE the NullReferenceExceptions " +
             "after the map wipe come from - Unity logs them without a trace by default.");

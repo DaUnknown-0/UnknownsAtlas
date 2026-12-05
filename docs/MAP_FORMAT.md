@@ -63,6 +63,37 @@ von Vektoren, Aufzaehlungen (`SystemTypes`, `TaskTypes`) als Namen.
 | `minLight`, `maxLight` | Sichtweite |
 | `treeSpots[]`, `viewSpots` | Sturmholz (Wald), Autotest-Fotos |
 | `taskNames`, `customTasks`, `taskArt`, `taskText` | Aufgaben-Namen, Minispiel-Bausteine, Grafik, Texte |
+| `taskFx` | sichtbare Tasks: TaskType -> Effekt in der Welt, siehe unten |
+
+## Sichtbare Tasks (taskFx)
+
+Die drei Tasks, die im Original ein Beweis sind (`PrimeShields`, `ClearAsteroids`, `EmptyGarbage`), zeigen an ihrer
+Konsole einen kleinen Effekt, den alle sehen (`AtlasWorldFx`, ausgeloest ueber `PlayerControl.PlayAnimation`). Die
+Karte legt je TaskType fest, was erscheint. Gibt es mehrere Konsolen des Tasks, gilt die naechste beim Spieler.
+
+```json
+"taskFx": {
+  "PrimeShields":   { "kind": "lamps", "art": "task_fx_flame.png", "count": 3, "scale": 0.35, "time": 6, "spread": 0.45, "dy": 1.0 },
+  "ClearAsteroids": { "kind": "burst", "art": "task_fx_snow.png", "count": 5, "scale": 0.6, "time": 1.0, "spread": 1.3, "dy": 0.6 },
+  "EmptyGarbage":   { "kind": "puff",  "art": "task_fx_dust.png", "count": 2, "scale": 0.8, "time": 1.4, "color": "#D8D2C4" }
+}
+```
+
+| Schluessel | Standard | Bedeutung |
+|---|---|---|
+| `kind` | `flash` | `flash` (blitzt kurz auf), `puff` (steigt auf und verblasst), `burst` (fliegt als Faecher nach oben und aussen weg), `lamps` (Reihe, bleibt eine Weile an) |
+| `art` | Pflicht | Bilddatei aus dem Kartenpaket oder den Atlas-Ressourcen; `burst`-Bilder schauen nach rechts (nach links wird gespiegelt) |
+| `count` | 1 | Anzahl der Bilder (1..32) |
+| `scale` | 1 | Groesse, 100 px des Bildes = 1 Meter bei `scale` 1 |
+| `time` | 1.2 | Dauer in Sekunden |
+| `spread` | 1 | Abstand der Bilder (`lamps`) oder Streuung in Metern |
+| `dx`, `dy` | 0, 0.8 | Versatz zur Konsole in Metern |
+| `color` | weiss | Farbton als `#RRGGBB`, fuer helle Bilder zum Einfaerben |
+
+Fuer alle Karten liegen bereit: `task_fx_flame.png`, `task_fx_signal.png`, `task_fx_dust.png`, `task_fx_snow.png`,
+`task_fx_leaf.png`, `task_fx_paper.png`, `task_fx_rubble.png` (`tools/gen_task_fx.py`). Ein ungueltiger Eintrag wird
+einmal im Log gemeldet und uebersprungen. Ohne `taskFx` hat die Karte keinen Effekt (Museum, Wald und Park bringen
+ihre eigenen mit).
 
 ## Mehrere Ebenen
 

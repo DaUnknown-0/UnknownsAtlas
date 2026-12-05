@@ -22,6 +22,10 @@ internal sealed class HoldTargetsMechanic : IAtlasMechanic
     private readonly float[] _held = new float[4];
     private readonly bool[] _on = new bool[4];
     private Sprite _onSprite;
+    // Ersatz ohne task_hold_off/on.png (Signatur-Tasks auf Karten ohne Hold-Grafik): Kreise, die beim Halten
+    // die Farbe wechseln. Farben je Art.
+    private bool _plain;
+    private Color _offC, _onC;
     private SpriteRenderer _tool;
     private TextMeshPro _msg;
     private InputScript _script;
@@ -39,10 +43,25 @@ internal sealed class HoldTargetsMechanic : IAtlasMechanic
             AtlasTaskKit.Sprite(root, "task_hold_bg.png", 100f, Vector2.zero, 1);
         if (AtlasAssets.TaskArtExists(AtlasTaskKit.Art("task_hold_center.png")))
             AtlasTaskKit.Sprite(root, "task_hold_center.png", 100f, new Vector2(0f, -1.35f), 2);
-        _onSprite = AtlasAssets.TaskSprite("task_hold_on.png", 100f, new Vector2(0.5f, 0.5f));
+        _plain = !AtlasAssets.TaskArtExists("task_hold_off.png") || !AtlasAssets.TaskArtExists("task_hold_on.png");
+        if (!_plain) _onSprite = AtlasAssets.TaskSprite("task_hold_on.png", 100f, new Vector2(0.5f, 0.5f));
+        (_offC, _onC) = _kind switch
+        {
+            "roast" => (new Color(0.96f, 0.94f, 0.88f), new Color(0.86f, 0.56f, 0.22f)),   // Marshmallow: weiss -> goldbraun
+            "feed" => (new Color(0.42f, 0.55f, 0.68f), new Color(1f, 0.62f, 0.25f)),        // Fisch: matt -> leuchtend orange
+            "watering" => (new Color(0.55f, 0.42f, 0.3f), new Color(0.38f, 0.78f, 0.42f)),  // Beet: trocken -> gruen
+            _ => (new Color(0.6f, 0.6f, 0.62f), new Color(0.45f, 0.9f, 0.5f)),
+        };
         for (int i = 0; i < 4; i++)
         {
             var p = new Vector2(-2.4f + i * 1.6f, 0.55f);
+            if (_plain)
+            {
+                MatchKit.Symbol(root, p, 2, 1.0f, new Color(0.08f, 0.07f, 0.07f, 0.85f), 2);    // dunkler Rand
+                var c = MatchKit.Symbol(root, p, 2, 0.9f, _offC, 3);
+                _targets.Add((p, c, c.transform.localScale));
+                continue;
+            }
             var r = AtlasTaskKit.Sprite(root, "task_hold_off.png", 100f, p, 3);
             _targets.Add((p, r, r.transform.localScale));
         }
@@ -76,12 +95,12 @@ internal sealed class HoldTargetsMechanic : IAtlasMechanic
             // waehrend des Haltens wackelt das Ziel leicht und wird heller
             float wob = down && hover == i ? 1f + 0.05f * Mathf.Sin(_t * 18f) : 1f;
             r.transform.localScale = sc * wob;
-            r.color = Color.Lerp(new Color(0.8f, 0.8f, 0.8f), Color.white, k);
+            r.color = _plain ? Color.Lerp(_offC, _onC, k * 0.6f) : Color.Lerp(new Color(0.8f, 0.8f, 0.8f), Color.white, k);
             if (k >= 1f)
             {
                 _on[i] = true;
-                r.sprite = _onSprite;
-                r.color = Color.white;
+                if (!_plain) r.sprite = _onSprite;
+                r.color = _plain ? _onC : Color.white;
                 r.transform.localScale = sc * 1.08f;
             }
         }

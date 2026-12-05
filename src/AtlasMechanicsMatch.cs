@@ -29,6 +29,7 @@ internal sealed class AtlasTaskCtx
     public SystemTypes Target;          // Divert Power: Zielraum
     public PlayerTask AnyTask;          // auch Sabotage-Tasks (kein NormalPlayerTask)
     public int ConsoleId;               // die Konsole, an der das Minispiel geoeffnet wurde
+    public bool FromConsole;            // an einer Konsole geoeffnet (nicht an einer Welt-Station wie der Lochzange)
 }
 
 /// <summary>Scripted input for Simulate: tap, drag, hold.</summary>
@@ -190,11 +191,27 @@ internal static class MatchKit
         return sr;
     }
 
+    /// <summary>Hat das offene Minispiel schon einen Welt-Effekt gesendet? AtlasMinigame setzt es beim Oeffnen zurueck
+    /// und sendet beim Abschluss selbst einen (PlayVisualIfMissing), wenn die Mechanik es nicht tut.</summary>
+    internal static bool VisualSent;
+
+    /// <summary>Task-Typen mit Welt-Effekt (Visual Tasks, AtlasWorldFx).</summary>
+    internal static bool HasVisual(TaskTypes t) => t is TaskTypes.PrimeShields or TaskTypes.ClearAsteroids or TaskTypes.EmptyGarbage;
+
     /// <summary>Sichtbarer Beweis fuer andere Spieler (Visual Tasks), wie die Vanilla-Minispiele.</summary>
     public static void PlayVisual(TaskTypes t)
     {
+        VisualSent = true;
         try { PlayerControl.LocalPlayer?.RpcPlayAnimation((byte)t); }
         catch (Exception e) { AtlasPlugin.Logger.LogWarning($"[Atlas/Task] visual {t}: {e.Message}"); }
+    }
+
+    /// <summary>Abschluss eines Minispiels: einmal den Welt-Effekt senden, falls die Mechanik keinen gesendet hat.</summary>
+    internal static void PlayVisualIfMissing(TaskTypes t)
+    {
+        if (VisualSent || !HasVisual(t)) return;
+        AtlasPlugin.Logger.LogInfo($"[Atlas/Task] visual {t} sent on completion");
+        PlayVisual(t);
     }
 }
 

@@ -104,6 +104,11 @@ public sealed class AtlasMapDef
     public Dictionary<string, string> TaskArt = new();
     /// <summary>Minispiel-Texte dieser Karte, gleiche Schluesselregel wie TaskArt (AtlasTaskKit.T).</summary>
     public Dictionary<string, string> TaskText = new();
+    /// <summary>
+    /// Welt-Effekte der sichtbaren Tasks im Stil dieser Karte (AtlasWorldFx, Kartendatei "taskFx"): TaskType -> Effekt.
+    /// Ein Eintrag gilt auch ohne BuiltInEffects und ersetzt dort den eingebauten Effekt. Leer = wie bisher.
+    /// </summary>
+    public Dictionary<TaskTypes, AtlasTaskFx> TaskFx = new();
     /// <summary>Sabotage "Conductor's Round" (AtlasTicket, Kartendatei "ticket"): Fahrkarten-Lochzangen, Kartenknopf und
     /// Sekunden bis zum Rauswurf. Leer = die Karte hat die Sabotage nicht.</summary>
     public Vector2[] TicketStations = Array.Empty<Vector2>();
@@ -125,7 +130,7 @@ public sealed class AtlasMapDef
     /// wie fuer seine eigenen Welt-Systeme; null = keine. Die Factory liefert je Bau ein frisches Objekt.</summary>
     public IAtlasMapWorld World;
 
-    public static AtlasMapDef Museum() => new()
+    public static AtlasMapDef Museum() => AtlasSignatureTasks.Apply(new()
     {
         Key = "museum", DisplayName = "Vesper Museum", ResourcePrefix = "museum",
         MinX = AtlasMuseumData.MinX, MinY = AtlasMuseumData.MinY, MaxX = AtlasMuseumData.MaxX, MaxY = AtlasMuseumData.MaxY,
@@ -185,11 +190,11 @@ public sealed class AtlasMapDef
         },
         // Titelschild der Minispiele (AtlasTaskUi) in der Kartenvariante
         TaskArt = new() { { "task_ui_plaque.png", "task_ui_plaque_museum.png" } },
-    };
+    });
 
     /// <summary>Moonlight Carnival (docs/PARK_KONZEPT.md), Karte aus tools/gen_park.py, Minispiel-Grafik aus
     /// tools/gen_park_tasks.py. Die Minispiele sind Bausteine von Museum und Wald (TaskArt/TaskText).</summary>
-    public static AtlasMapDef Park() => new()
+    public static AtlasMapDef Park() => AtlasSignatureTasks.Apply(new()
     {
         Key = "park", DisplayName = "Moonlight Carnival", ResourcePrefix = "park",
         MinX = AtlasParkData.MinX, MinY = AtlasParkData.MinY, MaxX = AtlasParkData.MaxX, MaxY = AtlasParkData.MaxY,
@@ -256,7 +261,7 @@ public sealed class AtlasMapDef
             { "blackout:REPLACE THE BLOWN FUSES", "REPLACE THE BLOWN BULBS" },
             { "feedback:AZIMUTH", "AIM" }, { "feedback:FREQ", "GAIN" }, { "feedback:SIGNAL", "SOUND" },
         },
-    };
+    });
 
     private static Dictionary<string, string> ParkTaskArt()
     {
@@ -290,7 +295,7 @@ public sealed class AtlasMapDef
         return a;
     }
 
-    public static AtlasMapDef Wald() => new()
+    public static AtlasMapDef Wald() => AtlasSignatureTasks.Apply(new()
     {
         Key = "wald", DisplayName = "Forest Station", ResourcePrefix = "wald",
         MinX = AtlasWaldData.MinX, MinY = AtlasWaldData.MinY, MaxX = AtlasWaldData.MaxX, MaxY = AtlasWaldData.MaxY,
@@ -351,5 +356,29 @@ public sealed class AtlasMapDef
         },
         // Titelschild der Minispiele (AtlasTaskUi) in der Kartenvariante
         TaskArt = new() { { "task_ui_plaque.png", "task_ui_plaque_wald.png" } },
-    };
+    });
+}
+
+/// <summary>
+/// Ein Welt-Effekt eines sichtbaren Tasks (AtlasMapDef.TaskFx, Kartendatei "taskFx"). Ort = die Konsole des Tasks
+/// plus (Dx, Dy). Arten:
+///   flash  ein Sprite, blendet in Time aus;
+///   puff   Count Sprites steigen wackelnd auf und blenden aus (leicht versetzt, je 0,15 s spaeter);
+///   burst  Count Sprites fliegen im Faecher nach oben aussen (Reichweite Spread), flattern, blenden im letzten Drittel aus;
+///   lamps  Count Sprites in einer Reihe (Abstand Spread), blenden nacheinander ein, flackern, bleiben Time Sekunden.
+/// Art = Grafikdatei aus dem Kartenpaket (wie die Minispiel-Grafik, AtlasAssets.TaskSprite).
+/// </summary>
+public sealed class AtlasTaskFx
+{
+    public static readonly string[] Kinds = { "flash", "puff", "burst", "lamps" };
+
+    public string Kind = "flash";
+    public string Art;
+    public int Count = 1;
+    public float Scale = 1f;
+    public float Time = 1.2f;
+    public float Spread = 1f;
+    public float Dx;
+    public float Dy = 0.8f;
+    public Color Color = Color.white;
 }

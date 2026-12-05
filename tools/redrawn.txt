@@ -1,0 +1,32 @@
+# Grafiken, die nach dem Erzeugen neu gezeichnet wurden. Die Generator-Skripte (gen_tasks.C.save) lassen sie stehen;
+# GEN_FORCE=1 ueberschreibt sie trotzdem. Pfade relativ zum Repo, eine Zeile je Datei.
+assets/amberhive/task_hive_dancer.png
+assets/amberhive/task_hive_filter.png
+assets/amberhive/task_hive_meadow.png
+assets/amberhive/task_hive_pressscrew.png
+assets/amberhive/task_hive_spinner.png
+assets/amberhive/task_hive_sun.png
+assets/amberhive/task_hive_wasp.png
+assets/task_fx_dust.png
+assets/task_fx_flame.png
+assets/task_fx_leaf.png
+assets/task_fx_paper.png
+assets/task_fx_rubble.png
+assets/task_fx_signal.png
+assets/task_fx_snow.png
+assets/train/task_train_headlamp_view.png
+assets/train/task_train_hood.png
+assets/train/task_train_icon_city.png
+assets/train/task_train_icon_harbor.png
+assets/train/task_train_icon_lake.png
+assets/train/task_train_icon_mine.png
+assets/train/task_train_icon_mountain.png
+assets/train/task_train_telegram.png
+tools/signature/museum/dressmannequin.png
+tools/signature/museum/polishruby.png
+tools/signature/park/makeburger.png
+tools/signature/park/polishruby.png
+tools/signature/train/makeburger.png
+tools/signature/train/sortrecords.png
+tools/signature/wald/cleantoilet.png
+tools/signature/wald/pickuptowels.png

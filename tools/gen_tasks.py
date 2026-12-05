@@ -263,9 +263,29 @@ class C:
 
     def save(self, name):
         img = self.img.resize((self.w, self.h), Image.LANCZOS)
+        if _hand_drawn(OUT / name):
+            # von Hand ersetzte Grafik: der Generator laesst sie stehen (GEN_FORCE=1 ueberschreibt trotzdem)
+            print(OUT / name, "bleibt (tools/redrawn.txt)")
+            return img
         img.save(OUT / name)
         print(OUT / name, img.size)
         return img
+
+
+def _hand_drawn(path):
+    """True, wenn die Datei in tools/redrawn.txt ihres Repos steht (Pfade relativ zum Repo, eine Zeile je Datei) und
+    schon existiert: solche Grafiken sind nach dem Erzeugen neu gezeichnet worden und duerfen nicht ueberschrieben werden."""
+    import os
+    from pathlib import Path
+    path = Path(path).resolve()
+    if os.environ.get("GEN_FORCE") or not path.exists():
+        return False
+    for repo in path.parents:
+        listing = repo / "tools" / "redrawn.txt"
+        if listing.is_file():
+            names = {ln.strip() for ln in listing.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")}
+            return path.relative_to(repo).as_posix() in names
+    return False
 
 
 def font(px):
