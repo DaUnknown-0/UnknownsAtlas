@@ -81,7 +81,15 @@ internal static class AtlasForeignTasks
                 task.Index = myIndex;
                 // Reset Breakers wandert auf der Airship durch 7 Kaesten; hier steht EINE Konsole, siebenmal dasselbe ist zaeh
                 // (User 29.10.): 3 Durchgaenge. Alle Clients bauen dieselbe Kopie, die Schrittzahl stimmt also ueberall.
-                if (type == TaskTypes.ResetBreakers && task.MaxStep > 3) task.MaxStep = 3;
+                // Hat die Karte dafuer ein eigenes Minispiel (Kesseldruck auf der Winter-Manor), reicht EIN Durchgang
+                // (User 11.12.: "Just once, not three times"); dreimal dasselbe Minispiel an derselben Stelle ist zaeh.
+                if (type == TaskTypes.ResetBreakers)
+                {
+                    var own = AtlasMuseumBuilder.D?.CustomTasks;
+                    int keep = own != null && own.ContainsKey(type) ? 1 : 3;
+                    if (task.MaxStep > keep) task.MaxStep = keep;
+                    AtlasPlugin.Logger.LogInfo($"{LogPrefix} {type}: {task.MaxStep} pass(es)");
+                }
                 switch (kind)
                 {
                     case 0: ship.CommonTasks = Append(ship.CommonTasks, task); break;

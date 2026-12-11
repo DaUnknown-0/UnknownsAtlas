@@ -36,6 +36,7 @@ public class AtlasMinigame : Minigame
     internal static int DiagStep = -1;
 
     private IAtlasMechanic _mech;
+    private string _kind;
     private SpriteRenderer _close;
     private bool _done;
     private float _opened;
@@ -88,10 +89,13 @@ public class AtlasMinigame : Minigame
         try
         {
             string kind = name.Replace("(Clone)", "").Replace("AtlasTask_", "");
+            _kind = kind;
+            // Fuel-Stationen: der Baustein folgt dem Stationszaehler Data[1] (Kanister gerade, Motor ungerade), nicht taskStep
+            bool fuel = IsFuelStation(kind, MyNormTask);
             var ctx = new AtlasTaskCtx
             {
                 Task = MyNormTask,
-                Step = DiagStep >= 0 ? DiagStep : (MyNormTask != null ? MyNormTask.taskStep : 0),
+                Step = DiagStep >= 0 ? DiagStep : fuel ? MyNormTask.Data[1] : (MyNormTask != null ? MyNormTask.taskStep : 0),
                 Map = AtlasMuseumBuilder.D.Key,
             };
             ctx.AnyTask = MyTask;
@@ -110,7 +114,7 @@ public class AtlasMinigame : Minigame
             catch (Exception e) { AtlasPlugin.Logger.LogWarning($"[Atlas/Task] ui build failed: {e.Message}"); _ui = null; }
             _opened = Time.realtimeSinceStartup;
             _diagErr = 0;
-            AtlasPlugin.Logger.LogInfo($"[Atlas/Task] {kind} opened (step {(MyNormTask != null ? MyNormTask.taskStep : -1)})");
+            AtlasPlugin.Logger.LogInfo($"[Atlas/Task] {kind} opened (step {(MyNormTask != null ? MyNormTask.taskStep : -1)}{(fuel ? $", station {MyNormTask.Data[1]}" : "")})");
         }
         catch (Exception e)
         {
@@ -212,8 +216,17 @@ public class AtlasMinigame : Minigame
         "roast" => new HoldTargetsMechanic("roast"),
         "feed" => new HoldTargetsMechanic("feed"),
         "lunch" => step == 0 ? new SortMechanic(false) : new HoldLeverMechanic(false),
-        _ => null,
+        "bake" => new BakeMechanic(),                                   // 09.12.: ausstechen und backen (AtlasMechanicsBake)
+        _ => WinterMechanics.Create(kind, step),                        // 10.12.: eigene Minispiele der Winterkarten (AtlasMechanicsWinter)
     };
+
+    /// <summary>Kennt dieses Atlas die Baustein-Art? Fuer Karten anderer Plugins (per Reflection): sie schalten eine Art nur
+    /// ein, wenn das installierte Atlas sie schon hat, und bleiben sonst bei ihrem bisherigen Minispiel.</summary>
+    public static bool Knows(string kind)
+    {
+        try { return !string.IsNullOrEmpty(kind) && Create(kind, 0) != null; }
+        catch { return false; }
+    }
 
     private Vector2 _lastMouse;
 
@@ -271,7 +284,7 @@ public class AtlasMinigame : Minigame
                 else if (DiagNoComplete) AtlasPlugin.Logger.LogInfo("[Atlas/Task] diag: no matching task, nothing completed");
                 else if (MyNormTask != null)
                 {
-                    CompleteStep(MyNormTask);
+                    CompleteStep(MyNormTask, _kind);
                     // Beweis-Effekt fuer alle Minispiel-Arten: nur ein Teil der Mechaniken sendet ihn selbst. Erst mit dem
                     // letzten Schritt, denn der Effekt sitzt an der Konsole in Weapons/Shields/Storage (bei Empty Garbage
                     // ist der erste Schritt an einer anderen Konsole).
@@ -321,9 +334,26 @@ public class AtlasMinigame : Minigame
     internal static bool StepsVisible(NormalPlayerTask task) =>
         task != null && task.ShowTaskStep && !WholeTaskInOneGame.Contains(task.TaskType);
 
-    private static void CompleteStep(NormalPlayerTask task)
+    // Fuel-Stationen (B1, 11.12., User: auf jeder Karte): Vanilla-Refuel hat zwei Konsolen je Schritt (Kanister, dann
+    // Motor) und zaehlt diese Besuche in Data[1]: gerade = Kanister, ungerade = Motor, NextStep erst nach dem Motor. Eigene
+    // Minispiele riefen nur NextStep; dann blieb ValidConsole beim Kanister, und der Motor kam nie dran. Gilt fuer jeden
+    // eigenen Baustein auf FuelEngines ("refuel", "chop", "handpump", ...); er waehlt seine Mechanik nach step % 2.
+    /// <summary>Zaehlt dieses Minispiel Fuel-Stationen in Data[1] statt Schritte?</summary>
+    internal static bool IsFuelStation(string kind, NormalPlayerTask task) =>
+        task != null && task.TaskType == TaskTypes.FuelEngines && task.Data != null && task.Data.Length > 1;
+
+    private static void CompleteStep(NormalPlayerTask task, string kind)
     {
         int before = task.taskStep, max = task.MaxStep;
+        if (IsFuelStation(kind, task))
+        {
+            int was = task.Data[1];
+            task.Data[1] = (byte)(was + 1);
+            if (task.Data[1] % 2 == 0) task.NextStep();
+            else task.UpdateArrowAndLocation();
+            AtlasPlugin.Logger.LogInfo($"[Atlas/Task] {task.TaskType}: station {was} -> {task.Data[1]}, step {before} -> {task.taskStep} of {max} (complete={task.IsComplete}, now {task.StartAt})");
+            return;
+        }
         if (task.ShowTaskStep && !WholeTaskInOneGame.Contains(task.TaskType)) task.NextStep();
         else for (int guard = 0; guard < 64 && !task.IsComplete; guard++) task.NextStep();
         AtlasPlugin.Logger.LogInfo($"[Atlas/Task] {task.TaskType}: step {before} -> {task.taskStep} of {max} (showStep={task.ShowTaskStep}, complete={task.IsComplete})");
@@ -443,6 +473,8 @@ internal sealed class AtlasTaskUi
         if (d != null && norm != null && d.CustomTasks.TryGetValue(norm.TaskType, out var own) && own == kind
             && AtlasMinigame.StepsVisible(norm) && norm.MaxStep >= 2 && norm.MaxStep <= MaxDots)
             steps = norm.MaxStep;
+        // Fuel-Stationen: ein Punkt je Besuch (Kanister und Motor je Schritt), step ist hier der Stationszaehler Data[1]
+        if (steps > 0 && AtlasMinigame.IsFuelStation(kind, norm)) steps = norm.MaxStep * 2 <= MaxDots ? norm.MaxStep * 2 : 0;
         if (steps > 0)
         {
             int done = Mathf.Clamp(step, 0, steps);
