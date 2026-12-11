@@ -509,6 +509,10 @@ internal static class StepRepro
     private static bool _viaMinigame;
     private static NormalPlayerTask _task;
     private static bool _gcDone;
+    // Standpunkte vor der Konsole (relativ zur Konsole). Der erste liegt 0,45 m darunter; haengt die Konsole dicht ueber
+    // einer Wand, stehen die Fuesse dann in der Wand und die Wandpruefung sperrt (Glacier, SubmitScan, 11.12.).
+    private static readonly Vector2[] StandSpots = { new(0f, -0.45f), new(0f, 0.1f), new(-0.5f, 0.1f), new(0.5f, 0.1f), new(0f, 0.6f) };
+    private static int _standTry;
 
     internal static void Begin(string typeName, bool viaMinigame = false)
     {
@@ -561,9 +565,17 @@ internal static class StepRepro
                     if (_viaMinigame)
                     {
                         // wie ein Spieler: zur Konsole, Console.Use, das Minispiel spielt sich selbst
+                        // Der Sichttest laesst das Kamerabild offen. Steht dieser Test als erster Teil, ist CanMove
+                        // deshalb aus und die Konsole meldet could False (Glacier, SubmitScan, 11.12.).
+                        if (Minigame.Instance != null)
+                        {
+                            AtlasPlugin.Logger.LogInfo($"[Atlas/Step] closing leftover {Minigame.Instance.name}");
+                            Minigame.Instance.Close();
+                        }
                         var con = ConsoleFor(task);
                         if (con == null) { AtlasPlugin.Logger.LogError($"[Atlas/Step] no console for {_type}"); return true; }
-                        PlayerControl.LocalPlayer.NetTransform.RpcSnapTo((Vector2)con.transform.position + new Vector2(0f, -0.45f));
+                        _standTry = 0;
+                        PlayerControl.LocalPlayer.NetTransform.RpcSnapTo((Vector2)con.transform.position + StandSpots[0]);
                         _task = task; _t0 = Time.time + 1f; _phase = 3;
                         AtlasPlugin.Logger.LogInfo($"[Atlas/Step] walking to {con.name}");
                         return false;
@@ -578,7 +590,14 @@ internal static class StepRepro
                 {
                     var con = ConsoleFor(_task);
                     float d = con.CanUse(PlayerControl.LocalPlayer.Data, out bool can, out bool could);
-                    AtlasPlugin.Logger.LogInfo($"[Atlas/Step] {con.name}: CanUse {can}, could {could}, dist {d:F2}");
+                    AtlasPlugin.Logger.LogInfo($"[Atlas/Step] {con.name}: CanUse {can}, could {could}, dist {d:F2}, canMove {PlayerControl.LocalPlayer.CanMove}, open {(Minigame.Instance != null ? Minigame.Instance.name : "none")}");
+                    if (!can && ++_standTry < StandSpots.Length)
+                    {
+                        AtlasPlugin.Logger.LogInfo($"[Atlas/Step] not usable from here, trying stand spot {_standTry}");
+                        PlayerControl.LocalPlayer.NetTransform.RpcSnapTo((Vector2)con.transform.position + StandSpots[_standTry]);
+                        _t0 = Time.time + 0.6f;
+                        return false;
+                    }
                     AtlasMinigame.DiagAuto = true;
                     con.Use();
                     AtlasPlugin.Logger.LogInfo($"[Atlas/Step] minigame {(Minigame.Instance != null ? Minigame.Instance.name : "none")}");

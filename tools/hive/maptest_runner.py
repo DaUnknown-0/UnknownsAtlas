@@ -1,5 +1,6 @@
 """Freeplay-Test mit normalem Spielstart und Wiederherstellung im finally-Block."""
 import csv
+import ctypes
 import hashlib
 import io
 import json
@@ -14,12 +15,36 @@ import maptest_cfg
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent.parent
-GAME = Path("C:/Users/moritz/Downloads/Among Us - 4.7.0/Among Us - 4.7.0")
+# Optional (seit 11.12.2026, Winter-Werkzeuge): MAPTEST_GAME = eigene Spielkopie statt des Spielordners des Users. Dann
+# zaehlen nur Spielprozesse aus dieser Kopie (andere Kopien und das Spiel des Users laufen daneben weiter).
+# MAPTEST_APPDATA_EXTERN=1: AppData sichert und prueft der Aufrufer (mehrere Laeufe gleichzeitig), hier nicht.
+# ATLAS_DLL: Atlas-DLL aus einem anderen Ordner (Kopie des Baus fuer genau diesen Lauf). Ohne die Variablen wie bisher.
+GAME = Path(os.environ.get("MAPTEST_GAME") or "C:/Users/moritz/Downloads/Among Us - 4.7.0/Among Us - 4.7.0")
+OWN_COPY = bool(os.environ.get("MAPTEST_GAME"))
+APPDATA_EXTERN = os.environ.get("MAPTEST_APPDATA_EXTERN") == "1"
+
+
+def exe_path(pid):
+    kernel = ctypes.windll.kernel32
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel.OpenProcess(0x1000, False, pid)
+    if not handle:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(32768)
+        size = ctypes.c_ulong(32768)
+        return buf.value if kernel.QueryFullProcessImageNameW(ctypes.c_void_p(handle), 0, buf, ctypes.byref(size)) else ""
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(handle))
 
 
 def running():
     result = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, check=True)
-    return any(row and row[0].lower() == "among us.exe" for row in csv.reader(io.StringIO(result.stdout)))
+    rows = [row for row in csv.reader(io.StringIO(result.stdout)) if row and row[0].lower() == "among us.exe"]
+    if not OWN_COPY:
+        return bool(rows)
+    base = os.path.normcase(os.path.abspath(GAME)) + os.sep
+    return any(os.path.normcase(exe_path(int(row[1]))).startswith(base) for row in rows)
 
 
 def digest(path):
@@ -40,7 +65,7 @@ def main(args):
     backup.mkdir()
     plugins, config = GAME / "BepInEx/plugins", GAME / "BepInEx/config"
     sources = {
-        plugins / "UnknownsAtlas.dll": PROJECT / "bin/Release/net6.0/UnknownsAtlas.dll",
+        plugins / "UnknownsAtlas.dll": Path(os.environ.get("ATLAS_DLL") or PROJECT / "bin/Release/net6.0/UnknownsAtlas.dll"),
     }
     # Optional: weitere frisch gebaute DLLs fuer den Lauf (EXTRA_DLLS, mit ";" getrennt), z. B. eine Mod, die eigene Karten
     # anmeldet. Sie werden unter ihrem Dateinamen eingelegt und wie die Atlas-DLL gesichert und zurueckgelegt.
@@ -57,7 +82,7 @@ def main(args):
     shots = GAME / "AtlasShots"
     asset_cache = GAME / "BepInEx/atlas-assets"
     appdata = Path(os.environ["USERPROFILE"]) / "AppData/LocalLow/Innersloth/Among Us"
-    app_before = {p.name: digest(p) for p in appdata.iterdir() if p.is_file()}
+    app_before = {} if APPDATA_EXTERN else {p.name: digest(p) for p in appdata.iterdir() if p.is_file()}
     (backup / "appdata").mkdir()
     for name in app_before:
         shutil.copy2(appdata / name, backup / "appdata" / name)
@@ -99,7 +124,7 @@ def main(args):
         # Normaler Start ohne Parameter oder veraenderte Prozessumgebung.
         (out / "tasklist_before_start.txt").write_text(subprocess.check_output(["tasklist", "/FO", "CSV", "/NH"], text=True), encoding="utf-8")
         process = subprocess.Popen([str(GAME / "Among Us.exe")], cwd=GAME)
-        print(f"Test gestartet: PID {process.pid}, DLL aus {PROJECT}", flush=True)
+        print(f"Test gestartet: PID {process.pid}, DLL aus {sources[plugins / 'UnknownsAtlas.dll'].parent}", flush=True)
         deadline = time.monotonic() + 260
         built = False
         while process.poll() is None and time.monotonic() < deadline:
@@ -154,7 +179,7 @@ def main(args):
                         shutil.move(str(backup / "atlas-assets_user"), str(asset_cache))
                 except Exception as error:
                     errors.append(str(error))
-            if modified:
+            if modified and not APPDATA_EXTERN:
                 try:
                     for p in appdata.iterdir():
                         if p.is_file() and p.name not in app_before:
@@ -190,7 +215,7 @@ def main(args):
             raise RuntimeError(f"RESTORE FEHLER. Sicherung bleibt unter {backup}")
         extra_checks = {
             "configs_identisch": config_before == {p.relative_to(config).as_posix(): digest(p) for p in config.rglob("*") if p.is_file()},
-            "appdata_identisch": app_before == {p.name: digest(p) for p in appdata.iterdir() if p.is_file()},
+            "appdata_identisch": "extern" if APPDATA_EXTERN else app_before == {p.name: digest(p) for p in appdata.iterdir() if p.is_file()},
             "asset_cache_identisch": cache_before == {p.relative_to(asset_cache).as_posix(): digest(p) for p in asset_cache.rglob("*") if p.is_file()},
             "shots_identisch": shots_before == {p.relative_to(shots).as_posix(): digest(p) for p in shots.rglob("*") if p.is_file()},
             "spiel_laeuft": running(),

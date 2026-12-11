@@ -349,6 +349,9 @@ internal static class AtlasConsoleRooms
     // auf die umgezogenen Kaesten, schreibt die Taskliste ins Log (Foto), geht dann zu jeder umgezogenen Konsole, oeffnet
     // sie wie ein Spieler (Console.Use, das Minispiel spielt sich selbst) und prueft, ob der Schritt weiterzaehlt.
     // DivertPower Schritt 1 (Haustechnik, nicht umgezogen) wird direkt weitergeschaltet.
+    // Stationen (11.12.): dazu je Aufgabenart eine mehrstufige Aufgabe der Karte mit allen Schritten (Fuel mit Kanister und
+    // Motor). Am Ende je Aufgabe eine Zeile "stations": besuchte Konsolen und die Konsolen, die die Karte fuer sie hat.
+    // So faellt auf, wenn eine Aufgabe mit mehreren Stationen immer an derselben Station endet.
 
     private sealed class Job
     {
@@ -362,11 +365,38 @@ internal static class AtlasConsoleRooms
     private static bool _dVanilla;
     private static float _dAt;
     private static Console _dCon;
-    private static int _dStepBefore;
+    private static int _dStepBefore, _dStationBefore = -1;
+    private static readonly HashSet<int> _extraIdx = new();
+    private static readonly List<(NormalPlayerTask Task, List<string> Visits)> _visits = new();
+
+    /// <summary>Besuche je Schritt: eine Aufgabe ohne sichtbaren Zaehler (oder mit Treffer-Zaehler) schliesst ein Besuch ab.</summary>
+    private static int Visits(NormalPlayerTask t) =>
+        AtlasMinigame.StepsVisible(t) ? Math.Max(1, t.MaxStep - t.taskStep) : 1;
+
+    private static void Visit(NormalPlayerTask t, Console c)
+    {
+        var e = _visits.FirstOrDefault(v => v.Task.Pointer == t.Pointer);
+        if (e.Task == null) { e = (t, new List<string>()); _visits.Add(e); }
+        e.Visits.Add(ConsoleKey(c).Replace(" (moved)", ""));
+    }
+
+    /// <summary>Konsolen der Karte, die diese Aufgabenart ueberhaupt annehmen (TaskTypes oder ValidTasks).</summary>
+    private static List<string> MapConsoles(TaskTypes type)
+    {
+        var r = new List<string>();
+        foreach (var c in ShipStatus.Instance.AllConsoles)
+        {
+            if (c == null || IsSabotage(c)) continue;
+            bool any = Has(c.TaskTypes, type);
+            if (!any && c.ValidTasks != null) foreach (var set in c.ValidTasks) if (set != null && set.taskType == type) { any = true; break; }
+            if (any) r.Add(ConsoleKey(c).Replace(" (moved)", ""));
+        }
+        return r;
+    }
 
     internal static void DiagBegin()
     {
-        _jobs.Clear(); _ok = _fail = 0; _dPhase = 0;
+        _jobs.Clear(); _ok = _fail = 0; _dPhase = 0; _extraIdx.Clear(); _visits.Clear();
         try
         {
             var ship = ShipStatus.Instance;
@@ -375,6 +405,15 @@ internal static class AtlasConsoleRooms
                 if (list != null) foreach (var t in list)
                     if (t != null && (t.TaskType == TaskTypes.FixWiring || FollowsMoved(t.TaskType) || Copies.Any(c => c.Task != null && c.Task.Pointer == t.Pointer)))
                         ids.Add((byte)t.Index);
+            // je Aufgabenart eine mehrstufige Aufgabe dazu (Stationen auf allen Karten)
+            var types = new HashSet<TaskTypes>();
+            foreach (var list in new[] { ship.CommonTasks, ship.ShortTasks, ship.LongTasks })
+                if (list != null) foreach (var t in list)
+                    if (t != null && ids.Contains((byte)t.Index)) types.Add(t.TaskType);
+            foreach (var list in new[] { ship.CommonTasks, ship.ShortTasks, ship.LongTasks })
+                if (list != null) foreach (var t in list)
+                    if (t != null && t.MaxStep > 1 && !types.Contains(t.TaskType) && t.TaskType != TaskTypes.ClearAsteroids)
+                    { types.Add(t.TaskType); ids.Add((byte)t.Index); _extraIdx.Add(t.Index); }
             PlayerControl.LocalPlayer.Data.RpcSetTasks(new Il2CppStructArray<byte>(ids.ToArray()));
             AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: assigned {ids.Count} task(s): {string.Join(",", ids)}; moved consoles: {string.Join(", ", Moved.Select(kv => $"{kv.Key} {kv.Value.From}->{kv.Value.To}"))}");
             _dAt = Time.time + 2.5f; _dPhase = 1;
@@ -400,6 +439,8 @@ internal static class AtlasConsoleRooms
                     float d = _dCon.CanUse(PlayerControl.LocalPlayer.Data, out bool can, out bool could);
                     var job = _jobs.Peek();
                     _dStepBefore = job.Task.taskStep;
+                    Visit(job.Task, _dCon);
+                    _dStationBefore = job.Task.TaskType == TaskTypes.FuelEngines && job.Task.Data != null && job.Task.Data.Length > 1 ? job.Task.Data[1] : -1;
                     AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {job.Label} at {ConsoleKey(_dCon)}: CanUse {can}, could {could}, dist {d:F2}");
                     AtlasMinigame.DiagAuto = true;
                     AtlasMinigame.DiagNoComplete = false;      // Rest eines frueheren Minispiel-Tests
@@ -432,6 +473,16 @@ internal static class AtlasConsoleRooms
                         else { t.UpdateArrowAndLocation(); half = true; }
                         how = $" (vanilla refuel emulated, Data[1] {was} -> {t.Data[1]})";
                     }
+                    // Eigene Fuel-Minispiele (AtlasMinigame.IsFuelStation) zaehlen Data[1] selbst: der Kanister ist ein halber
+                    // Schritt wie bei Vanilla, der Job bleibt bis zum Motor stehen
+                    else if (!_dVanilla && t.TaskType == TaskTypes.FuelEngines && _dStationBefore >= 0 && t.taskStep == _dStepBefore
+                             && !t.IsComplete && t.Data[1] == _dStationBefore + 1 && t.Data[1] % 2 == 1)
+                    {
+                        half = true;
+                        how = $" (own minigame, Data[1] {_dStationBefore} -> {t.Data[1]})";
+                    }
+                    else if (!_dVanilla && t.TaskType == TaskTypes.FuelEngines && _dStationBefore >= 0 && t.Data[1] != _dStationBefore)
+                        how = $" (own minigame, Data[1] {_dStationBefore} -> {t.Data[1]})";
                     else if (_dVanilla && opened && t.taskStep == _dStepBefore && !t.IsComplete)
                     {
                         if (t.ShowTaskStep) t.NextStep();
@@ -446,6 +497,12 @@ internal static class AtlasConsoleRooms
                     return false;
                 }
                 case 5:
+                    foreach (var (vt, vs) in _visits)
+                    {
+                        var on = MapConsoles(vt.TaskType);
+                        int distinct = vs.Distinct().Count();
+                        AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: stations {vt.TaskType}: {vs.Count} visit(s) at {distinct} console(s): {string.Join(" -> ", vs)}; map has {on.Count}: {string.Join(", ", on)}{(distinct == 1 && vs.Count > 1 && on.Count > 1 ? " SAME STATION" : "")}, done {vt.IsComplete}");
+                    }
                     LogTaskList("after");
                     AtlasTasks.Shot("rooms", "tasklist_after");
                     AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: done, {_ok} step(s) OK, {_fail} failed");
@@ -506,6 +563,12 @@ internal static class AtlasConsoleRooms
         }
         foreach (var t in mine)
         {
+            if (_extraIdx.Contains(t.Index))
+            {
+                int n = Visits(t);
+                for (int s = 0; s < n; s++) _jobs.Enqueue(new Job { Task = t, Label = $"{t.TaskType} step {t.taskStep + s + 1} (stations)" });
+                continue;
+            }
             var d = t.TryCast<DivertPowerTask>();
             if (d != null)
             {

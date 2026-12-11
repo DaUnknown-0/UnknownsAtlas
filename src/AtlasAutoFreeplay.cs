@@ -21,6 +21,39 @@ internal static class AtlasAutoFreeplay
 {
     private static bool _fired;
 
+    // Mehrere Autotests gleichzeitig (11.12.): Freeplay bindet seinen lokalen Server fest an UDP 22023, ein zweites Spiel
+    // bleibt deshalb vor dem Kartenbau stehen. Setzt der Testlaeufer ATLAS_TEST_PORT, ziehen Server und Client dieses
+    // Laufs auf den Port um. Ohne die Variable wird nichts gepatcht.
+    private static readonly int TestPort = ReadTestPort();
+
+    private static int ReadTestPort()
+    {
+        try { return int.TryParse(Environment.GetEnvironmentVariable("ATLAS_TEST_PORT"), out int p) && p > 1024 && p < 65536 ? p : 0; }
+        catch { return 0; }
+    }
+
+    private static void ServerPortPrefix(InnerNet.InnerNetServer __instance) => __instance.Port = TestPort;
+
+    private static void EndpointPrefix([HarmonyArgument(0)] string addr, [HarmonyArgument(1)] ref ushort port)
+    {
+        if (addr == "127.0.0.1" || addr == "localhost") port = (ushort)TestPort;
+    }
+
+    private static void MoveTestPort()
+    {
+        if (TestPort <= 0) return;
+        try
+        {
+            var h = new Harmony("unknowns.atlas.testport");
+            h.Patch(AccessTools.Method(typeof(InnerNet.InnerNetServer), nameof(InnerNet.InnerNetServer.StartAsLocalServer)),
+                    prefix: new HarmonyMethod(typeof(AtlasAutoFreeplay), nameof(ServerPortPrefix)));
+            h.Patch(AccessTools.Method(typeof(InnerNet.InnerNetClient), nameof(InnerNet.InnerNetClient.SetEndpoint)),
+                    prefix: new HarmonyMethod(typeof(AtlasAutoFreeplay), nameof(EndpointPrefix)));
+            AtlasPlugin.Logger.LogInfo($"[Atlas/Diag] auto freeplay: local port moved to {TestPort} (ATLAS_TEST_PORT)");
+        }
+        catch (Exception e) { AtlasPlugin.Logger.LogError($"[Atlas/Diag] auto freeplay: moving the local port failed: {e}"); }
+    }
+
     internal static void Postfix(MainMenuManager __instance)
     {
         if (_fired) return;
@@ -63,6 +96,7 @@ internal static class AtlasAutoFreeplay
                 if (int.TryParse(arg, out int id)) map = (MapNames)id;                      // 1 = Mira, 2 = Polus, ...
                 else if (Enum.TryParse(arg, true, out MapNames parsed)) map = parsed;
             }
+            MoveTestPort();
             popover.PlayMap(map);
             AtlasPlugin.Logger.LogInfo("[Atlas/Diag] auto freeplay: started (Skeld, ForceMap builds the Atlas map)");
         }

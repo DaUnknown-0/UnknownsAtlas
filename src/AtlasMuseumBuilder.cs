@@ -180,7 +180,16 @@ internal static class AtlasMuseumBuilder
         if (!Active || __0 == null || !D.TaskNames.TryGetValue(TaskTypes.UploadData, out var name)) return;
         var dl = TranslationController.Instance?.GetString(StringNames.DownloadData, new Il2CppSystem.Object[0]);
         if (!string.IsNullOrEmpty(dl)) __0.Replace(dl, name);
+        // Auch der zweite Schritt ("Upload Data") kommt aus StringNames; ohne das hiesse die Aufgabe nach dem ersten
+        // Schritt wieder wie im Spiel. Der Name wird zur Laufzeit gesucht, damit ein fehlender Eintrag nichts bricht.
+        if (!_uploadLooked) { _uploadLooked = true; _uploadKnown = Enum.TryParse("UploadData", out _uploadName); }
+        if (!_uploadKnown) return;
+        var ul = TranslationController.Instance?.GetString(_uploadName, new Il2CppSystem.Object[0]);
+        if (!string.IsNullOrEmpty(ul) && !name.Contains(ul)) __0.Replace(ul, name);
     }
+
+    private static bool _uploadLooked, _uploadKnown;
+    private static StringNames _uploadName;
 
     internal static void PatchTaskNames(HarmonyLib.Harmony harmony)
     {
