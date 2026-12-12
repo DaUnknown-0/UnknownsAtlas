@@ -132,7 +132,7 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
             case 1: TickMatch(dt, mouse, down, pressed); break;
             case 2: TickBellows(dt, mouse, down, pressed); break;
         }
-        MbKit.Say(_msg, _hintKey ?? (_stage == 0 ? "STACK THE LOGS" : _stage == 1 ? (_lit ? "LIGHT THE LOGS" : "STRIKE THE MATCH") : "PUMP THE BELLOWS"));
+        if (_stage < 3) MbKit.Say(_msg, _hintKey ?? (_stage == 0 ? "STACK THE LOGS" : _stage == 1 ? (_lit ? "LIGHT THE LOGS" : "STRIKE THE MATCH") : "PUMP THE BELLOWS"));
     }
 
     private void Hint(string key) { _hintKey = key; _hint = 1.3f; }

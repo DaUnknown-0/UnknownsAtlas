@@ -191,8 +191,78 @@ internal static class AtlasMuseumBuilder
     private static bool _uploadLooked, _uploadKnown;
     private static StringNames _uploadName;
 
+    /// <summary>
+    /// "Pick Up Towels" schreibt seine Zeile selbst: Name aus StringNames, Zaehler und Farbe aus den eingesammelten
+    /// Handtuechern der Airship. Als Leihaufgabe mit eigenem Minispiel (Glacier "Resurface the Ice", Manor "Feed the Plant")
+    /// blieb deshalb "Pick Up Towels (0/8)" in Weiss stehen, auch nach dem Abschluss (User 11.12.). Die Aufgabenliste teilt
+    /// sich EINEN StringBuilder ueber alle Aufgaben: der Prefix merkt sich die Laenge, der Postfix ersetzt nur das Stueck
+    /// dieser Aufgabe durch die Zeile, wie sie NormalPlayerTask schreibt.
+    /// </summary>
+    internal static void TowelText_Prefix(Il2CppSystem.Text.StringBuilder __0, out int __state)
+    {
+        __state = -1;
+        _towelPre++;
+        try { if (Active && __0 != null) __state = __0.Length; } catch (Exception e) { _towelSkip = "prefix: " + e.Message; }
+    }
+
+    // Zaehler fuer den Autotest "sig": laeuft der Patch ueberhaupt, und warum liess er eine Zeile stehen?
+    private static int _towelPre, _towelPost, _towelDone;
+    private static string _towelSkip = "";
+    internal static string TowelTextState()
+    {
+        string info = "?";
+        try
+        {
+            var m = HarmonyLib.AccessTools.DeclaredMethod(typeof(TowelTask), nameof(TowelTask.AppendTaskText));
+            var pi = m != null ? HarmonyLib.Harmony.GetPatchInfo(m) : null;
+            info = pi == null ? "no patch info" : $"{pi.Prefixes.Count} prefix(es), {pi.Postfixes.Count} postfix(es)";
+        }
+        catch (Exception e) { info = e.Message; }
+        return $"prefix ran {_towelPre}x, postfix {_towelPost}x, rewritten {_towelDone}x, last skip '{_towelSkip}', harmony: {info}";
+    }
+
+    internal static void TowelText_Postfix(NormalPlayerTask __instance, Il2CppSystem.Text.StringBuilder __0, int __state)
+    {
+        _towelPost++;
+        // __instance == null gilt auch fuer ein schon zerstoertes Aufgabenobjekt (Freeplay teilt nach der letzten Aufgabe neu zu)
+        if (__state < 0 || !Active || __0 == null || __instance == null) { _towelSkip = $"state {__state}, active {Active}, task gone {__instance == null}"; return; }
+        try
+        {
+            if (!D.TaskNames.TryGetValue(__instance.TaskType, out var name) || string.IsNullOrEmpty(name)) { _towelSkip = "no name"; return; }
+            if (!__instance.name.StartsWith("Atlas_", StringComparison.Ordinal)) { _towelSkip = "object " + __instance.name; return; }   // nur die Kopie der Leihaufgabe
+            if (__0.Length < __state) { _towelSkip = "length"; return; }
+            _towelDone++;
+            __0.Remove(__state, __0.Length - __state);
+            bool done = __instance.IsComplete, started = __instance.taskStep > 0;
+            if (done) __0.Append("<color=#00DD00FF>");
+            else if (started) __0.Append("<color=#FFFF00FF>");
+            __0.Append(TranslationController.Instance.GetString(__instance.StartAt));
+            __0.Append(": ");
+            __0.Append(name);
+            if (__instance.ShowTaskStep && __instance.MaxStep > 1) __0.Append($" ({__instance.taskStep}/{__instance.MaxStep})");
+            if (done || started) __0.Append("</color>");
+            __0.AppendLine();
+        }
+        catch (Exception e)
+        {
+            // die Liste wird oft neu geschrieben: einmal melden reicht
+            if (!_towelWarned) { _towelWarned = true; AtlasPlugin.Logger.LogWarning($"{LogPrefix} towel text: {e.Message}"); }
+        }
+    }
+
+    private static bool _towelWarned;
+
     internal static void PatchTaskNames(HarmonyLib.Harmony harmony)
     {
+        try
+        {
+            var towel = HarmonyLib.AccessTools.DeclaredMethod(typeof(TowelTask), nameof(TowelTask.AppendTaskText));
+            if (towel != null)
+                harmony.Patch(towel, prefix: new HarmonyLib.HarmonyMethod(typeof(AtlasMuseumBuilder), nameof(TowelText_Prefix)),
+                    postfix: new HarmonyLib.HarmonyMethod(typeof(AtlasMuseumBuilder), nameof(TowelText_Postfix)));
+        }
+        catch (Exception e) { AtlasPlugin.Logger.LogError($"{LogPrefix} towel text patch failed: {e.Message}"); }
+
         try
         {
             var upload = HarmonyLib.AccessTools.Method(typeof(UploadDataTask), nameof(UploadDataTask.AppendTaskText));

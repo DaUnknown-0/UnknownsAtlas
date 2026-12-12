@@ -34,6 +34,10 @@ public class AtlasMinigame : Minigame
     internal static bool DiagNoComplete;
     /// <summary>Autotest: diesen Schritt zeigen statt des echten (Diagnostics.TaskTest "fuse@1").</summary>
     internal static int DiagStep = -1;
+    /// <summary>Autotest "art>Raum": Zielraum der Aufgabe vorgeben (Stecktafel), default = der der Aufgabe.</summary>
+    internal static SystemTypes DiagTarget;
+    /// <summary>Wie das zuletzt geoeffnete Minispiel endete ("done ...", "left ..."), fuer den Zwei-Client-Test (AtlasTasks.DiagOpenSabotage).</summary>
+    internal static string DiagLastEnd;
 
     private IAtlasMechanic _mech;
     private string _kind;
@@ -103,6 +107,7 @@ public class AtlasMinigame : Minigame
             try { ctx.FromConsole = Console != null; } catch { ctx.FromConsole = false; }
             var divert = MyTask != null ? MyTask.TryCast<DivertPowerTask>() : null;
             if (divert != null) ctx.Target = divert.TargetSystem;
+            if (DiagTarget != default && AtlasMapShot.AutotestRun) ctx.Target = DiagTarget;
             AtlasTaskKit.Kind = kind;                                   // fuer "art:datei" in TaskArt/TaskText
             _mech = Create(kind, ctx.Step);
             if (_mech == null) { AtlasPlugin.Logger.LogError($"[Atlas/Task] unknown kind '{kind}'"); Close(); return; }
@@ -230,6 +235,94 @@ public class AtlasMinigame : Minigame
 
     private Vector2 _lastMouse;
 
+    // ---- Autotest "fumble:<art>" ----
+    // Der Selbstspieler macht von sich aus nie einen Fehler; die Fehlwege der Mechaniken (falsche Buchse, zu frueh, daneben)
+    // liefen deshalb in keinem Test. Hier stochert er zuerst FumbleSecs lang daneben: schnelle Klicks und kurze Zuege an
+    // zufaelligen Stellen der Spielflaeche (fester Zufall je Baustein, also wiederholbar), nie am Schliessen-Knopf. Danach
+    // uebernimmt Simulate und muss das Minispiel trotzdem zu Ende bringen. Das Protokoll nennt die gezaehlten Fehler.
+    internal static bool DiagFumble;
+    /// <summary>Autotest "mirror:<art>": statt Zufall die Eingabe des Selbstspielers, an der Mitte gespiegelt (x -> -x). Er
+    /// greift also im richtigen Takt nach dem falschen Ding: das Gegenstueck auf der anderen Seite, die falsche Buchse.</summary>
+    internal static bool DiagMirror;
+    /// <summary>Das Stochern ist gerade zu Ende (AtlasTasks macht dann ein Foto und setzt es zurueck).</summary>
+    internal static bool DiagFumbleEnded;
+    private const float FumbleSecs = 5f;
+    private float _fumbleT, _fumbleLeft, _fumbleHold, _fumbleLen;
+    private bool _fumbleDown, _fumbleLogged;
+    private int _fumbleN;
+    private Vector2 _fumbleFrom, _fumbleTo;
+    private System.Random _fumbleRnd;
+
+    private void Fumble(float dt, out Vector2 mouse, out bool down)
+    {
+        if (_fumbleRnd == null)
+        {
+            int seed = 17;
+            foreach (char ch in _kind ?? "") seed = seed * 31 + ch;
+            _fumbleRnd = new System.Random(seed);
+        }
+        _fumbleT += dt;
+        _fumbleLeft -= dt;
+        if (_fumbleLeft <= 0f && _fumbleT < FumbleSecs)
+        {
+            bool drag = _fumbleRnd.Next(3) == 0;
+            _fumbleFrom = FumblePoint();
+            _fumbleTo = drag ? FumblePoint() : _fumbleFrom;
+            _fumbleHold = drag ? 0.3f : 0.08f;
+            _fumbleLen = _fumbleHold + 0.07f;
+            _fumbleLeft = _fumbleLen;
+            _fumbleN++;
+        }
+        float t = _fumbleLen - _fumbleLeft;
+        down = _fumbleLeft > 0f && t < _fumbleHold;
+        mouse = _fumbleHold > 0f ? Vector2.Lerp(_fumbleFrom, _fumbleTo, Mathf.Clamp01(t / _fumbleHold)) : _fumbleFrom;
+        _fumbleDown = down;
+        if (!down && _fumbleT >= FumbleSecs && !_fumbleLogged)
+        {
+            _fumbleLogged = true;
+            DiagFumbleEnded = true;
+            AtlasPlugin.Logger.LogInfo($"[Atlas/Task] diag fumble {_kind}: {_fumbleN} wrong gestures, errors {_mech.Errors}, progress {_mech.Progress:F2}, done {_mech.Done}");
+        }
+    }
+
+    private void Mirror(float dt, out Vector2 mouse, out bool down)
+    {
+        _mech.Simulate(dt, out mouse, out down);
+        mouse = new Vector2(-mouse.x, mouse.y);
+        if (_close != null && Vector2.Distance(mouse, _close.transform.localPosition) < 0.5f) down = false;
+        // Ein Selbstspieler, der auf den Zustand schaut (boilers: haelt das Rad, bis der Druck faellt), liesse am gespiegelten
+        // Ort nie los: nach zwei Sekunden Zugabe die Maus hochnehmen, sonst endet die Spiegelphase nicht.
+        if (_fumbleT >= FumbleSecs + 2f) down = false;
+        if (down && !_fumbleDown) _fumbleN++;
+        _fumbleT += dt;
+        _fumbleDown = down;
+        if (!down && _fumbleT >= FumbleSecs && !_fumbleLogged)
+        {
+            _fumbleLogged = true;
+            DiagFumbleEnded = true;
+            int reset = ResetSelfPlayer();
+            AtlasPlugin.Logger.LogInfo($"[Atlas/Task] diag fumble {_kind}: {_fumbleN} mirrored gestures, errors {_mech.Errors}, progress {_mech.Progress:F2}, done {_mech.Done}, self-player restarted ({reset} script(s))");
+        }
+    }
+
+    // Die meisten Selbstspieler fahren ein festes Eingabeskript ab (InputScript). Im Spiegelmodus ist es nach den fuenf
+    // Sekunden schon ein Stueck abgelaufen, die gespiegelten Eingaben haben aber nichts davon erledigt: ohne Neustart
+    // spielt der Selbstspieler am Zustand vorbei und der Baustein sieht haengen geblieben aus (Lauf mirror_villa, 12.12.:
+    // sack, bulbs, signature, wallsafe "no progress"). Deshalb hier alle Skripte verwerfen, der Selbstspieler setzt neu
+    // an, so wie ein Spieler nach einem Fehlgriff von vorn beginnt. Bleibt der Baustein danach stehen, ist es ein Befund.
+    private int ResetSelfPlayer()
+    {
+        int n = 0;
+        const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        for (var t = _mech.GetType(); t != null && t != typeof(object); t = t.BaseType)
+            foreach (var f in t.GetFields(all | System.Reflection.BindingFlags.DeclaredOnly))
+                if (f.FieldType == typeof(InputScript) && !f.IsInitOnly && f.GetValue(_mech) != null) { f.SetValue(_mech, null); n++; }
+        return n;
+    }
+
+    private Vector2 FumblePoint() =>
+        new((float)(_fumbleRnd.NextDouble() * 2.0 - 1.0) * 2.9f, (float)(_fumbleRnd.NextDouble() * 2.0 - 1.0) * 1.9f);
+
     public void Update()
     {
         if (_mech == null) return;
@@ -249,7 +342,11 @@ public class AtlasMinigame : Minigame
         {
             float dt = Time.deltaTime;
             Vector2 mouse; bool down;
-            if (DiagAuto) _mech.Simulate(dt, out mouse, out down);
+            if (DiagAuto && DiagFumble && AtlasMapShot.AutotestRun && (_fumbleT < FumbleSecs || _fumbleDown))
+            {
+                if (DiagMirror) Mirror(dt, out mouse, out down); else Fumble(dt, out mouse, out down);
+            }
+            else if (DiagAuto) _mech.Simulate(dt, out mouse, out down);
             else
             {
                 var cam = Camera.main;
@@ -272,6 +369,7 @@ public class AtlasMinigame : Minigame
             if (_mech.Leave)
             {
                 _done = true;
+                DiagLastEnd = $"left errors={_mech.Errors} t={Time.realtimeSinceStartup - _opened:F1}".Replace(',', '.');
                 AtlasPlugin.Logger.LogInfo($"[Atlas/Task] {_mech.Name} left without a step ({Time.realtimeSinceStartup - _opened:F1}s)");
                 StartCoroutine(CoStartClose(0.6f));
                 return;
@@ -279,7 +377,9 @@ public class AtlasMinigame : Minigame
             if (_mech.Done)
             {
                 _done = true;
+                DiagLastEnd = $"done errors={_mech.Errors} t={Time.realtimeSinceStartup - _opened:F1}".Replace(',', '.');
                 AtlasPlugin.Logger.LogInfo($"[Atlas/Task] {_mech.Name} step {(MyNormTask != null ? MyNormTask.taskStep : -1)} {Time.realtimeSinceStartup - _opened:F1}s");
+                if (DiagFumble && AtlasMapShot.AutotestRun) AtlasPlugin.Logger.LogInfo($"[Atlas/Task] diag fumble {_kind}: finished after the fumbling, errors {_mech.Errors}");
                 if (AtlasWorld.IsWorldRepair(_mech.Name)) AtlasWorld.RepairDone(_mech.Name);
                 else if (DiagNoComplete) AtlasPlugin.Logger.LogInfo("[Atlas/Task] diag: no matching task, nothing completed");
                 else if (MyNormTask != null)
@@ -399,6 +499,17 @@ internal static class AtlasTaskKit
 
     /// <summary>Minispiel-Text dieser Karte (AtlasMapDef.TaskText), gleiche Regel wie Art.</summary>
     public static string T(string text) => Lookup(AtlasMuseumBuilder.D?.TaskText, text);
+
+    /// <summary>Farbe eines Effekts (Splitter, Funken) aus dem TaskText der Karte: Schluessel wie "#bits", Wert "#RRGGBB" oder
+    /// "#RRGGBBAA". Ohne Eintrag oder bei unlesbarem Wert gilt die Farbe des Bausteins.</summary>
+    public static Color Tint(string key, Color fallback)
+    {
+        string s = T(key);
+        if (ReferenceEquals(s, key) || s == null || (s.Length != 7 && s.Length != 9) || s[0] != '#') return fallback;
+        if (!uint.TryParse(s.Substring(1), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out uint v)) return fallback;
+        if (s.Length == 7) v = (v << 8) | 0xFF;
+        return new Color(((v >> 24) & 0xFF) / 255f, ((v >> 16) & 0xFF) / 255f, ((v >> 8) & 0xFF) / 255f, (v & 0xFF) / 255f);
+    }
 
     private static string Lookup(Dictionary<string, string> map, string key)
     {

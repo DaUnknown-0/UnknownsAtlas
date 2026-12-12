@@ -78,6 +78,49 @@ internal static class AtlasTasks
         }
     }
 
+    // ------------------------------------------------------------ Zwei-Client-Test (DuoTest, Plan "sabduo")
+    // Nur fuer den Testlaeufer: er ruft diese beiden Methoden per Reflection auf jeder Instanz auf, im Spiel fuehrt kein Weg
+    // hierher. Geprueft wird damit, was im Freeplay nicht geht: zwei Spieler zugleich am Minispiel derselben Sabotage
+    // (einer behebt, der andere muss still schliessen; beide beheben gleichzeitig und duerfen sich nicht gegenseitig
+    // die Schalter wieder falsch stellen).
+
+    /// <summary>Oeffnet das (getauschte) Minispiel der laufenden Sabotage; auto: der Selbstspieler bedient es.</summary>
+    internal static string DiagOpenSabotage(string what, bool auto)
+    {
+        try
+        {
+            TaskTypes type = what switch { "lights" => TaskTypes.FixLights, "comms" => TaskTypes.FixComms,
+                                           "reactor" => TaskTypes.ResetReactor, _ => TaskTypes.RestoreOxy };
+            var lp = PlayerControl.LocalPlayer;
+            if (lp == null || !EnsurePrefabs()) return "no-ship";
+            if (_diagGame != null) return "already-open";
+            Swap();
+            if (!Prefabs.TryGetValue(type, out var prefab)) return "no-prefab";
+            PlayerTask task = null;
+            foreach (var t in lp.myTasks) { if (t != null && t.TaskType == type) task = t; }
+            if (task == null) return "no-task";
+            var cam = Camera.main;
+            var go = Object.Instantiate(prefab.gameObject, cam.transform);
+            go.transform.localPosition = new Vector3(0f, 0f, -50f);
+            AtlasMinigame.DiagNoComplete = false;
+            AtlasMinigame.DiagAuto = auto;
+            AtlasMinigame.DiagLastEnd = "open";
+            _diagGame = go.GetComponent<AtlasMinigame>();
+            _diagGame.Begin(task);
+            AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: opened {what} for the two-client test ({(auto ? "self-player" : "hands off")})");
+            return "opened";
+        }
+        catch (Exception e) { return "ERR " + e.Message; }
+    }
+
+    /// <summary>"open" solange das Minispiel offen ist, sonst wie es endete ("done ..." oder "left ..."); schaltet den Selbstspieler ab, sobald es zu ist.</summary>
+    internal static string DiagSabotageState()
+    {
+        if (_diagGame != null) return "open progress=" + AtlasMinigame.DiagProgress.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+        AtlasMinigame.DiagAuto = false;
+        return AtlasMinigame.DiagLastEnd ?? "never-opened";
+    }
+
     // ------------------------------------------------------------ Autotest (Diagnostics.TaskTest)
 
     private static float _diagAt = -1f, _shotAt, _sabAt = -1f, _doneShotAt = -1f, _worldOpenShotAt = -1f;
@@ -87,6 +130,15 @@ internal static class AtlasTasks
     private static AtlasMinigame _diagGame;
 
     private static int _diagIndex;
+    private static float _extraShotAt = -1f;
+    private static string _extraShotKind, _extraShotTag;
+
+    /// <summary>Autotest: ein Minispiel bestellt ein Foto in secs Sekunden (z. B. solange Splitter fliegen). Sonst wirkungslos.</summary>
+    internal static void DiagShotIn(float secs, string kind, string tag)
+    {
+        if (!AtlasMapShot.AutotestRun || _extraShotAt > 0f) return;
+        _extraShotAt = Time.time + secs; _extraShotKind = kind; _extraShotTag = tag;
+    }
 
     private static void DiagTick()
     {
@@ -106,12 +158,23 @@ internal static class AtlasTasks
             return;
         }
         var kind = list[Math.Min(_diagIndex, list.Length - 1)].Trim();
+        // Foto auf Bestellung eines Minispiels (kurze Effekte, die die festen Fotos start/half/done verpassen)
+        if (_extraShotAt > 0f && Time.time >= _extraShotAt) { _extraShotAt = -1f; Shot(_extraShotKind, _extraShotTag); }
+        // "patchboard>Laboratory": das Ziel der Aufgabe fuer diesen Lauf vorgeben (die Stecktafel wuerfelt es sonst)
+        int gt = kind.IndexOf('>');
+        AtlasMinigame.DiagTarget = gt > 0 && Enum.TryParse<SystemTypes>(kind.Substring(gt + 1), out var room) ? room : default;
+        if (gt > 0) kind = kind.Substring(0, gt);
         int at = kind.IndexOf('@');
         AtlasMinigame.DiagStep = at > 0 && int.TryParse(kind.Substring(at + 1), out var st) ? st : -1;
         if (at > 0) kind = kind.Substring(0, at);
         // "wrong:dust": dasselbe Minispiel, aber die Anzeige bekommt einmal eine falsche Eingabe gemeldet (Brummen, Wackeln)
         AtlasMinigame.DiagWrong = kind.StartsWith("wrong:", StringComparison.Ordinal);
         if (AtlasMinigame.DiagWrong) kind = kind.Substring(6);
+        // "fumble:dust": der Selbstspieler stochert zuerst 5 s daneben (echte Fehlwege der Mechanik), dann spielt er richtig
+        // "mirror:dust": dasselbe mit der an der Mitte gespiegelten Eingabe des Selbstspielers (greift nach dem falschen Ding)
+        AtlasMinigame.DiagMirror = kind.StartsWith("mirror:", StringComparison.Ordinal);
+        AtlasMinigame.DiagFumble = AtlasMinigame.DiagMirror || kind.StartsWith("fumble:", StringComparison.Ordinal);
+        if (AtlasMinigame.DiagFumble) kind = kind.Substring(7);
         if (_diagAt < 0f) { _diagAt = Time.time + 22f; return; }       // nach den Ansichtsfotos
         if (Time.time < _diagAt) return;
         switch (_diagPhase)
@@ -284,6 +347,7 @@ internal static class AtlasTasks
             case 1:
                 if (Time.time < _shotAt) return;
                 Shot(kind, "start");
+                AtlasMinigame.DiagFumbleEnded = false;
                 AtlasMinigame.DiagAuto = true;
                 _diagPhase = 2;
                 break;
@@ -341,6 +405,7 @@ internal static class AtlasTasks
                 AtlasMinigame.DiagAuto = false; _diagPhase = 4;
                 break;
             case 2:
+                if (AtlasMinigame.DiagFumbleEnded) { AtlasMinigame.DiagFumbleEnded = false; Shot(kind, "fumbled"); }
                 if (AtlasMinigame.DiagProgress >= 0.5f || _diagGame == null || _diagGame.amClosing != Minigame.CloseState.None)
                 { Shot(kind, "half"); _diagPhase = 3; _shotAt = Time.time + 60f; }
                 else if (Time.time > _shotAt + 60f)

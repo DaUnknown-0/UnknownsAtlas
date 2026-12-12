@@ -133,7 +133,7 @@ internal sealed class MbSealsMechanic : IAtlasMechanic
                 _grow[i] = 0f;
                 if (Random.value < moved * 6f)
                 {
-                    var b = MatchKit.Box(_root, mouse, new Vector2(0.05f, 0.05f), new Color(0.85f, 0.95f, 1f, 0.9f), 9);
+                    var b = MatchKit.Box(_root, mouse, new Vector2(0.05f, 0.05f), AtlasTaskKit.Tint("#bits", new Color(0.85f, 0.95f, 1f, 0.9f)), 9);
                     _bits.Add(b, new Vector2(Random.Range(-1f, 1f), Random.Range(0.2f, 1.1f)), 0.45f);
                 }
             }

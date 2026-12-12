@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import maptest_cfg
@@ -51,6 +52,149 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
 
 
+# Seit 11.12.2026 (User: das Spiel darf nur in einem minimierten Fenster gestartet werden): das Testspiel startet minimiert
+# und ohne den Fokus zu nehmen (wie eine Verknuepfung mit "Ausfuehren: Minimiert", keine Startparameter). Ein Waechter
+# minimiert jedes sichtbare Fenster des Prozesses wieder, falls das Spiel sich selbst zeigt, und gibt den Fokus an das
+# Fenster zurueck, das vorher vorn war. MAPTEST_SICHTBAR=1 schaltet beides ab: nur nach Absprache mit dem User.
+#
+# Erster Lauf (11.12., 23:39): minimiert allein reicht nicht. Das Spiel zeigt sein Fenster beim Laden selbst (Vollbild ohne
+# Rahmen) und verarbeitet danach rund 25 s keine Fensternachrichten: so lange stand es sichtbar da, 124 Versuche des
+# Waechters blieben liegen. Deshalb MAPTEST_FENSTER:
+#   desktop  (Standard) das Spiel startet auf einem eigenen, unsichtbaren Windows-Desktop ("WinterTest"). Auf dem Desktop
+#            des Users gibt es dann gar kein Fenster, keinen Eintrag in der Taskleiste und keinen Fokuswechsel.
+#   min      minimiert mit Waechter wie oben (Fenster in der Taskleiste, beim Laden kurz sichtbar)
+#   sichtbar wie frueher (auch MAPTEST_SICHTBAR=1)
+VISIBLE = os.environ.get("MAPTEST_SICHTBAR") == "1" or os.environ.get("MAPTEST_FENSTER") == "sichtbar"
+HIDDEN_DESKTOP = not VISIBLE and os.environ.get("MAPTEST_FENSTER", "desktop") == "desktop"
+DESKTOP_NAME = "WinterTest"
+SW_SHOWMINNOACTIVE = 7
+
+
+class _StartupInfo(ctypes.Structure):
+    _fields_ = [("cb", ctypes.c_ulong), ("lpReserved", ctypes.c_wchar_p), ("lpDesktop", ctypes.c_wchar_p),
+                ("lpTitle", ctypes.c_wchar_p), ("dwX", ctypes.c_ulong), ("dwY", ctypes.c_ulong),
+                ("dwXSize", ctypes.c_ulong), ("dwYSize", ctypes.c_ulong), ("dwXCountChars", ctypes.c_ulong),
+                ("dwYCountChars", ctypes.c_ulong), ("dwFillAttribute", ctypes.c_ulong), ("dwFlags", ctypes.c_ulong),
+                ("wShowWindow", ctypes.c_ushort), ("cbReserved2", ctypes.c_ushort), ("lpReserved2", ctypes.c_void_p),
+                ("hStdInput", ctypes.c_void_p), ("hStdOutput", ctypes.c_void_p), ("hStdError", ctypes.c_void_p)]
+
+
+class _ProcessInfo(ctypes.Structure):
+    _fields_ = [("hProcess", ctypes.c_void_p), ("hThread", ctypes.c_void_p),
+                ("dwProcessId", ctypes.c_ulong), ("dwThreadId", ctypes.c_ulong)]
+
+
+class _DesktopProcess:
+    """Kleinster Ersatz fuer subprocess.Popen (pid, poll, wait, terminate) fuer den Start ueber CreateProcessW. Haelt den
+    Desktop offen, solange das Spiel laeuft (ohne offenen Griff und ohne Prozess raeumt Windows ihn ab)."""
+
+    def __init__(self, handle, pid, desktop):
+        self.handle, self.pid, self.desktop, self.code = handle, pid, desktop, None
+        self.kernel = ctypes.windll.kernel32
+
+    def poll(self):
+        if self.code is None and self.kernel.WaitForSingleObject(ctypes.c_void_p(self.handle), 0) == 0:
+            code = ctypes.c_ulong(0)
+            self.kernel.GetExitCodeProcess(ctypes.c_void_p(self.handle), ctypes.byref(code))
+            self.code = code.value
+            self.kernel.CloseHandle(ctypes.c_void_p(self.handle))
+            ctypes.windll.user32.CloseDesktop(ctypes.c_void_p(self.desktop))
+        return self.code
+
+    def wait(self, timeout=None):
+        end = None if timeout is None else time.monotonic() + timeout
+        while self.poll() is None:
+            if end is not None and time.monotonic() >= end:
+                raise subprocess.TimeoutExpired("Among Us.exe", timeout)
+            time.sleep(0.1)
+        return self.code
+
+    def terminate(self):
+        if self.poll() is None:
+            self.kernel.TerminateProcess(ctypes.c_void_p(self.handle), 1)
+
+
+def start_on_hidden_desktop():
+    user, kernel = ctypes.windll.user32, ctypes.windll.kernel32
+    user.CreateDesktopW.restype = ctypes.c_void_p
+    # GENERIC_ALL; gibt es den Desktop schon (zweiter Platz laeuft), oeffnet CreateDesktop ihn
+    desktop = user.CreateDesktopW(DESKTOP_NAME, None, None, 0, 0x10000000, None)
+    if not desktop:
+        raise OSError(f"CreateDesktop fehlgeschlagen ({ctypes.GetLastError()})")
+    info = _StartupInfo()
+    info.cb = ctypes.sizeof(info)
+    info.lpDesktop = "WinSta0\\" + DESKTOP_NAME
+    made = _ProcessInfo()
+    exe = str(GAME / "Among Us.exe")
+    ok = kernel.CreateProcessW(exe, ctypes.create_unicode_buffer(f'"{exe}"'), None, None, False, 0, None, str(GAME),
+                               ctypes.byref(info), ctypes.byref(made))
+    if not ok:
+        error = ctypes.GetLastError()
+        user.CloseDesktop(ctypes.c_void_p(desktop))
+        raise OSError(f"CreateProcess fehlgeschlagen ({error})")
+    kernel.CloseHandle(ctypes.c_void_p(made.hThread))
+    return _DesktopProcess(made.hProcess, made.dwProcessId, desktop)
+
+
+def start_game():
+    if VISIBLE:
+        return subprocess.Popen([str(GAME / "Among Us.exe")], cwd=GAME)
+    if HIDDEN_DESKTOP:
+        return start_on_hidden_desktop()
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = SW_SHOWMINNOACTIVE
+    return subprocess.Popen([str(GAME / "Among Us.exe")], cwd=GAME, startupinfo=info)
+
+
+class Minimizer(threading.Thread):
+    """Haelt alle Fenster des Testspiels minimiert. shown zaehlt, wie oft ein Fenster sichtbar war und zurueckgelegt wurde."""
+
+    def __init__(self, pid):
+        super().__init__(daemon=True)
+        self.pid, self.shown, self.done = pid, 0, threading.Event()
+        user = ctypes.windll.user32
+        user.GetForegroundWindow.restype = ctypes.c_void_p
+        self.front = user.GetForegroundWindow()
+
+    def run(self):
+        user = ctypes.windll.user32
+        proc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        found = []
+
+        def each(hwnd, _):
+            owner = ctypes.c_ulong(0)
+            user.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(owner))
+            if owner.value == self.pid and user.IsWindowVisible(ctypes.c_void_p(hwnd)) and not user.IsIconic(ctypes.c_void_p(hwnd)):
+                found.append(hwnd)
+            return True
+
+        callback = proc(each)
+        while not self.done.is_set():
+            found.clear()
+            try:
+                user.EnumWindows(callback, 0)
+                for hwnd in found:
+                    was_front = user.GetForegroundWindow() == hwnd
+                    user.ShowWindowAsync(ctypes.c_void_p(hwnd), SW_SHOWMINNOACTIVE)
+                    self.shown += 1
+                    if was_front and self.front:
+                        user.SetForegroundWindow(ctypes.c_void_p(self.front))
+                if not found:
+                    now = user.GetForegroundWindow()
+                    if now:
+                        owner = ctypes.c_ulong(0)
+                        user.GetWindowThreadProcessId(ctypes.c_void_p(now), ctypes.byref(owner))
+                        if owner.value != self.pid:
+                            self.front = now          # der User hat inzwischen ein anderes Fenster vorn
+            except Exception:
+                pass
+            self.done.wait(0.2)
+
+    def end(self):
+        self.done.set()
+
+
 def main(args):
     mp, task, wait = args[0], args[1] if len(args) > 1 else "colliders", float(args[2]) if len(args) > 2 else 80
     if running():
@@ -91,6 +235,7 @@ def main(args):
     shots_before = {p.relative_to(shots).as_posix(): digest(p) for p in shots.rglob("*") if p.is_file()}
     moved_cache = False
     process = None
+    keeper = None
     moved_shots = False
     modified = False
     status = 1
@@ -123,8 +268,14 @@ def main(args):
             raise RuntimeError("Among Us wurde inzwischen extern gestartet; kein eigener Start")
         # Normaler Start ohne Parameter oder veraenderte Prozessumgebung.
         (out / "tasklist_before_start.txt").write_text(subprocess.check_output(["tasklist", "/FO", "CSV", "/NH"], text=True), encoding="utf-8")
-        process = subprocess.Popen([str(GAME / "Among Us.exe")], cwd=GAME)
-        print(f"Test gestartet: PID {process.pid}, DLL aus {sources[plugins / 'UnknownsAtlas.dll'].parent}", flush=True)
+        process = start_game()
+        if not VISIBLE:
+            # auch auf dem eigenen Desktop: der Waechter sieht nur Fenster auf dem Desktop des Users und zaehlt so mit,
+            # falls doch einmal eines dort auftaucht
+            keeper = Minimizer(process.pid)
+            keeper.start()
+        how = "sichtbar" if VISIBLE else f"auf dem unsichtbaren Desktop {DESKTOP_NAME}" if HIDDEN_DESKTOP else "minimiert"
+        print(f"Test gestartet: PID {process.pid}, {how}, DLL aus {sources[plugins / 'UnknownsAtlas.dll'].parent}", flush=True)
         deadline = time.monotonic() + 260
         built = False
         while process.poll() is None and time.monotonic() < deadline:
@@ -149,6 +300,9 @@ def main(args):
         status = 0 if process.poll() is None else 1
     finally:
         errors = []
+        if keeper is not None:
+            keeper.end()
+            print(f"Fenster des Testspiels: {keeper.shown} mal sichtbar gewesen und wieder minimiert", flush=True)
         try:
             if process is not None and process.poll() is None:
                 process.terminate()

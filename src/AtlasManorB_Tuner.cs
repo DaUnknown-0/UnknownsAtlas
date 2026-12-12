@@ -176,16 +176,17 @@ internal sealed class MbTunerMechanic : IAtlasMechanic
         _hits[i]++;
         _shake[i] = 0.2f;
         int n = _hits[i] == 1 ? 3 : 9;
+        if (n == 9) AtlasTasks.DiagShotIn(0.18f, "tuner", "bits");     // die Splitter fliegen nur 0,6 s
         for (int k = 0; k < n; k++)
         {
-            var b = MatchKit.Box(_root, ChunkAt[i], new Vector2(0.07f, 0.07f), new Color(0.8f, 0.93f, 1f), 8);
+            var b = MatchKit.Box(_root, ChunkAt[i], new Vector2(0.07f, 0.07f), AtlasTaskKit.Tint("#bits", new Color(0.8f, 0.93f, 1f)), 8);
             b.transform.localEulerAngles = new Vector3(0f, 0f, Random.Range(0f, 90f));
             _bits.Add(b, new Vector2(Random.Range(-1.6f, 1.6f), Random.Range(0.4f, 2.2f)), 0.6f, Random.Range(-300f, 300f));
         }
         if (_hits[i] == 1)
         {
             // Sprung im Eis: heller, etwas kleiner
-            _chunk[i].Tint(new Color(0.85f, 0.95f, 1f, 0.8f));
+            _chunk[i].Tint(AtlasTaskKit.Tint("#crack", new Color(0.85f, 0.95f, 1f, 0.8f)));
             _chunk[i].Scale = 0.85f;
             return;
         }

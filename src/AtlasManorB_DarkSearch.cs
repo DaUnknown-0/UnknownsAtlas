@@ -46,7 +46,8 @@ internal sealed class MbDarkSearchMechanic : IAtlasMechanic
     private int _localActual, _localExpected;
     // Nachsenden (RV2): Stand beim letzten Senden, letzter gesehener Stand, Ruhezeit seit seiner Aenderung, eigene Wartezeit
     private int _sentFrom = -1, _seen = -1;
-    private float _stillT, _waitT, _stillNeed;
+    private float _stillT, _waitT, _stillNeed, _okT;
+    const float OkHold = 0.6f;
     private bool _changed;
 
     public float Progress => Done ? 1f : _stage == 0 ? (_grab == _sooty ? 0.2f : 0f) : _stage == 1 ? 0.35f : _stage == 2 ? 0.5f + _lever01 * 0.4f : 0.95f;
@@ -149,7 +150,16 @@ internal sealed class MbDarkSearchMechanic : IAtlasMechanic
             // Meldungen und nicht im Takt mit einem zweiten Spieler gesendet wird) oder die Wartezeit von 2,0 s plus Zufall
             // 0 bis 1,5 s um ist. Vorher wurde alle 1,2 s blind nachgeschickt: zwei Spieler am selben Kasten oder ein langsamer
             // Host drehten die Schalter so wieder falsch (RV2).
-            if (Wrong == 0) { Done = true; return; }
+            // Fertig erst, wenn das System 0,6 s lang stimmt: druecken zwei Spieler den Hauptschalter im selben Moment, stimmt
+            // es kurz (die eigenen Meldungen), dann kommen die des anderen an und drehen dieselben Schalter zurueck. Vorher
+            // schlossen beide Minispiele als fertig und das Licht blieb aus (Zwei-Client-Lauf 12.12.).
+            if (Wrong == 0)
+            {
+                _okT += dt;
+                if (_okT >= OkHold) Done = true;
+                return;
+            }
+            if (_okT > 0f) { _okT = 0f; _changed = true; _stillT = 0f; }   // wieder falsch: nach der Zufallsruhe nachsenden
             _sentT += dt;
             var s = Sys;
             int now = s != null ? s.ActualSwitches : _localActual;
