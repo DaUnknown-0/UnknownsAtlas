@@ -49,6 +49,8 @@ internal static class AtlasConsoleRooms
     internal static readonly List<(NormalPlayerTask Task, string What)> Copies = new();
     /// <summary>Umgezogene Konsolen dieser Runde: Schluessel -> (Skeld-Raum, neuer Raum).</summary>
     internal static readonly Dictionary<string, (SystemTypes From, SystemTypes To)> Moved = new();
+    /// <summary>Verlegte DivertPower-Ziele dieser Runde: Skeld-Raum -> neuer Raum (die Stecktafel zeigt den neuen).</summary>
+    internal static readonly Dictionary<SystemTypes, SystemTypes> DivertMoves = new();
     /// <summary>Skeld-Schluessel je Konsole dieser Runde.</summary>
     private static readonly Dictionary<IntPtr, string> Keys = new();
 
@@ -69,6 +71,7 @@ internal static class AtlasConsoleRooms
         AlignRooms.Clear();
         Copies.Clear();
         Moved.Clear();
+        DivertMoves.Clear();
         Keys.Clear();
     }
 
@@ -224,6 +227,8 @@ internal static class AtlasConsoleRooms
             return changed ? new Il2CppReferenceArray<NormalPlayerTask>(arr) : list;
         }
 
+        DivertMoves.Clear();
+        foreach (var kv in divert) DivertMoves[kv.Key] = kv.Value;
         ship.CommonTasks = Remap(ship.CommonTasks);
         ship.ShortTasks = Remap(ship.ShortTasks);
         ship.LongTasks = Remap(ship.LongTasks);

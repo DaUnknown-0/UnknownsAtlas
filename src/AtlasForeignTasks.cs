@@ -291,6 +291,15 @@ internal static class AtlasForeignTasks
                     var job = _sigJobs.Peek();
                     // Ein Minispiel, das den ganzen Task auf einmal erledigt (ticketpunch), laesst keinen weiteren Schritt uebrig
                     if (job.Task.IsComplete) { _sigJobs.Dequeue(); return false; }
+                    // Ein noch offenes Minispiel (die Kamerarunde vor dem Test liess die Monitore offen, Lauf 11.12.) sperrt
+                    // Bewegung und Konsolen: der erste Schritt galt dann faelschlich als "vanilla minigame opened".
+                    if (Minigame.Instance != null)
+                    {
+                        AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: closing a stray {Minigame.Instance.name} before {job.Label}");
+                        try { Minigame.Instance.ForceClose(); } catch { }
+                        _sAt = Time.time + 0.8f;
+                        return false;
+                    }
                     AtlasTasks.DiagCloseDialogue();     // ein offener Freeplay-Dialog sperrt Bewegung und Konsolen
                     _sCon = null;
                     foreach (var c in ShipStatus.Instance.AllConsoles)
@@ -337,7 +346,14 @@ internal static class AtlasForeignTasks
                     _sCon.Use();
                     string mg = Minigame.Instance != null ? Minigame.Instance.name : "none";
                     _sVanilla = Minigame.Instance != null && Minigame.Instance.TryCast<AtlasMinigame>() == null;
-                    AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {job.Label}: CanUse {can}, could {could}, dist {d:F2}, minigame {mg}{(_sVanilla ? " (vanilla)" : "")}");
+                    Vector2 feet = PlayerControl.LocalPlayer.GetTruePosition();
+                    AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {job.Label}: CanUse {can}, could {could}, dist {d:F2}, player at ({feet.x:F2},{feet.y:F2}), minigame {mg}{(_sVanilla ? " (vanilla)" : "")}");
+                    {
+                        string line = ListLine(job.Task);
+                        bool named = line.Contains(Name(job.Task.TaskType), StringComparison.Ordinal);
+                        AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {(named ? "OK" : "FAIL")} list line of {job.Task.TaskType} before the step: '{line}'");
+                        if (!named) _sFail++;
+                    }
                     ArmShot(job.Task.TaskType, "open", 1.2f);
                     _sPhase = 4; _sAt = Time.time + (_sVanilla ? 1.8f : 0.5f); _sDeadline = Time.time + 60f;
                     return false;
@@ -360,6 +376,21 @@ internal static class AtlasForeignTasks
                     bool ok = t.taskStep > _sStepBefore || t.IsComplete;
                     if (ok) _sOk++; else _sFail++;
                     AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {(ok ? "OK" : "FAIL")} {t.TaskType} '{Name(t.TaskType)}' {job.Label}{how}: step {_sStepBefore} -> {t.taskStep} of {t.MaxStep}, complete {t.IsComplete}");
+                    // Die Zeile der Aufgabenliste, wie der Spieler sie liest (mit Farbmarken): manche Leihaufgaben schreiben sie
+                    // selbst (Pick Up Towels) und zeigten Namen und Zaehler der Quellkarte.
+                    // Nach der letzten Aufgabe teilt Freeplay sofort neu zu: das alte Aufgabenobjekt ist dann schon zerstoert und
+                    // schreibt keine gueltige Zeile mehr (Laeufe 12.12.). Der Name wurde vorher beim Oeffnen geprueft.
+                    if (t == null)
+                        AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: list line of {job.Label} after the step not checked, the task object was already replaced");
+                    else
+                    {
+                        string line = ListLine(t);
+                        bool named = line.Contains(Name(t.TaskType), StringComparison.Ordinal);
+                        bool green = !t.IsComplete || line.Contains("00DD00", StringComparison.OrdinalIgnoreCase);
+                        AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {(named && green ? "OK" : "FAIL")} list line of {t.TaskType} after the step: '{line}'");
+                        if (!(named && green)) _sFail++;
+                    }
+                    AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: towel text patch: {AtlasMuseumBuilder.TowelTextState()}");
                     ArmShot(t.TaskType, "done", 0.6f);
                     _sPhase = 2; _sAt = Time.time + 1.2f;
                     return false;
@@ -383,6 +414,17 @@ internal static class AtlasForeignTasks
     private static void ArmShot(TaskTypes type, string tag, float delay)
     {
         _sShotKind = type.ToString(); _sShotTag = tag; _sShotAt = Time.time + delay;
+    }
+
+    private static string ListLine(PlayerTask t)
+    {
+        try
+        {
+            var sb = new Il2CppSystem.Text.StringBuilder();
+            t.AppendTaskText(sb);
+            return sb.ToString().Trim();
+        }
+        catch (Exception e) { return "?" + e.Message; }
     }
 
     private static string Name(TaskTypes type)

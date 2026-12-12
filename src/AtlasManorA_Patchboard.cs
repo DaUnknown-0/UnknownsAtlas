@@ -46,6 +46,8 @@ internal sealed class PatchboardMechanic : IAtlasMechanic
     private InputScript _script;
     private float _t;
     private SystemTypes _target;
+    // Ziele dieser Karte: die acht festen, verlegte (AtlasConsoleRooms.DivertMoves) durch ihren neuen Raum ersetzt
+    private SystemTypes[] _targets = Targets;
 
     private readonly List<(Vector2 P, SystemTypes S, SpriteRenderer R, SpriteRenderer L)> _jacks = new();
     private Transform _plug;
@@ -70,21 +72,29 @@ internal sealed class PatchboardMechanic : IAtlasMechanic
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
         _mode = ctx.Step == 0 ? 0 : 1;
-        _target = System.Array.IndexOf(Targets, ctx.Target) >= 0 ? ctx.Target : Targets[Random.Range(0, Targets.Length)];
+        _targets = (SystemTypes[])Targets.Clone();
+        for (int i = 0; i < _targets.Length; i++)
+            if (AtlasConsoleRooms.DivertMoves.TryGetValue(_targets[i], out var to) && System.Array.IndexOf(_targets, to) < 0) _targets[i] = to;
+        // ein Ziel, das die Tafel sonst nicht kennt, bekommt eine Buchse: die Tafel verlangt immer den Raum der Aufgabe
+        if (ctx.Target != default && System.Array.IndexOf(_targets, ctx.Target) < 0) _targets[Random.Range(0, _targets.Length)] = ctx.Target;
+        _target = System.Array.IndexOf(_targets, ctx.Target) >= 0 ? ctx.Target : _targets[Random.Range(0, _targets.Length)];
         AtlasTaskKit.Sprite(root, "task_museum_panel.png", 100f, Vector2.zero, 0);
         if (_mode == 0) BuildBoard(root); else BuildLever(root);
     }
 
-    private static SpriteRenderer Icon(Transform parent, SystemTypes s, Vector2 pos, int order, float size)
+    private SpriteRenderer Icon(Transform parent, SystemTypes s, Vector2 pos, int order, float size)
     {
         string file = $"task_patchboard_icon_{s}.png";
+        // verlegtes Ziel ohne eigenes Bild: das Bild der festen Buchse, an deren Stelle es steht (sie zeigt denselben Ort)
+        int slot = System.Array.IndexOf(_targets, s);
+        if (!ManorKitA.Has(file) && slot >= 0) file = $"task_patchboard_icon_{Targets[slot]}.png";
         if (ManorKitA.Has(file))
         {
             var r = AtlasTaskKit.Sprite(parent, file, 100f, pos, order);
             r.transform.localScale = Vector3.one * (size / 0.56f);
             return r;
         }
-        int k = System.Array.IndexOf(Targets, s);
+        int k = Mathf.Max(0, System.Array.IndexOf(_targets, s));
         return MatchKit.Symbol(parent, pos, k % 5, size * 0.8f, PlainIcon[(k + 8) % 8], order);
     }
 
@@ -95,7 +105,7 @@ internal sealed class PatchboardMechanic : IAtlasMechanic
     private void BuildBoard(Transform root)
     {
         ManorKitA.Pic(root, "task_patchboard_board.png", BoardAt, 1, new Vector2(5.4f, 3.7f), new Color(0.45f, 0.3f, 0.18f));
-        var order = new List<SystemTypes>(Targets);
+        var order = new List<SystemTypes>(_targets);
         ManorKitA.Shuffle(order);
         for (int i = 0; i < order.Count; i++)
         {
