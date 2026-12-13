@@ -124,7 +124,9 @@ internal static class AtlasVanillaOptions
                     if (ps[i].Name == "parent") args[i] = parent;
                     if (ps[i].Name == "isHeader") args[i] = header;
                 }
-                return create.Invoke(null, args);
+                var made = create.Invoke(null, args);
+                HostOptionGate.Add(made);
+                return made;
             }
 
             _header = Make(HeaderId, "Atlas: Extra Sabotages On Vanilla Maps", new[] { "Off", "On" }, null, true);
