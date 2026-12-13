@@ -252,8 +252,56 @@ internal static class AtlasMuseumBuilder
 
     private static bool _towelWarned;
 
+    /// <summary>
+    /// "Reset the Breakers (%0)": ElectricTask haengt die Lichtstaerke mit dem Prozentzeichen VOR der Zahl an den
+    /// Aufgabennamen (so steht es auch im Spiel bei "Fix Lights"). Auf den Atlas-Karten las sich das wie ein kaputter
+    /// Platzhalter (Fund 13.12.). Der Prefix merkt sich die Laenge des gemeinsamen StringBuilders, der Postfix dreht nur
+    /// im Stueck dieser Aufgabe "(%N)" zu "(N%)". Steht das Muster nicht da, bleibt die Zeile unberuehrt.
+    /// </summary>
+    internal static void LightsText_Prefix(Il2CppSystem.Text.StringBuilder __0, out int __state)
+    {
+        __state = -1;
+        try { if (Active && __0 != null) __state = __0.Length; } catch { }
+    }
+
+    internal static void LightsText_Postfix(Il2CppSystem.Text.StringBuilder __0, int __state)
+    {
+        if (__state < 0 || !Active || __0 == null) return;
+        try
+        {
+            int len = __0.Length - __state;
+            if (len <= 0) return;
+            string piece = __0.ToString().Substring(__state, len);
+            string turned = LightsPercent.Replace(piece, "($1%)", 1);
+            if (turned == piece) return;
+            __0.Remove(__state, len);
+            __0.Append(turned);
+            LightsTextTurned++;
+        }
+        catch (Exception e)
+        {
+            if (!_lightsWarned) { _lightsWarned = true; AtlasPlugin.Logger.LogWarning($"{LogPrefix} lights text: {e.Message}"); }
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex LightsPercent =
+        new(@"\(%(\d+)\)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static bool _lightsWarned;
+    /// <summary>Zaehler fuer die Autotests: wie oft die Zeile gedreht wurde.</summary>
+    internal static int LightsTextTurned;
+
     internal static void PatchTaskNames(HarmonyLib.Harmony harmony)
     {
+        try
+        {
+            var lights = HarmonyLib.AccessTools.DeclaredMethod(typeof(ElectricTask), nameof(ElectricTask.AppendTaskText));
+            if (lights != null)
+                harmony.Patch(lights, prefix: new HarmonyLib.HarmonyMethod(typeof(AtlasMuseumBuilder), nameof(LightsText_Prefix)),
+                    postfix: new HarmonyLib.HarmonyMethod(typeof(AtlasMuseumBuilder), nameof(LightsText_Postfix)));
+            else AtlasPlugin.Logger.LogWarning($"{LogPrefix} ElectricTask.AppendTaskText not found - lights line stays vanilla");
+        }
+        catch (Exception e) { AtlasPlugin.Logger.LogError($"{LogPrefix} lights text patch failed: {e.Message}"); }
+
         try
         {
             var towel = HarmonyLib.AccessTools.DeclaredMethod(typeof(TowelTask), nameof(TowelTask.AppendTaskText));

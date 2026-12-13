@@ -23,6 +23,8 @@
 //  17 Ticket [sub][...]                 Zug-Sabotage "Conductor's Round" (AtlasTicket)
 //  18 Runaway [sub][...]                Zug-Sabotage "Runaway Train" (AtlasRunaway)
 //  19 Smoke [sub][...]                  Zug-Sabotage "Smoke in the Cars" (AtlasSmoke)
+//  26 Lantern [sub][...]              Forest Station: Wegelaternen (AtlasLanterns): 0 Req, 1 State
+//  25 Fireworks [seed]                Host -> alle: Feuerwerk ueber dem Park (AtlasFireworks)
 //  24 Hive [sub][arg]                  Amberhive (AtlasAmberhive): 0 Drehbruecke [phase], 1 Honigflut [zone], Host -> alle
 //  20 Crisis [sub][...]                 Krisen auf den Vanilla-Karten (AtlasVanillaCrisis), auch ohne Atlas-Karte
 //                                       (a gemeinsam, b Rex). Lag bis 08.10. faelschlich auf 8 und wurde
@@ -91,8 +93,10 @@ internal static class AtlasWorld
         AtlasFerry.ResetAll();
         AtlasPlanetarium.Reset();
         AtlasDusk.Reset();
+        AtlasBirds.Reset();                                       
         AtlasGallery.Reset();
         AtlasParkWorld.Reset();
+        AtlasFireworks.Reset();                                   
         AtlasRex.Reset();
         AtlasTicket.Reset();
         AtlasRunaway.Reset();
@@ -103,6 +107,8 @@ internal static class AtlasWorld
         AtlasUse.Reset();
         AtlasStairs.Reset();
         AtlasBlockGuard.Reset();
+        AtlasScanner.Reset();                                    
+        AtlasLanterns.Reset();                                    
     }
 
     /// <summary>Nach dem Kartenbau: Baum-Stellen, Nebelmaschine, Laserschranken anlegen.</summary>
@@ -142,9 +148,12 @@ internal static class AtlasWorld
         if (Museum) AtlasPlanetarium.Build(ship, _root);
         if (Museum) AtlasGallery.Build(ship, _root);
         if (Wald) AtlasDusk.Build(ship, _root);
+        if (Wald) AtlasBirds.Build(_root);                        // Config [MapExtras] ForestBirds
         // Kanu: Bootssteg (A) <-> Anleger am Wasserwerk (B), langsamer als zu Fuss nicht, aber gut sichtbar
         if (Wald) AtlasFerry.Create(_root, "canoe", "task_wald_canoe.png", AtlasWaldData.CanoePath,
             AtlasWaldData.CanoeA, AtlasWaldData.CanoeB, 3.6f, 6f, 0.85f, "task_btn_canoe.png", "splash");
+        if (Museum) AtlasScanner.Build(_root);                     // Host-Option AtlasScanner.OptionId
+        if (Wald) AtlasLanterns.Build(_root);                     // Host-Option AtlasLanterns.OptionId
         AtlasStairs.Build(D);                                     // Treppen zwischen Ebenen (Kartenfeld "stairs")
         // Welt-Mechaniken einer Karte aus einem anderen Plugin (IAtlasMapWorld, API 2)
         if (D.World != null)
@@ -213,6 +222,7 @@ internal static class AtlasWorld
                     _rexWaitUntil = Time.time + reader.ReadUInt16() / 10f;
                     break;
                 case AtlasParkWorld.OpParkEvent when fromHost: AtlasParkWorld.Receive(reader); break;
+                case AtlasFireworks.OpFireworks when fromHost: AtlasFireworks.Receive(reader); break;
                 case AtlasRex.OpRex: AtlasRex.Receive(__instance, fromHost, reader); break;
                 case AtlasTicket.OpTicket: AtlasTicket.Receive(__instance, fromHost, reader); break;
                 case AtlasRunaway.OpRunaway: AtlasRunaway.Receive(__instance, fromHost, reader); break;
@@ -222,6 +232,7 @@ internal static class AtlasWorld
                 case AtlasPlanetarium.OpShow when fromHost: AtlasPlanetarium.Start(); break;
                 case AtlasFerry.OpFerry: AtlasFerry.Receive(__instance, fromHost, reader); break;
                 case AtlasAmberhive.OpHive: AtlasAmberhive.Receive(__instance, fromHost, reader); break;
+                case AtlasLanterns.OpLantern: AtlasLanterns.Receive(__instance, fromHost, reader); break;
             }
         }
         catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} rpc: {e.Message}"); }
@@ -278,6 +289,7 @@ internal static class AtlasWorld
         if (!AmHost || MeetingHud.Instance != null || ExileController.Instance != null) return;
         float now = Time.time;
         if (Park) AtlasParkWorld.HostTick(CriticalActive());
+        if (Park) AtlasFireworks.HostTick(CriticalActive());       // Config [MapExtras] ParkFireworks
         // Die Planetariums-Show dimmt das Licht zusaetzlich; unter einer Lichtsabotage wartet sie
         // (Audit 04.10.: 0,45 mal Sabotage-Radius, der Schalterkasten liegt am anderen Kartenende).
         if (Museum) AtlasPlanetarium.HostTick(CriticalActive() || LightsOut());
@@ -1065,13 +1077,17 @@ internal static class AtlasWorld
         Run("guard", () => AtlasBlockGuard.Track());
         Run("host", () => HostTick());
         Run("laser", () => LaserTick(_dt));
+        Run("p13", () => AtlasScanner.Tick(_dt));
+        Run("p13", () => AtlasLanterns.Tick(_dt));
         Run("click", () => ClickTick());
         Run("mapbutton", () => MapButtonTick());
         Run("weather", () => AtlasWeatherFx.Tick(_dt, Wald));
         Run("park", () => AtlasParkWorld.Tick(_dt));
         Run("parkfun", () => { if (Park) AtlasParkFun.Tick(_dt); });
+        Run("fireworks", () => AtlasFireworks.Tick(_dt));
         Run("planetarium", () => AtlasPlanetarium.Tick(_dt));
         Run("dusk", () => AtlasDusk.Tick(_dt));
+        Run("birds", () => AtlasBirds.Tick(_dt));
         Run("gallery", () => AtlasGallery.Tick(_dt));
         Run("ferry", () => AtlasFerry.TickAll(_dt));               // Pendelwagen (Park), Kanu (Wald)
         Run("rex", () => AtlasRex.Tick(_dt));
