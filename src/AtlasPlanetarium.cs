@@ -18,7 +18,7 @@ internal static class AtlasPlanetarium
 {
     private const string LogPrefix = "[Atlas/Planetarium]";
     internal const byte OpShow = 14;
-    private const float Announce = 2f, ShowTime = 16f, FadeT = 1.5f, Dark = 0.45f;
+    private const float Announce = 2f, ShowTime = 16f, FadeT = 1.5f, Dark = 0.45f, AfterMeeting = 8f;
     private const int LayerObjects = 12;
 
     private static bool Museum => AtlasMuseumBuilder.Active && AtlasMuseumBuilder.D.Key == "museum";
@@ -119,11 +119,15 @@ internal static class AtlasPlanetarium
 
     public static void Tick(float dt)
     {
+        // Ein im Meeting faelliger Start wartet noch ein paar Sekunden (wie beim Feuerwerk im Park): bei den Gaesten
+        // steht der Rauswurf-Bildschirm etwas laenger als beim Host, sie braechen eine sofort gestartete Vorfuehrung
+        // gleich wieder ab. Vor der _root-Abfrage, sonst gilt das bei der ersten Vorfuehrung der Runde nicht.
+        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        if (meeting && _next >= 0f) _next = Mathf.Max(_next, Time.time + AfterMeeting);
         if (!Museum || _root == null) return;
         try
         {
             float el = Time.time - _t0;
-            bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
             if (meeting && Running) _t0 = -100f;                       // Meeting bricht die Vorfuehrung ab
             float target = 0f;
             if (Running && el >= Announce)
