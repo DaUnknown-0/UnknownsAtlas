@@ -26,7 +26,7 @@ public class AtlasPlugin : BasePlugin
 {
     public const string Id = "com.daunknown0.atlas";
     public const string PluginName = "Unknown's Atlas";
-    public const string VersionString = "1.1.9.3";
+    public const string VersionString = "1.1.9.4";
     public static readonly System.Version Version = System.Version.Parse(VersionString);
 
     public static BepInEx.Logging.ManualLogSource Logger = null!;
@@ -51,6 +51,10 @@ public class AtlasPlugin : BasePlugin
     public static ConfigEntry<string> CfgAssetSource = null!;
     public static ConfigEntry<bool> CfgConsoleStates = null!;
     public static ConfigEntry<bool> CfgMapIcons = null!;
+    public static ConfigEntry<bool> CfgProtoScanner = null!;
+    public static ConfigEntry<bool> CfgProtoLanterns = null!;
+    public static ConfigEntry<bool> CfgProtoFireworks = null!;
+    public static ConfigEntry<bool> CfgProtoBirds = null!;
 
     /// <summary>Die Karte fuer die naechste Skeld-Runde (Auswahl im Freeplay-/Lobby-Menue).</summary>
     internal static AtlasMapDef SelectedMap() => AtlasSelection.Selected();
@@ -102,6 +106,19 @@ public class AtlasPlugin : BasePlugin
         CfgMapIcons = Config.Bind("Tasks", "MapIcons", true,
             "On Atlas maps, mark your own tasks on the overview map with a small symbol for the kind of task instead " +
             "of the plain yellow marker. Tasks with several steps also show the number of the next step. Only you see it.");
+        // Ohne TOR gilt diese Zeile, sonst die Host-Option
+        CfgProtoScanner = Config.Bind("MapExtras", "MuseumScanner", false,
+            "Without The Other Roles only: a security arch in the Vesper Museum flashes red when someone walks through it shortly after a kill. With The Other Roles the host option 1731 decides.");
+        CfgProtoLanterns = Config.Bind("MapExtras", "ForestLanterns", false,
+            "Without The Other Roles only: oil lanterns along the Forest Station paths. Anyone can light one, impostors can snuff it out; standing in its light lets you see further. With The Other Roles the host option 1732 decides.");
+        // Feuerwerk ueber dem Moonlight Carnival (AtlasFireworks), entscheidet der Host
+        CfgProtoFireworks = Config.Bind("MapExtras", "ParkFireworks", true,
+            "Host only: fireworks over Moonlight Carnival every 70 to 110 s. Each burst lights up the night and briefly " +
+            "widens everyone's vision.");
+        // Aufgescheuchte Voegel auf der Forest Station (AtlasBirds), je Client
+        CfgProtoBirds = Config.Bind("MapExtras", "ForestBirds", true,
+            "On Forest Station, small flocks of birds sit along the forest paths and fly up above the trees when someone " +
+            "walks past. Flying birds can be seen from anywhere on your screen, even in the dark.");
         CfgErrorStackTraces = Config.Bind("Diagnostics", "ErrorStackTraces", true,
             "Ask Unity for script stack traces on errors. Answers WHERE the NullReferenceExceptions " +
             "after the map wipe come from - Unity logs them without a trace by default.");

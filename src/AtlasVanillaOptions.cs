@@ -135,6 +135,8 @@ internal static class AtlasVanillaOptions
             AtlasCinematic.SetOption(_intro);
             // Amberhive: zweite Etage (die Krone) zuschalten (User 15.11.)
             _hiveFloors = Make(HiveFloorsId, "Amberhive Floors", new[] { "1 Floor", "2 Floors" }, null, true);
+            AtlasScanner.RegisterOption(co, Make);
+            AtlasLanterns.RegisterOption(co, Make);
             AtlasAmberhiveLife.RegisterOption(co, Make); // AMBERHIVE LIFE: Host-Option 1730, Standard Off.
             MoveToEnd(co);
             AtlasPlugin.Logger.LogInfo($"{LogPrefix} registered as TOR options {HeaderId}-{HeaderId + Opts.Count} (host-synchronised)");
@@ -156,6 +158,8 @@ internal static class AtlasVanillaOptions
             if (_intro != null) mine.Add(_intro);
             if (_hiveFloors != null) mine.Add(_hiveFloors);
             if (AtlasAmberhiveLife.PollenOption != null) mine.Add(AtlasAmberhiveLife.PollenOption); // AMBERHIVE LIFE
+            if (AtlasScanner.Option != null) mine.Add(AtlasScanner.Option);
+            if (AtlasLanterns.Option != null) mine.Add(AtlasLanterns.Option);
             foreach (var o in mine) { int i = list.IndexOf(o); if (i >= 0) list.RemoveAt(i); }
             foreach (var o in mine) list.Add(o);
         }
