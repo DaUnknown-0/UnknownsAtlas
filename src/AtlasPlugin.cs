@@ -26,7 +26,7 @@ public class AtlasPlugin : BasePlugin
 {
     public const string Id = "com.daunknown0.atlas";
     public const string PluginName = "Unknown's Atlas";
-    public const string VersionString = "1.2.0";
+    public const string VersionString = "1.2.1";
     public static readonly System.Version Version = System.Version.Parse(VersionString);
 
     public static BepInEx.Logging.ManualLogSource Logger = null!;
@@ -172,6 +172,7 @@ public class AtlasPlugin : BasePlugin
         try { Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<AtlasMinigame>(); }
         catch (System.Exception e) { Logger.LogError($"[Atlas] AtlasMinigame registration failed: {e}"); }
 
+        AtlasLive.Init(Config);
         Harmony.PatchAll(typeof(AtlasPlugin).Assembly);
         Logger.LogInfo("[Atlas] Patches applied (map build, map selection, diagnostics)");
         AtlasMuseumBuilder.PatchTaskNames(Harmony);
