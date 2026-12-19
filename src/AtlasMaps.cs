@@ -27,7 +27,13 @@ namespace UnknownsAtlas;
 public static class AtlasMaps
 {
     /// <summary>Version dieser Schnittstelle (steigt bei inkompatiblen Aenderungen).</summary>
-    public const int ApiVersion = 2;        // 2 (15.10.): AtlasMapDef.World + die Helfer unten
+    public const int ApiVersion = 3;        // 2 (15.10.): AtlasMapDef.World + die Helfer unten; 3 (19.12.): SetLiveSource
+
+    /// <summary>
+    /// Kartenkorrekturen ohne neue DLL: Atlas liest live/&lt;key&gt;.json (und live/files/&lt;key&gt;/) aus diesem Asset-Repo
+    /// (nur Repos von DaUnknown-0, Form "owner/name"). Der Host gibt den Stand vor, der Start wartet, bis alle ihn haben.
+    /// </summary>
+    public static bool SetLiveSource(string key, string repo) => AtlasLive.SetSource(key, repo);
 
     /// <summary>
     /// Meldet eine Karte an. key: eindeutiger Schluessel (auch AppDomain "UnknownsAtlas.ActiveMap"),

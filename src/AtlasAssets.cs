@@ -96,6 +96,16 @@ internal static class AtlasAssets
     }
 
     /// <summary>Voller Ressourcenname einer Datei des Kartenpakets (Atlas oder ein anderes Plugin).</summary>
+    internal static string ResName(AtlasMapDef m, string file) => Res(m, file);
+
+    /// <summary>Gecachte Kartentextur verwerfen (ein Bild der Kartenkorrekturen hat sich geaendert).</summary>
+    internal static void ForgetTexture(string res)
+    {
+        if (!MapTextures.TryGetValue(res, out var t)) return;
+        MapTextures.Remove(res);
+        if (t != null) { Masks.Remove(t); UnityEngine.Object.Destroy(t); }
+    }
+
     private static string Res(AtlasMapDef m, string file) =>
         $"{(string.IsNullOrEmpty(m.ResourceNamespace) ? "UnknownsAtlas.Resources" : m.ResourceNamespace)}.{file}";
 
@@ -141,6 +151,7 @@ internal static class AtlasAssets
     {
         try
         {
+            if (AtlasLive.TryImage(res, out _)) return true;
             var asm = m.ResourceAssembly ?? Assembly.GetExecutingAssembly();
             if (asm.GetManifestResourceInfo(res) != null) return true;
             if (AtlasAssetStore.Exists(asm, res) || AtlasTexturePack.Has(asm, res)) return true;
@@ -171,6 +182,23 @@ internal static class AtlasAssets
     {
         if (MapTextures.TryGetValue(res, out var cached) && cached != null) return cached;
         asm ??= Assembly.GetExecutingAssembly();
+        // Bild aus den Kartenkorrekturen (AtlasLive) vor dem Kartenpaket
+        if (AtlasLive.TryImage(res, out var live))
+        {
+            var lt = new Texture2D(2, 2, TextureFormat.ARGB32, true);
+            if (ImageConversion.LoadImage(lt, live, false))
+            {
+                lt.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
+                if (res.Contains("_consoles_")) Masks[lt] = AlphaMask.FromPixels(lt);
+                Shrink(lt);
+                lt.wrapMode = TextureWrapMode.Clamp;
+                lt.filterMode = FilterMode.Trilinear;
+                MapTextures[res] = lt;
+                return lt;
+            }
+            UnityEngine.Object.Destroy(lt);
+            AtlasPlugin.Logger.LogWarning($"[Atlas] live image unreadable, using the map package: {res}");
+        }
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Texture2D tex = null;
         bool packed = false;

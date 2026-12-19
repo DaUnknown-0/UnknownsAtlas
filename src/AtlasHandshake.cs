@@ -46,7 +46,10 @@ internal static class AtlasHandshake
         public readonly bool Enabled;
         /// <summary>Karten anderer Plugins: Schluessel -> Inhaltsversion. null = Client vor dieser Erweiterung.</summary>
         public readonly Dictionary<string, string> Maps;
-        public Peer(Version version, bool enabled, Dictionary<string, string> maps) { Version = version; Enabled = enabled; Maps = maps; }
+        /// <summary>Kartenkorrekturen (AtlasLive) fuer LiveKey: Pruefsumme oder "none"; null = Client ohne diese Erweiterung.</summary>
+        public readonly string LiveKey, LiveHash;
+        public Peer(Version version, bool enabled, Dictionary<string, string> maps, string liveKey = null, string liveHash = null)
+        { Version = version; Enabled = enabled; Maps = maps; LiveKey = liveKey; LiveHash = liveHash; }
     }
 
     private static Dictionary<string, string> LocalExternalMaps()
@@ -81,7 +84,10 @@ internal static class AtlasHandshake
         if (ac == null || PlayerControl.LocalPlayer == null) return;
         var v = Local;
         var maps = LocalExternalMaps();
-        Peers[ac.ClientId] = new Peer(v, LocalEnabled, maps);
+        string liveKey = AtlasSelection.CurrentKey ?? "";
+        string liveHash = AtlasLive.HashOf(AtlasSelection.CurrentKey) ?? (ac.AmHost && !AtlasLive.HostPending(AtlasSelection.CurrentKey) ? AtlasLive.None : "");
+        string liveSha = AtlasLive.ShaOf(AtlasSelection.CurrentKey);
+        Peers[ac.ClientId] = new Peer(v, LocalEnabled, maps, liveKey, liveHash);
         _boardDirty = true;
         AtlasWorld.Send(OpHello, w =>
         {
@@ -91,6 +97,9 @@ internal static class AtlasHandshake
             w.Write((byte)Math.Min(maps.Count, 255));
             int n = 0;
             foreach (var kv in maps) { if (n++ >= 255) break; w.Write(kv.Key); w.Write(kv.Value); }
+            // Erweiterung 1.2.1 (aeltere Clients lesen nur bis hier): Kartenkorrekturen der gewaehlten Karte.
+            // Beim Host ist das die Vorgabe fuer alle (Commit + Pruefsumme), bei Gaesten ihr geladener Stand.
+            w.Write(liveKey); w.Write(liveSha); w.Write(liveHash);
         });
     }
 
@@ -115,7 +124,13 @@ internal static class AtlasHandshake
                     int count = reader.ReadByte();
                     for (int i = 0; i < count && reader.BytesRemaining > 0; i++) maps[reader.ReadString()] = reader.ReadString();
                 }
-                Peers[sender.OwnerId] = new Peer(new Version(a, b, c, d), enabled, maps);
+                string liveKey = null, liveSha = null, liveHash = null;
+                if (reader.BytesRemaining > 0)
+                {
+                    liveKey = reader.ReadString(); liveSha = reader.ReadString(); liveHash = reader.ReadString();
+                    if (UnknownsNet.SenderIsHost(sender) && !ac.AmHost) AtlasLive.FromHost(liveKey, liveSha, liveHash);
+                }
+                Peers[sender.OwnerId] = new Peer(new Version(a, b, c, d), enabled, maps, liveKey, liveHash);
                 _boardDirty = true;
                 break;
             }
@@ -186,6 +201,10 @@ internal static class AtlasHandshake
         // The host checks itself too (Opus audit 2026-10-02): with BuildPocMap off the host stays on the
         // plain Skeld while every guest builds the Atlas map - walls, vents and consoles in different
         // places, noticed only by the self-check 3 s into the round.
+        // Kartenkorrekturen (AtlasLive): alle muessen den Stand des Hosts geladen haben.
+        string liveKey = AtlasSelection.CurrentKey;
+        if (AtlasLive.HostPending(liveKey)) list.Add("checking the map for corrections");
+        string liveHash = AtlasLive.HashOf(liveKey) ?? AtlasLive.None;
         if (!LocalEnabled)
         {
             string me = PlayerControl.LocalPlayer != null && PlayerControl.LocalPlayer.Data != null ? PlayerControl.LocalPlayer.Data.PlayerName : "host";
@@ -207,6 +226,10 @@ internal static class AtlasHandshake
             if (!Peers.TryGetValue(c.Id, out var p)) list.Add($"{name}: Unknown's Atlas missing or outdated");
             else if (p.Version != local) list.Add($"{name}: Atlas v{Fmt(p.Version)} (host v{Fmt(local)})");
             else if (!p.Enabled) list.Add($"{name}: Atlas map building switched off");
+            else if (liveKey != null && !AtlasLive.HostPending(liveKey) && (p.LiveHash == null
+                         ? liveHash != AtlasLive.None
+                         : !string.Equals(p.LiveKey, liveKey, StringComparison.OrdinalIgnoreCase) || p.LiveHash != liveHash))
+                list.Add($"{name}: still loading the map corrections");
             else if (extKey != null)
             {
                 if (p.Maps == null || !p.Maps.TryGetValue(extKey, out var pv)) list.Add($"{name}: {extName} not installed");

@@ -103,6 +103,9 @@ internal static class AtlasSelection
         if (_cachedIndex > BuiltInCount) _cachedIndex = -1;
     }
 
+    /// <summary>Neue Kartenkorrekturen (AtlasLive): die Karte beim naechsten Zugriff neu erzeugen.</summary>
+    internal static void Invalidate() => _cachedIndex = -1;
+
     private static int IndexOfKey(string key)
     {
         for (int i = 0; i < Maps.Count; i++)
@@ -126,7 +129,11 @@ internal static class AtlasSelection
         if (idx == 0) return null;
         if (_cachedIndex != idx)
         {
-            try { _cached = Maps[idx - 1].Make(); }
+            try
+            {
+                _cached = Maps[idx - 1].Make();
+                AtlasLive.Apply(Maps[idx - 1].Key, _cached);   // Kartenkorrekturen aus dem Asset-Repo (AtlasLive)
+            }
             catch (Exception e)
             {
                 // Eine fremde Factory darf Atlas nicht mitreissen: dann eben keine Karte (Vanilla-Skeld)
