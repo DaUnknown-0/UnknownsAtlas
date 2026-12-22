@@ -15,7 +15,9 @@ namespace UnknownsAtlas;
 internal static class AtlasCrisisHud
 {
     private static TextMeshPro _text;
-    private static string _owner;
+    private static string _owner, _line;
+    private static Color _color;
+    private static bool? _shown;
 
     /// <summary>Zeile anzeigen oder aktualisieren; owner = Sabotage, der sie gehoert (nur die darf sie loeschen).</summary>
     public static void Show(string owner, string line, Color color)
@@ -23,9 +25,10 @@ internal static class AtlasCrisisHud
         try
         {
             var hud = HudManager.InstanceExists ? HudManager.Instance : null;
-            if (hud == null) return;
-            if (_text == null)
+            if (!Fast.Alive(hud)) return;
+            if (!Fast.Alive(_text))
             {
+                _line = null; _shown = null;
                 var go = new GameObject("Atlas_CrisisHud") { layer = 5 };
                 go.transform.SetParent(hud.transform, false);
                 go.transform.localPosition = new Vector3(0f, 2.55f, -5f);
@@ -40,10 +43,11 @@ internal static class AtlasCrisisHud
                 if (mr != null) mr.sortingOrder = 500;
             }
             _owner = owner;
-            _text.text = line;
-            _text.color = color;
-            bool show = MeetingHud.Instance == null && ExileController.Instance == null;
-            if (_text.gameObject.activeSelf != show) _text.gameObject.SetActive(show);
+            // Die Zeile wechselt einmal je Sekunde, gerufen wird jeden Frame: TextMeshPro nur bei Aenderung anfassen
+            if (_line != line) { _line = line; _text.text = line; }
+            if (_color.r != color.r || _color.g != color.g || _color.b != color.b || _color.a != color.a) { _color = color; _text.color = color; }
+            bool show = !AtlasFrame.Meeting;
+            if (_shown != show) { _shown = show; _text.gameObject.SetActive(show); }
         }
         catch { }
     }
@@ -52,12 +56,13 @@ internal static class AtlasCrisisHud
     {
         if (_text == null || (owner != null && _owner != owner)) return;
         try { _text.gameObject.SetActive(false); } catch { }
+        _shown = false;
         _owner = null;
     }
 
     public static void Reset()
     {
         if (_text != null) { try { Object.Destroy(_text.gameObject); } catch { } }
-        _text = null; _owner = null;
+        _text = null; _owner = null; _line = null; _shown = null; _color = default;
     }
 }

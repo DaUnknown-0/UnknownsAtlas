@@ -6,8 +6,9 @@
 // Die grossen Grafiken (Boden-, Objekt- und Konsolenatlanten, Minispiel- und Rauswurfbilder; Liste in
 // AtlasAssetCatalog.g.cs, erzeugt von tools/build_assets_repo.py) liegen nicht mehr in der DLL, sondern in
 // BepInEx/atlas-assets. Sie werden automatisch geladen und gegen den Katalog geprueft:
-//   - bei JEDEM Start: alle Dateien im Hintergrund auf Groesse und SHA-256 pruefen, was fehlt oder abweicht,
-//     sofort neu laden (nur aus dem Asset-Repo am Katalog-Tag oder einem lokalen Testserver);
+//   - bei JEDEM Start: alle Dateien im Hintergrund pruefen, was fehlt oder abweicht, sofort neu laden (nur aus dem
+//     Asset-Repo am Katalog-Tag oder einem lokalen Testserver). Neu gehasht (SHA-256) wird, was sich seit der letzten
+//     Bestaetigung geaendert hat (Groesse, Zeitstempel, Katalog-Pruefsumme), und alle sieben Tage alles;
 //   - bei Veraenderungen: ein FileSystemWatcher meldet geaenderte, geloeschte oder umbenannte Dateien, die
 //     werden neu geprueft und bei Bedarf neu geladen; ausserdem prueft jeder Lesezugriff Groesse und Zeitstempel
 //     gegen den zuletzt bestaetigten Stand (aendert sich etwas am Ort, wird erneut gehasht).
@@ -70,7 +71,18 @@ internal static class AtlasAssetStore
     private static int _active;
 
     internal static int Total => ByName.Count;
-    internal static int ReadyCount { get { lock (Gate) return ByName.Values.Count(e => e.OkLength > 0); } }
+    private static int _ready;                                                // Eintraege mit OkLength > 0 (unter Gate)
+    internal static int ReadyCount => Volatile.Read(ref _ready);
+
+    /// <summary>Einziger Schreibweg fuer den bestaetigten Stand (0 = nicht bestaetigt); haelt den Zaehler mit.</summary>
+    private static void SetOk(Entry e, long length, long ticks)
+    {
+        lock (Gate)
+        {
+            if (e.OkLength > 0 != length > 0) _ready += length > 0 ? 1 : -1;
+            e.OkLength = length; e.OkTicks = ticks;
+        }
+    }
     internal static bool AllReady => ReadyCount == Total;
     internal static int Failed { get; private set; }
     internal static bool Busy => _verifying || _active > 0 || Queue.Count > 0;
@@ -144,7 +156,7 @@ internal static class AtlasAssetStore
             if (fi.Exists && fi.Length == e.OkLength && fi.LastWriteTimeUtc.Ticks == e.OkTicks) return true;
         }
         catch { }
-        lock (Gate) e.OkLength = 0;                                   // am Ort veraendert: neu pruefen und laden
+        SetOk(e, 0, 0);                                               // am Ort veraendert: neu pruefen und laden
         Dirty.Enqueue(file);
         return false;
     }
@@ -200,8 +212,11 @@ internal static class AtlasAssetStore
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             if (why == "start") Cleanup();
+            var known = why == "start" ? ReadStamps() : null;
+            if (known == null) _fullCheckAt = DateTime.UtcNow;
             var bad = new List<string>();
-            foreach (var n in names) if (!Check(n)) bad.Add(n);
+            foreach (var n in names) if (!Check(n, known)) bad.Add(n);
+            WriteStamps();
             return (bad, sw.ElapsedMilliseconds);
         }).ContinueWith(t =>
         {
@@ -238,24 +253,70 @@ internal static class AtlasAssetStore
     }
 
     /// <summary>Eine Datei gegen den Katalog pruefen (Groesse, dann SHA-256). Laeuft im Hintergrund.</summary>
-    private static bool Check(string name)
+    private static bool Check(string name, Dictionary<string, (long Ticks, string Sha)> known = null)
     {
         var e = ByName[name];
         try
         {
             var fi = new FileInfo(PathOf(name));
-            if (!fi.Exists) { lock (Gate) e.OkLength = 0; return false; }
-            if (fi.Length != e.Size) { lock (Gate) e.OkLength = 0; Discard(fi); return false; }
+            if (!fi.Exists) { SetOk(e, 0, 0); return false; }
+            if (fi.Length != e.Size) { SetOk(e, 0, 0); Discard(fi); return false; }
+            long stamp = fi.LastWriteTimeUtc.Ticks;
+            if (known != null && known.TryGetValue(name, out var k) && k.Ticks == stamp && k.Sha == e.Sha256) { SetOk(e, fi.Length, stamp); return true; }
             string hash;
             using (var fs = new FileStream(fi.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var sha = SHA256.Create())
                 hash = Convert.ToHexString(sha.ComputeHash(fs)).ToLowerInvariant();
-            if (hash != e.Sha256) { lock (Gate) e.OkLength = 0; Discard(fi); return false; }
+            if (hash != e.Sha256) { SetOk(e, 0, 0); Discard(fi); return false; }
             fi.Refresh();
-            lock (Gate) { e.OkLength = fi.Length; e.OkTicks = fi.LastWriteTimeUtc.Ticks; }
+            SetOk(e, fi.Length, fi.LastWriteTimeUtc.Ticks);
             return true;
         }
-        catch { lock (Gate) e.OkLength = 0; return false; }
+        catch { SetOk(e, 0, 0); return false; }
+    }
+
+    // ------------------------------------------------------------------ Merkliste der gehashten Dateien
+
+    // Sonst wuerde jeder Start 239 MB lesen und hashen, waehrend das Spiel selbst laedt. Der bestaetigte Stand (Zeitstempel und Pruefsumme, dieselbe Regel wie in Confirmed) wird deshalb gemerkt:
+    // unveraenderte Dateien gelten als geprueft, alles andere wird gehasht, einmal je Woche wieder alles.
+    private const int FullCheckDays = 7;
+    private static string StampFile => Path.Combine(BepInEx.Paths.CachePath, "atlas-assets.verified");
+    private static DateTime _fullCheckAt;
+
+    private static Dictionary<string, (long Ticks, string Sha)> ReadStamps()
+    {
+        try
+        {
+            if (!File.Exists(StampFile)) return null;
+            var lines = File.ReadAllLines(StampFile);
+            if (lines.Length == 0 || !long.TryParse(lines[0], out long at)) return null;
+            var when = new DateTime(at, DateTimeKind.Utc);
+            double days = (DateTime.UtcNow - when).TotalDays;
+            if (days < 0 || days > FullCheckDays) return null;
+            _fullCheckAt = when;
+            var d = new Dictionary<string, (long, string)>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 1; i < lines.Length; i++)
+            {
+                var p = lines[i].Split('|');
+                if (p.Length == 3 && long.TryParse(p[1], out long t)) d[p[0]] = (t, p[2]);
+            }
+            return d;
+        }
+        catch { return null; }
+    }
+
+    private static void WriteStamps()
+    {
+        try
+        {
+            var lines = new List<string> { _fullCheckAt.Ticks.ToString() };
+            lock (Gate)
+                foreach (var e in ByName.Values)
+                    if (e.OkLength > 0) lines.Add($"{e.Name}|{e.OkTicks}|{e.Sha256}");
+            Directory.CreateDirectory(BepInEx.Paths.CachePath);
+            File.WriteAllLines(StampFile, lines);
+        }
+        catch { }                                                     // ohne Merkliste wird beim naechsten Start alles gehasht
     }
 
     /// <summary>Katalogdatei mit falschem Inhalt (alte Version, beschaedigt) loeschen; der Download ersetzt sie.</summary>
@@ -269,7 +330,9 @@ internal static class AtlasAssetStore
     /// <summary>Aus dem Hauptthread (AtlasUpdater.Update): Aenderungen nachpruefen und Downloads starten.</summary>
     internal static void Tick()
     {
-        if (_host == null) return;
+        if (_host is null) return;
+        AtlasMuseumBuilder.TryLateFill();
+        if (Dirty.IsEmpty && Queue.Count == 0) return;                // Normalfall: nichts zu pruefen, nichts zu laden
         if (!Dirty.IsEmpty)
         {
             var batch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -282,16 +345,16 @@ internal static class AtlasAssetStore
                     foreach (var n in t.Result) lock (Queue) if (!Queue.Contains(n)) Queue.Add(n);
                 });
         }
-        AtlasMuseumBuilder.TryLateFill();
+        if (_active >= Parallel) return;
         lock (Queue)
         {
             // die gewaehlte (oder erzwungene) Karte zuerst
             string prefer = AtlasPlugin.CfgForceMap?.Value;
             if (string.IsNullOrEmpty(prefer)) prefer = AtlasSelection.CurrentKey;
-            if (!string.IsNullOrEmpty(prefer) && Queue.Count > 1)
+            if (!string.IsNullOrEmpty(prefer) && Queue.Count > 1 && !Queue[0].StartsWith(prefer + "_", StringComparison.OrdinalIgnoreCase))
             {
                 var first = Queue.Where(n => n.StartsWith(prefer + "_", StringComparison.OrdinalIgnoreCase)).ToList();
-                if (first.Count > 0 && !Queue[0].StartsWith(prefer + "_", StringComparison.OrdinalIgnoreCase))
+                if (first.Count > 0)
                 {
                     Queue.RemoveAll(n => first.Contains(n));
                     Queue.InsertRange(0, first);
@@ -362,6 +425,7 @@ internal static class AtlasAssetStore
         }
         bool idle;
         lock (Queue) idle = _active == 0 && Queue.Count == 0;
+        if (idle) Task.Run(WriteStamps);
         if (idle && !_verifying && ReadyCount < Total && !_summaryLogged)
         {
             _summaryLogged = true;
@@ -384,10 +448,9 @@ internal static class AtlasAssetStore
         Directory.CreateDirectory(Folder);
         string path = PathOf(e.Name), tmp = path + ".part";
         File.WriteAllBytes(tmp, data);
-        if (File.Exists(path)) File.Delete(path);
-        File.Move(tmp, path);
+        File.Move(tmp, path, overwrite: true);                        // in einem Schritt: ein Abbruch laesst die alte Datei stehen
         var fi = new FileInfo(path);
-        lock (Gate) { e.OkLength = fi.Length; e.OkTicks = fi.LastWriteTimeUtc.Ticks; }
+        SetOk(e, fi.Length, fi.LastWriteTimeUtc.Ticks);
         return null;
     }
 
@@ -397,8 +460,8 @@ internal static class AtlasAssetStore
     /// <summary>Aus dem Lobby-Takt: Stand als Hinweis zeigen, solange etwas fehlt, und einmal "fertig".</summary>
     internal static void LobbyTick()
     {
+        if (_shown == null && AllReady) return;
         string s = Status();
-        if (s == null && _shown == null) return;
         if (s == null) s = "Atlas: map images ready";
         if (s == _shown && (s.StartsWith("Atlas: map images ready") || Time.time - _shownAt < 20f)) return;
         if (s != _shown && s.StartsWith("Atlas: downloading") && _shown != null && _shown.StartsWith("Atlas: downloading")

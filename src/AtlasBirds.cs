@@ -44,7 +44,7 @@ internal static class AtlasBirds
         public float Since;
         public readonly SpriteRenderer[] Sit = new SpriteRenderer[PerFlock], Fly = new SpriteRenderer[PerFlock];
         public readonly Vector2[] Off = new Vector2[PerFlock];
-        public readonly float[] Phase = new float[PerFlock];
+        public readonly float[] Phase = new float[PerFlock], Hop = new float[PerFlock];   // Hop = zuletzt geschriebener Nicker
     }
 
     private static readonly List<Flock> Flocks = new();
@@ -112,9 +112,9 @@ internal static class AtlasBirds
 
     public static void Tick(float dt)
     {
-        if (!Wald || _root == null || Flocks.Count == 0) return;
-        float now = Time.time;
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        if (!Wald || Flocks.Count == 0 || !Fast.Alive(_root)) return;
+        float now = AtlasFrame.Now;
+        bool meeting = AtlasFrame.Meeting;
         foreach (var f in Flocks)
         {
             switch (f.State)
@@ -123,9 +123,11 @@ internal static class AtlasBirds
                     if (!meeting && SomeoneNear(f.Spot, f.Perch)) { Scare(f, now); break; }
                     for (int k = 0; k < PerFlock; k++)                      // picken: kleines Nicken
                     {
-                        var p = f.Perch + f.Off[k];
                         float hop = Mathf.Max(0f, Mathf.Sin(now * 2.3f + f.Phase[k] * 3f) - 0.85f) * 0.35f;
-                        f.Sit[k].transform.position = new Vector3(p.x, p.y + hop, p.y / 1000f - 0.02f);
+                        if (hop == f.Hop[k]) continue;                      // vier Fuenftel der Zeit steht der Vogel still
+                        f.Hop[k] = hop;
+                        float px = f.Perch.x + f.Off[k].x, py = f.Perch.y + f.Off[k].y;
+                        f.Sit[k].transform.position = Fast.V3(px, py + hop, py / 1000f - 0.02f);
                     }
                     break;
                 case St.Flying:
@@ -134,21 +136,21 @@ internal static class AtlasBirds
                     if (t >= FlyTime)
                     {
                         f.State = St.Away; f.Since = now;
-                        foreach (var r in f.Fly) r.color = Color.clear;
+                        foreach (var r in f.Fly) r.color = Fast.Clear;
                         break;
                     }
                     float u = t / FlyTime;
                     for (int k = 0; k < PerFlock; k++)
                     {
                         float delay = k * 0.07f, tk = Mathf.Max(0f, t - delay);
-                        var dir = (f.Away + new Vector2(f.Off[k].x * 0.6f, f.Off[k].y)).normalized;
+                        var dir = (f.Away + Fast.V2(f.Off[k].x * 0.6f, f.Off[k].y)).normalized;
                         var p = f.Perch + f.Off[k] + dir * (tk * 2.6f + tk * tk * 1.4f);
                         var r = f.Fly[k];
-                        r.transform.position = new Vector3(p.x, p.y, FlyZ);
+                        r.transform.position = Fast.V3(p.x, p.y, FlyZ);
                         float flap = Mathf.Abs(Mathf.Sin((now + f.Phase[k]) * 22f));
                         float grow = 0.55f + 0.45f * u;                       // steigt: wirkt groesser
-                        r.transform.localScale = new Vector3(0.9f * grow * (dir.x < 0 ? -1f : 1f), 0.9f * grow * (0.35f + 0.65f * flap), 1f);
-                        r.color = new Color(0.86f, 0.87f, 0.93f, Mathf.Clamp01((1f - u) * 2.2f));   // mondhell, Umriss bleibt dunkel
+                        r.transform.localScale = Fast.V3(0.9f * grow * (dir.x < 0 ? -1f : 1f), 0.9f * grow * (0.35f + 0.65f * flap), 1f);
+                        r.color = Fast.Rgba(0.86f, 0.87f, 0.93f, Mathf.Clamp01((1f - u) * 2.2f));   // mondhell, Umriss bleibt dunkel
                     }
                     break;
                 }
@@ -165,11 +167,13 @@ internal static class AtlasBirds
 
     private static bool SomeoneNear(Vector2 spot, Vector2 perch)
     {
-        foreach (var pc in PlayerControl.AllPlayerControls)
+        var players = AtlasFrame.Players;
+        int n = AtlasFrame.PlayerCount;
+        for (int i = 0; i < n; i++)
         {
-            if (pc == null || pc.Data == null || pc.Data.IsDead || pc.inVent) continue;
-            var p = pc.GetTruePosition();
-            if (Vector2.Distance(p, spot) < Trigger || Vector2.Distance(p, perch) < Trigger) return true;
+            ref var p = ref players[i];
+            if (p.Dead || p.InVent) continue;
+            if (Fast.Within(p.Pos, spot, Trigger) || Fast.Within(p.Pos, perch, Trigger)) return true;
         }
         return false;
     }
@@ -179,7 +183,7 @@ internal static class AtlasBirds
         f.State = St.Flying; f.Since = now; Startled++;
         foreach (var r in f.Sit) r.enabled = false;
         var lp = PlayerControl.LocalPlayer;
-        float d = lp != null ? Vector2.Distance(lp.GetTruePosition(), f.Perch) : 99f;
+        float d = lp != null ? Fast.Dist(lp.GetTruePosition(), f.Perch) : 99f;
         if (d < 14f) AtlasWeatherFx.Sfx("whoosh", Mathf.Lerp(0.3f, 0.05f, d / 14f));
     }
 
@@ -219,14 +223,14 @@ internal static class AtlasBirds
         var lp = PlayerControl.LocalPlayer;
         // Dummies aus dem Weg (Freeplay stellt sie irgendwo auf die Karte)
         foreach (var pc in PlayerControl.AllPlayerControls)
-            if (pc != null && pc != lp) { try { pc.NetTransform.SnapTo(new Vector2(-200f, -200f)); } catch { } }
+            if (pc != null && pc != lp) { try { pc.NetTransform.SnapTo(Fast.V2(-200f, -200f)); } catch { } }
         yield return new WaitForSeconds(0.5f);
         int sitting0 = 0; foreach (var f0 in Flocks) if (f0.State == St.Sitting) sitting0++;
         var A = Flocks[0];
         // 1: in 3,5 m Abstand sitzen sie
         // waagrecht neben den Sitzplatz, vom Weg weg: Schwarm im Bild, Spieler ueber 2 m von Weg und Sitzplatz
         float sx = A.Perch.x - A.Spot.x >= 0f ? 1f : -1f;
-        var standA = A.Perch + new Vector2(sx * 3f, 0f);
+        var standA = A.Perch + Fast.V2(sx * 3f, 0f);
         lp.NetTransform.RpcSnapTo(standA);
         yield return new WaitForSeconds(1.2f);
         log.LogInfo($"{LogPrefix} diag: {(A.State == St.Sitting && sitting0 == Flocks.Count ? "OK" : "FAIL")} 1: at 3 m flock A sits ({DiagState()})");
@@ -244,7 +248,7 @@ internal static class AtlasBirds
         PlayerControl dummy = null;
         foreach (var pc in PlayerControl.AllPlayerControls) if (pc != null && pc != lp && pc.Data != null && !pc.Data.IsDead) { dummy = pc; break; }
         float bx = B.Perch.x - B.Spot.x >= 0f ? 1f : -1f;
-        var standB = B.Perch + new Vector2(bx * 4.2f, 0f);                // 4,2 m waagrecht: Schwarm noch im Bild
+        var standB = B.Perch + Fast.V2(bx * 4.2f, 0f);                // 4,2 m waagrecht: Schwarm noch im Bild
         lp.NetTransform.RpcSnapTo(standB);
         yield return new WaitForSeconds(1.5f);
         bool bSat = B.State == St.Sitting;
@@ -252,12 +256,12 @@ internal static class AtlasBirds
         yield return new WaitForSeconds(0.5f);
         float vision = 0f;
         try { vision = ShipStatus.Instance.CalculateLightRadius(lp.Data); } catch { }
-        log.LogInfo($"{LogPrefix} diag: {(dummy != null && bSat && B.State == St.Flying ? "OK" : "FAIL")} 3: another player startles flock B, seen from {Vector2.Distance(lp.GetTruePosition(), B.Perch):F1} m (vision {vision:F1}) ({DiagState()})");
+        log.LogInfo($"{LogPrefix} diag: {(dummy != null && bSat && B.State == St.Flying ? "OK" : "FAIL")} 3: another player startles flock B, seen from {Fast.Dist(lp.GetTruePosition(), B.Perch):F1} m (vision {vision:F1}) ({DiagState()})");
         ScreenCapture.CaptureScreenshot(Path.Combine(dir, "birds_4_far.png"));
         yield return new WaitForSeconds(0.5f);
         ScreenCapture.CaptureScreenshot(Path.Combine(dir, "birds_5_far_later.png"));
         // 4: Rueckkehr nach der (verkuerzten) Abwesenheit; Dummy wieder weg
-        if (dummy != null) { try { dummy.NetTransform.SnapTo(new Vector2(-200f, -200f)); } catch { } }
+        if (dummy != null) { try { dummy.NetTransform.SnapTo(Fast.V2(-200f, -200f)); } catch { } }
         lp.NetTransform.RpcSnapTo(standA);
         yield return new WaitForSeconds(FlyTime + AwayTime + 0.8f);
         log.LogInfo($"{LogPrefix} diag: {(A.State == St.Sitting && A.Sit[0].enabled ? "OK" : "FAIL")} 4: flock A is back after {AwayTime:F0} s ({DiagState()})");
@@ -289,12 +293,12 @@ internal static class AtlasBirds
         bool beak = x >= 25 && x <= 29 && Mathf.Abs(y - 17f) <= (29 - x) * 0.45f;
         bool tail = x >= 2 && x <= 7 && y >= 10 && y <= 13 + (7 - x) * 0.5f;
         bool legs = (x == 12 || x == 16) && y >= 2 && y < 5;
-        if (beak) return new Color32(230, 170, 60, 255);
-        if (head && Mathf.Abs(x - 23.5f) < 1f && Mathf.Abs(y - 18f) < 1f) return new Color32(250, 250, 250, 255);
-        if (body && by < -0.2f && bx > -0.3f) return new Color32(150, 120, 95, 255);
-        if (body || head || tail) return new Color32(70, 55, 48, 255);
-        if (legs) return new Color32(60, 50, 40, 255);
-        return new Color32(0, 0, 0, 0);
+        if (beak) return Fast.C32(230, 170, 60, 255);
+        if (head && Mathf.Abs(x - 23.5f) < 1f && Mathf.Abs(y - 18f) < 1f) return Fast.C32(250, 250, 250, 255);
+        if (body && by < -0.2f && bx > -0.3f) return Fast.C32(150, 120, 95, 255);
+        if (body || head || tail) return Fast.C32(70, 55, 48, 255);
+        if (legs) return Fast.C32(60, 50, 40, 255);
+        return Fast.C32(0, 0, 0, 0);
     }
 
     // fliegender Vogel von vorn/unten: zwei geschwungene Fluegel, kleiner Rumpf (Silhouette, wird dunkel getoent)
@@ -308,8 +312,8 @@ internal static class AtlasBirds
         float bx = cx / 2.6f, by = (y - 14f) / 4.2f;
         bool body = bx * bx + by * by <= 1f;
         bool bo = (cx / 3.9f) * (cx / 3.9f) + ((y - 14f) / 5.5f) * ((y - 14f) / 5.5f) <= 1f;
-        if (w || body) return new Color32(255, 255, 255, 255);
-        return wo || bo ? new Color32(25, 22, 30, 255) : new Color32(0, 0, 0, 0);
+        if (w || body) return Fast.C32(255, 255, 255, 255);
+        return wo || bo ? Fast.C32(25, 22, 30, 255) : Fast.C32(0, 0, 0, 0);
     }
 
     private static Sprite Make(int w, int h, Func<int, int, Color32> f)
@@ -319,12 +323,12 @@ internal static class AtlasBirds
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 px[y * w + x] = f(x, y);
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.filterMode = FilterMode.Bilinear;
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.Apply(false, true);
         tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-        var s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        var s = Sprite.Create(tex, new Rect(0, 0, w, h), Fast.V2(0.5f, 0.5f), 100f);
         s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
         return s;
     }

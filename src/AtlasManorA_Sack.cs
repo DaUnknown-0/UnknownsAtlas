@@ -106,7 +106,7 @@ internal sealed class SackMechanic : IAtlasMechanic
     private void SetFullness()
     {
         float k = _inSack / (float)Count;
-        _open.transform.localScale = new Vector3(_openScale.x * Mathf.Lerp(0.86f, 1.06f, k), _openScale.y * Mathf.Lerp(0.92f, 1.04f, k), 1f);
+        _open.transform.localScale = Fast.V3(_openScale.x * Mathf.Lerp(0.86f, 1.06f, k), _openScale.y * Mathf.Lerp(0.92f, 1.04f, k), 1f);
     }
 
     private void TickFill(float dt, Vector2 mouse, bool down, bool pressed)
@@ -118,15 +118,15 @@ internal sealed class SackMechanic : IAtlasMechanic
             if (it.Fly < 0f || it.Fly >= 1f) continue;
             it.Fly = Mathf.Min(1f, it.Fly + dt / FlyIn);
             float k = Mathf.SmoothStep(0f, 1f, it.Fly);
-            ManorKitA.Move(it.T, Vector2.Lerp(it.From, it.To, k) + new Vector2(0f, Mathf.Sin(k * Mathf.PI) * 0.35f));
-            it.T.localScale = Vector3.one * Mathf.Lerp(1f, 0.55f, k);
+            ManorKitA.Move(it.T, Vector2.Lerp(it.From, it.To, k) + Fast.V2(0f, Mathf.Sin(k * Mathf.PI) * 0.35f));
+            it.T.localScale = Fast.One3 * Mathf.Lerp(1f, 0.55f, k);
             _items[i] = it;
         }
         if (_shut >= 0f)
         {
             _shut += dt;
             float s = 1f + Mathf.Sin(Mathf.Min(1f, _shut / 0.3f) * Mathf.PI) * 0.12f;
-            _closed.transform.localScale = new Vector3(s, 2f - s, 1f);
+            _closed.transform.localScale = Fast.V3(s, 2f - s, 1f);
             return;
         }
         if (Done) return;
@@ -147,14 +147,14 @@ internal sealed class SackMechanic : IAtlasMechanic
             var it = _items[_drag];
             var p = mouse + _grabOff;
             ManorKitA.Move(it.T, p);
-            it.T.localScale = Vector3.one * 1.1f;
+            it.T.localScale = Fast.One3 * 1.1f;
             if (down) return;
             if (MatchKit.In(mouse, SackAt, SackHalf))
             {
                 it.In = true;
                 it.Fly = 0f;
                 it.From = p;
-                it.To = Mouth + new Vector2(Random.Range(-0.45f, 0.45f), -0.05f + _inSack * 0.06f);
+                it.To = Mouth + Fast.V2(Random.Range(-0.45f, 0.45f), -0.05f + _inSack * 0.06f);
                 it.T.GetComponent<SpriteRenderer>().sortingOrder = 9;
                 MatchKit.SetZ(it.T, 9);
                 _inSack++;
@@ -169,7 +169,7 @@ internal sealed class SackMechanic : IAtlasMechanic
             else
             {
                 ManorKitA.Move(it.T, it.Home);
-                it.T.localScale = Vector3.one;
+                it.T.localScale = Fast.One3;
             }
             _items[_drag] = it;
             _drag = -1;
@@ -180,8 +180,8 @@ internal sealed class SackMechanic : IAtlasMechanic
         _rot.Tick(mouse, down, pressed);
         _turned += Mathf.Abs(_rot.Delta);
         float c = Mathf.Clamp01(_turned / TurnNeed);
-        ManorKitA.Ellipse(_cord, Mouth + new Vector2(0f, -0.15f), Mathf.Lerp(0.95f, 0.22f, c), Mathf.Lerp(0.28f, 0.1f, c), 11);
-        _open.transform.localScale = new Vector3(_openScale.x * Mathf.Lerp(1.06f, 0.9f, c), _openScale.y * 1.04f, 1f);
+        ManorKitA.Ellipse(_cord, Mouth + Fast.V2(0f, -0.15f), Mathf.Lerp(0.95f, 0.22f, c), Mathf.Lerp(0.28f, 0.1f, c), 11);
+        _open.transform.localScale = Fast.V3(_openScale.x * Mathf.Lerp(1.06f, 0.9f, c), _openScale.y * 1.04f, 1f);
         if (c >= 1f)
         {
             Done = true;
@@ -224,28 +224,28 @@ internal sealed class SackMechanic : IAtlasMechanic
     {
         _power = p;
         float h = Mathf.Max(0.01f, MeterH * Mathf.Clamp01(p));
-        _fill.SetSize(new Vector2(0.24f, Mathf.Max(0.04f, h - 0.08f)));
-        _fill.Tint(p >= Need ? new Color(0.4f, 0.9f, 0.45f) : new Color(1f, 0.7f, 0.25f));
+        _fill.SetSize(Fast.V2(0.24f, Mathf.Max(0.04f, h - 0.08f)));
+        _fill.Tint(p >= Need ? Fast.Rgba(0.4f, 0.9f, 0.45f) : Fast.Rgba(1f, 0.7f, 0.25f));
     }
 
     private void TickThrow(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _red = Mathf.Max(0f, _red - dt * 2f);
-        _meterBack.color = Color.Lerp(MeterWood, new Color(0.85f, 0.2f, 0.15f, 1f), _red);
+        _meterBack.color = Color.Lerp(MeterWood, Fast.Rgba(0.85f, 0.2f, 0.15f, 1f), _red);
         if (_bounce > 0f)
         {
             _bounce = Mathf.Max(0f, _bounce - dt * 3f);
-            _chute.localScale = new Vector3(1f + Mathf.Sin(_bounce * 12f) * 0.06f * _bounce, 1f - Mathf.Sin(_bounce * 12f) * 0.05f * _bounce, 1f);
+            _chute.localScale = Fast.V3(1f + Mathf.Sin(_bounce * 12f) * 0.06f * _bounce, 1f - Mathf.Sin(_bounce * 12f) * 0.05f * _bounce, 1f);
         }
         if (_fly >= 0f)
         {
             // Flugbahn in den Abwurf, der Sack dreht sich und wird kleiner
             _fly += dt;
             float k = Mathf.Clamp01(_fly / FlyTime);
-            var p = Vector2.Lerp(_from, ChuteMouth, k) + new Vector2(0f, Mathf.Sin(k * Mathf.PI) * 1.2f);
+            var p = Vector2.Lerp(_from, ChuteMouth, k) + Fast.V2(0f, Mathf.Sin(k * Mathf.PI) * 1.2f);
             ManorKitA.Move(_sack, p);
-            _sack.localEulerAngles = new Vector3(0f, 0f, -k * 200f);
-            _sack.localScale = Vector3.one * Mathf.Lerp(1f, 0.45f, k);
+            _sack.localEulerAngles = Fast.V3(0f, 0f, -k * 200f);
+            _sack.localScale = Fast.One3 * Mathf.Lerp(1f, 0.45f, k);
             if (k >= 1f && !Done)
             {
                 Done = true;
@@ -261,12 +261,12 @@ internal sealed class SackMechanic : IAtlasMechanic
             _slide += dt;
             float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_slide / SlideBack));
             ManorKitA.Move(_sack, Vector2.Lerp(_from, Home, k));
-            _sack.localEulerAngles = Vector3.zero;
+            _sack.localEulerAngles = Fast.Zero3;
             SetPower(Mathf.Lerp(_power, 0f, k));
             if (k >= 1f) _slide = -1f;
             return;
         }
-        if (pressed && MatchKit.In(mouse, (Vector2)_sack.localPosition, new Vector2(0.8f, 0.95f))) _grab = true;
+        if (pressed && MatchKit.In(mouse, (Vector2)_sack.localPosition, Fast.V2(0.8f, 0.95f))) _grab = true;
         if (_grab)
         {
             // nur nach hinten (links und unten) ziehen, hoechstens PullMax weit
@@ -275,7 +275,7 @@ internal sealed class SackMechanic : IAtlasMechanic
             d.y = Mathf.Clamp(d.y, -0.9f, 0.4f);
             if (d.magnitude > PullMax) d = d.normalized * PullMax;
             ManorKitA.Move(_sack, Home + d);
-            _sack.localEulerAngles = new Vector3(0f, 0f, d.x * 6f);
+            _sack.localEulerAngles = Fast.V3(0f, 0f, d.x * 6f);
             SetPower(d.magnitude / PullMax);
             if (!down)
             {

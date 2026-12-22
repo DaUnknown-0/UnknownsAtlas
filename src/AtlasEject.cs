@@ -71,13 +71,13 @@ internal static class AtlasEject
         if (!AtlasMuseumBuilder.Active) { _seen = null; _meetingSeen = false; return; }
         try
         {
-            bool meeting = MeetingHud.Instance != null;
+            bool meeting = Fast.Alive(MeetingHud.Instance);
             if (meeting && !_meetingSeen && AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost) HostPick();
             _meetingSeen = meeting;
 
             var ec = ExileController.Instance;
-            if (ec == null) { _seen = null; return; }
-            if (_seen != null && ec == _seen) return;
+            if (!Fast.Alive(ec)) { _seen = null; return; }
+            if (_seen is not null && ec.Pointer == _seen.Pointer) return;
             _seen = ec;
             if (ec.TryCast<SkeldExileController>() == null) return;
             if (VoidClaimed()) { AtlasPlugin.Logger.LogInfo($"{LogPrefix} Void scene from Unknown's Collection - Atlas stays out"); return; }

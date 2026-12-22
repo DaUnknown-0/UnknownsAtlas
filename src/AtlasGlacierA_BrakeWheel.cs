@@ -108,7 +108,7 @@ internal sealed class GaBrakeWheelMechanic : IAtlasMechanic
             // Ueberdruckventil: zischt und laesst ab
             _hiss = 0.4f;
             if (_p > 1f) _p = 1f;
-            if (Random.value < dt * 20f) _bits.Burst(_root, GaugeAt + new Vector2(0.75f, 0.75f), 2, Color.white, 1.2f, 9, 0.06f, -1f);
+            if (Random.value < dt * 20f) _bits.Burst(_root, GaugeAt + Fast.V2(0.75f, 0.75f), 2, Fast.White, 1.2f, 9, 0.06f, -1f);
         }
         _hiss = Mathf.Max(0f, _hiss - dt);
         _p = Mathf.Clamp01(_p);
@@ -130,9 +130,9 @@ internal sealed class GaBrakeWheelMechanic : IAtlasMechanic
         float shake = _hiss > 0f ? Mathf.Sin(_t * 60f) * 3f : 0f;
         GaKit.Rotate(_needle, Ang(_p) - 90f + shake);
         bool on = _engaged || Done;
-        _lamp.Color = on ? (Mathf.Repeat(_t * 3f, 1f) < 0.6f ? GaKit.LampGo : new Color(0.3f, 0.7f, 0.35f))
+        _lamp.Color = on ? (Mathf.Repeat(_t * 3f, 1f) < 0.6f ? GaKit.LampGo : Fast.Rgba(0.3f, 0.7f, 0.35f))
                          : _p > FHi ? GaKit.LampBad : GaKit.LampOff;
-        _steam.color = new Color(1f, 1f, 1f, _hiss > 0f ? 0.5f : 0f);
+        _steam.color = Fast.Rgba(1f, 1f, 1f, _hiss > 0f ? 0.5f : 0f);
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)

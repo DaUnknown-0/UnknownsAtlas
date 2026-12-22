@@ -31,7 +31,10 @@ internal static class AtlasParkFun
     private const byte None = 255;
     private const int LayerShip = 9, LayerObjects = 12;
 
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
     private static Transform _root;
 
     public static void Reset()
@@ -43,6 +46,7 @@ internal static class AtlasParkFun
         _wearer = None; _worn.Clear(); _rackFreeAt = 0f; _rack = null; _mascots.Clear(); _lastX.Clear();
         _rider = None; _wheelT0 = -100f; _ring = null; _wheelProp = null; Gondolas.Clear(); _wheelNext.Clear();
         _placedTheta = float.NaN; _placedAlpha = float.NaN;
+        _puckU = _bellG = _rackA = -1f; _pingShown = false;
         _scan.Clear(); _scanNames = null; _scanFor = None;
         _pingUntil = 0f;
         if (_ping != null) Object.Destroy(_ping.gameObject);   // haengt an der Karte, nicht am Schiff
@@ -139,7 +143,7 @@ internal static class AtlasParkFun
                 // Host checks (audit 04.10.): no ride in a meeting, an exile or a critical sabotage,
                 // not from afar, and every player waits 45 s after his ride (User 04.10.).
                 if (MeetingHud.Instance != null || ExileController.Instance != null || AtlasWorld.CriticalActive()) return;
-                if (pc.inVent || Vector2.Distance(pc.GetTruePosition(), AtlasParkWorldData.WheelBoard) > 2.5f) return;
+                if (pc.inVent || Fast.Dist(pc.GetTruePosition(), AtlasParkWorldData.WheelBoard) > 2.5f) return;
                 if (_wheelNext.TryGetValue(pid, out float next) && now < next) return;
                 _wheelNext[pid] = now + WheelTotal + WheelCooldown;
                 Broadcast(WheelStart, pid, 0);
@@ -167,7 +171,7 @@ internal static class AtlasParkFun
     private static float Dist(Vector2 at)
     {
         var lp = PlayerControl.LocalPlayer;
-        return lp != null ? Vector2.Distance(lp.GetTruePosition(), at) : 20f;
+        return lp != null ? Fast.Dist(lp.GetTruePosition(), at) : 20f;
     }
 
     // ------------------------------------------------------------------ Takt
@@ -176,14 +180,14 @@ internal static class AtlasParkFun
 
     public static void Tick(float dt)
     {
-        if (_root == null) return;
+        if (!Fast.Alive(_root)) return;
         try
         {
-            var lp = PlayerControl.LocalPlayer;
-            bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+            var lp = AtlasFrame.Me;
+            bool meeting = AtlasFrame.Meeting;
             if (meeting && !_meeting) OnMeeting();
             _meeting = meeting;
-            if (AmHost) HostTick();
+            if (_wearer != None && AtlasFrame.AmHost) HostTick();
             LukasTick(lp);
             CostumeTick(lp, dt);
             WheelTick(lp, dt);
@@ -219,6 +223,7 @@ internal static class AtlasParkFun
     private const float LukasPpu = 100f, LukasPivotY = (340f - 318f) / 340f;
     private const float PuckLow = (318f - 250f) / 100f, PuckHigh = (318f - 52f) / 100f;
     private static float _lukasUntil, _lukasT0 = -10f;
+    private static float _puckU = -1f, _bellG = -1f;            // zuletzt geschrieben
     private static SpriteRenderer _lukas, _puck, _bellGlow;
 
     private static void BuildLukas()
@@ -239,32 +244,30 @@ internal static class AtlasParkFun
 
     private static void LukasTick(PlayerControl lp)
     {
-        if (_lukas == null) return;
-        float el = Time.time - _lukasT0;
+        if (!Fast.Alive(_lukas)) return;
+        float now = AtlasFrame.Now, el = now - _lukasT0;
         float u;
         if (el < LukasRise) u = 1f - (1f - el / LukasRise) * (1f - el / LukasRise);
         else if (el < LukasRise + LukasHold) u = 1f;
         else if (el < LukasRise + LukasHold + LukasFall) { float k = (el - LukasRise - LukasHold) / LukasFall; u = 1f - k * k; }
         else u = 0f;
-        if (_puck != null)
+        if (u != _puckU && Fast.Alive(_puck))
         {
+            _puckU = u;
             var foot = AtlasParkWorldData.Lukas;
-            var p = _puck.transform.position;
-            _puck.transform.position = new Vector3(foot.x, foot.y + Mathf.Lerp(PuckLow, PuckHigh, u), p.z);
+            var pt = _puck.transform;
+            pt.position = Fast.V3(foot.x, foot.y + Mathf.Lerp(PuckLow, PuckHigh, u), pt.position.z);
         }
-        if (_bellGlow != null)
-        {
-            float g = el >= LukasRise && el < LukasRise + 1.2f ? 1f - (el - LukasRise) / 1.2f : 0f;
-            _bellGlow.color = new Color(1f, 0.85f, 0.45f, 0.8f * g);
-        }
-        if (el >= LukasRise && el - Time.deltaTime < LukasRise)
+        float g = el >= LukasRise && el < LukasRise + 1.2f ? 1f - (el - LukasRise) / 1.2f : 0f;
+        if (g != _bellG && Fast.Alive(_bellGlow)) { _bellG = g; _bellGlow.color = Fast.Rgba(1f, 0.85f, 0.45f, 0.8f * g); }
+        if (el >= LukasRise && el - AtlasFrame.Dt < LukasRise)
         {
             // Glocke: ueberall hoerbar, nah lauter
             AtlasWeatherFx.Sfx("ding", Mathf.Lerp(0.9f, 0.35f, Mathf.Clamp01(Dist(AtlasParkWorldData.Lukas) / 35f)));
             Ping(AtlasParkWorldData.Lukas, _diagLongPing ? 12f : 4f);
         }
         if (lp == null || !AtlasUse.CanReach(lp, AtlasParkWorldData.LukasUse, 1.3f)) return;
-        float wait = _lukasUntil - Time.time;
+        float wait = _lukasUntil - now;
         if (wait > 0f) AtlasUse.Offer($"WAIT {Mathf.CeilToInt(wait)}", "task_btn_lukas.png", null, enabled: false);
         else AtlasUse.Offer("STRIKE", "task_btn_lukas.png", () => ToHost(LukasReq, 0));
     }
@@ -281,6 +284,7 @@ internal static class AtlasParkFun
 
     private static float _pingUntil;
     private static Vector2 _pingAt;
+    private static bool _pingShown;
     private static SpriteRenderer _ping;
 
     private static void Ping(Vector2 world, float seconds)
@@ -291,7 +295,9 @@ internal static class AtlasParkFun
 
     private static void PingTick()
     {
-        bool on = Time.time < _pingUntil;
+        bool on = AtlasFrame.Now < _pingUntil;
+        if (!on && !_pingShown) return;
+        _pingShown = on;
         var map = MapBehaviour.Instance;
         if (map == null || map.HerePoint == null || !map.IsOpen)
         {
@@ -311,10 +317,10 @@ internal static class AtlasParkFun
         }
         float scale = ShipStatus.Instance != null ? ShipStatus.Instance.MapScale : 1f;
         var hz = map.HerePoint.transform.localPosition.z;
-        _ping.transform.localPosition = new Vector3(_pingAt.x / scale, _pingAt.y / scale, hz - 0.01f);
+        _ping.transform.localPosition = Fast.V3(_pingAt.x / scale, _pingAt.y / scale, hz - 0.01f);
         float ph = Mathf.Repeat(Time.time * 1.6f, 1f);
-        _ping.transform.localScale = Vector3.one * (0.7f + ph * 1.1f);     // Knopfgroesse auf der Karte
-        _ping.color = new Color(1f, 0.82f, 0.3f, 1f - ph);
+        _ping.transform.localScale = Fast.One3 * (0.7f + ph * 1.1f);     // Knopfgroesse auf der Karte
+        _ping.color = Fast.Rgba(1f, 0.82f, 0.3f, 1f - ph);
         _ping.enabled = on;
     }
 
@@ -330,7 +336,7 @@ internal static class AtlasParkFun
     internal static byte Wearer => _wearer;
     internal const byte NoWearer = None;
     private static readonly HashSet<byte> _worn = new();
-    private static float _rackFreeAt;
+    private static float _rackFreeAt, _rackA = -1f;
     private static SpriteRenderer _rack;
     private static Sprite _mascot0, _mascot1;
     private static readonly Dictionary<byte, SpriteRenderer> _mascots = new();
@@ -352,22 +358,19 @@ internal static class AtlasParkFun
 
     private static void CostumeTick(PlayerControl lp, float dt)
     {
-        if (_rack != null)
-        {
-            bool home = _wearer == None;
-            _rack.color = home ? (Time.time < _rackFreeAt ? new Color(1f, 1f, 1f, 0.55f) : Color.white) : new Color(1f, 1f, 1f, 0f);
-        }
+        float rack = _wearer != None ? 0f : AtlasFrame.Now < _rackFreeAt ? 0.55f : 1f;
+        if (rack != _rackA && Fast.Alive(_rack)) { _rackA = rack; _rack.color = Fast.Rgba(1f, 1f, 1f, rack); }
         DrawMascot(dt);
-        if (lp == null || lp.Data == null) return;
+        if (lp == null) return;
         if (_wearer == lp.PlayerId)
         {
-            if (AtlasUse.CanReach(lp, lp.GetTruePosition(), 1f)) AtlasUse.Offer("TAKE OFF", "task_btn_costume.png", () => ToHost(CostumeReq, 0));
+            if (AtlasFrame.MeFree) AtlasUse.Offer("TAKE OFF", "task_btn_costume.png", () => ToHost(CostumeReq, 0));
             return;
         }
         if (_mascot0 == null || !AtlasUse.CanReach(lp, AtlasParkWorldData.CostumeUse, 1.3f)) return;
         if (_wearer != None) return;
         if (_worn.Contains(lp.PlayerId)) { AtlasUse.Offer("WORN", "task_btn_costume.png", null, enabled: false); return; }
-        float wait = _rackFreeAt - Time.time;
+        float wait = _rackFreeAt - AtlasFrame.Now;
         if (wait > 0f) AtlasUse.Offer($"WAIT {Mathf.CeilToInt(wait)}", "task_btn_costume.png", null, enabled: false);
         else AtlasUse.Offer("COSTUME", "task_btn_costume.png", () => ToHost(CostumeReq, 1));
     }
@@ -433,8 +436,8 @@ internal static class AtlasParkFun
         }
         float rs = Mathf.Max(0.05f, pc.transform.lossyScale.x);
         float k = MascotWidth / (_mascot0.bounds.size.x * rs);
-        m.transform.localScale = new Vector3(k, k, 1f);
-        m.transform.localPosition = new Vector3(0f, -AtlasMuseumBuilder.FeetOffset() / rs, -0.001f);
+        m.transform.localScale = Fast.V3(k, k, 1f);
+        m.transform.localPosition = Fast.V3(0f, -AtlasMuseumBuilder.FeetOffset() / rs, -0.001f);
         // Blickrichtung und Schritt aus der Bewegung
         float x = pc.transform.position.x;
         _lastX.TryGetValue(_wearer, out var lx);
@@ -485,42 +488,42 @@ internal static class AtlasParkFun
     private static Vector2 GondolaAt(int k, float theta)
     {
         float a = (270f + k * 45f - theta) * Mathf.Deg2Rad;
-        return AtlasParkWorldData.WheelHub + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * AtlasParkWorldData.WheelRadius;
+        return AtlasParkWorldData.WheelHub + Fast.V2(Mathf.Cos(a), Mathf.Sin(a)) * AtlasParkWorldData.WheelRadius;
     }
 
     private static float _placedTheta = float.NaN, _placedAlpha = float.NaN;
 
     private static void PlaceGondolas(float theta)
     {
-        float alpha = _wheelProp != null ? _wheelProp.color.a : 1f;          // Durchsicht-Blende des Gestells mitmachen
+        float alpha = Fast.Alive(_wheelProp) ? _wheelProp.color.a : 1f;          // Durchsicht-Blende des Gestells mitmachen
         // Im Leerlauf aendert sich nichts: nur neu setzen, wenn sich Winkel oder Durchsicht bewegt haben.
         if (theta == _placedTheta && Mathf.Abs(alpha - _placedAlpha) < 0.002f) return;
         _placedTheta = theta; _placedAlpha = alpha;
-        if (_ring != null) _ring.transform.localEulerAngles = new Vector3(0f, 0f, -theta);
-        if (_ring != null) _ring.color = new Color(1f, 1f, 1f, alpha);
+        if (_ring != null) _ring.transform.localEulerAngles = Fast.V3(0f, 0f, -theta);
+        if (_ring != null) _ring.color = Fast.Rgba(1f, 1f, 1f, alpha);
         for (int k = 0; k < Gondolas.Count; k++)
         {
             var p = GondolaAt(k, theta);
             var (b, f) = Gondolas[k];
-            b.transform.position = new Vector3(p.x, p.y, b.transform.position.z);
-            f.transform.position = new Vector3(p.x, p.y, f.transform.position.z);
-            b.color = f.color = new Color(1f, 1f, 1f, alpha);
+            b.transform.position = Fast.V3(p.x, p.y, b.transform.position.z);
+            f.transform.position = Fast.V3(p.x, p.y, f.transform.position.z);
+            b.color = f.color = Fast.Rgba(1f, 1f, 1f, alpha);
         }
     }
 
     private static void WheelTick(PlayerControl lp, float dt)
     {
-        if (_ring == null) return;
-        float el = Time.time - _wheelT0;
+        if (!Fast.Alive(_ring)) return;
+        float el = AtlasFrame.Now - _wheelT0;
         if (_rider != None && el > WheelTotal) WheelEndLocal(false);
         // A critical sabotage (reactor, oxygen, Rex) ends the ride at once (User 04.10.): nobody
         // sits it out frozen up there with the triple view.
-        if (_rider != None && AtlasWorld.CriticalActive()) WheelEndLocal(false);
+        if (_rider != None && AtlasFrame.Critical) WheelEndLocal(false);
         float u = _rider != None ? Mathf.Clamp01((el - WheelBoardT) / WheelTurnT) : 0f;
         _theta = 360f * AtlasFigure.Smooth(u);
         PlaceGondolas(_theta);
 
-        var pc = Player(_rider);
+        var pc = _rider != None ? Player(_rider) : null;
         if (pc != null && pc.Data != null && !pc.Data.IsDead && !_meeting)
         {
             // Einsteigen: Figur von der echten Position in die untere Gondel; dann mitfahren; dann zurueck
@@ -528,15 +531,15 @@ internal static class AtlasParkFun
             float w = AtlasFigure.Smooth(inT) * (1f - AtlasFigure.Smooth(outT));
             float f = Mathf.Lerp(1f, RiderScale, w);
             Vector2 tr = pc.transform.position;
-            var seat = GondolaAt(0, _theta) + new Vector2(0f, -SeatDrop);
-            var feetNow = tr + new Vector2(0f, -AtlasMuseumBuilder.FeetOffset() * f);
+            var seat = GondolaAt(0, _theta) + Fast.V2(0f, -SeatDrop);
+            var feetNow = tr + Fast.V2(0f, -AtlasMuseumBuilder.FeetOffset() * f);
             AtlasFigure.Pose(pc, (seat - feetNow) * w, f, WheelLightShare);
             AtlasFigure.SetCollide(pc, false);
             // Brustwehr der eigenen Gondel vor die Figur legen
             if (Gondolas.Count > 0)
             {
                 var front = Gondolas[0].Front.transform;
-                front.position = new Vector3(front.position.x, front.position.y, w > 0.5f ? pc.transform.position.z - 0.0005f : _wheelZ - 0.00004f);
+                front.position = Fast.V3(front.position.x, front.position.y, w > 0.5f ? pc.transform.position.z - 0.0005f : _wheelZ - 0.00004f);
             }
             if (pc == lp)
             {
@@ -551,7 +554,7 @@ internal static class AtlasParkFun
         else if (_rider != None && pc != null)
         {
             // Fahrgast tot (oder Meeting): Figur zurueck, die Gondel dreht leer zu Ende
-            AtlasFigure.Pose(pc, Vector2.zero, 1f);
+            AtlasFigure.Pose(pc, Fast.Zero2, 1f);
             AtlasFigure.SetCollide(pc, true);
             if (pc == lp && _wheelLocal)
             {
@@ -574,7 +577,7 @@ internal static class AtlasParkFun
         var lp = PlayerControl.LocalPlayer;
         if (lp != null && lp.PlayerId == pid)
         {
-            try { lp.NetTransform.RpcSnapTo(AtlasParkWorldData.WheelBoard + new Vector2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
+            try { lp.NetTransform.RpcSnapTo(AtlasParkWorldData.WheelBoard + Fast.V2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
             AtlasFigure.StopBody(lp);
         }
         AtlasWeatherFx.Sfx("creak", Mathf.Lerp(0.4f, 0.05f, Mathf.Clamp01(Dist(AtlasParkWorldData.WheelBoard) / 15f)));
@@ -586,7 +589,7 @@ internal static class AtlasParkFun
     {
         if (_rider == None) return;
         var pc = Player(_rider);
-        if (pc != null) { AtlasFigure.Pose(pc, Vector2.zero, 1f); AtlasFigure.SetCollide(pc, true); }
+        if (pc != null) { AtlasFigure.Pose(pc, Fast.Zero2, 1f); AtlasFigure.SetCollide(pc, true); }
         var lp = PlayerControl.LocalPlayer;
         if (_wheelLocal)
         {
@@ -598,7 +601,7 @@ internal static class AtlasParkFun
         if (Gondolas.Count > 0)
         {
             var front = Gondolas[0].Front.transform;
-            front.position = new Vector3(front.position.x, front.position.y, _wheelZ - 0.00004f);
+            front.position = Fast.V3(front.position.x, front.position.y, _wheelZ - 0.00004f);
         }
         _rider = None;
         if (snap) _wheelT0 = -100f;
@@ -684,12 +687,12 @@ internal static class AtlasParkFun
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 px[y * w + x] = f(x, y);
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.filterMode = FilterMode.Bilinear;
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.Apply(false, false);
         tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-        var s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        var s = Sprite.Create(tex, new Rect(0, 0, w, h), Fast.V2(0.5f, 0.5f), 100f);
         s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
         return s;
     }

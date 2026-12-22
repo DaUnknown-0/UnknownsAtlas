@@ -106,8 +106,8 @@ internal sealed class GaSwingMechanic : IAtlasMechanic
         MatchKit.Set(_rod, 1, GaKit.Polar(Hook, L - 0.6f, -90f + th), 5);
         bool calm = Mathf.Abs(_x) <= Calm;
         float pulse = calm ? 0.75f + 0.25f * Mathf.Sin(_t * 8f) : 0.45f;
-        _band.startColor = _band.endColor = calm ? new Color(0.45f, 1f, 0.55f, pulse) : new Color(0.4f, 0.8f, 0.5f, 0.5f);
-        _hold.Set(Done ? 1f : _held / HoldNeed, new Color(0.45f, 1f, 0.55f));
+        _band.startColor = _band.endColor = calm ? Fast.Rgba(0.45f, 1f, 0.55f, pulse) : Fast.Rgba(0.4f, 0.8f, 0.5f, 0.5f);
+        _hold.Set(Done ? 1f : _held / HoldNeed, Fast.Rgba(0.45f, 1f, 0.55f));
         // Windstriche der letzten Boee ziehen ueber die Tafel
         if (_gustT >= 0f)
         {
@@ -119,9 +119,9 @@ internal sealed class GaSwingMechanic : IAtlasMechanic
                 lr.enabled = k < 1f;
                 if (k >= 1f) continue;
                 float y = 0.9f - i * 0.75f, x = Mathf.Clamp(Mathf.Lerp(-2.4f, 3f, k + i * 0.08f), -2.4f, 3f) * _gustDir;
-                MatchKit.Set(lr, 0, new Vector2(x - 0.8f * _gustDir, y), 8);
-                MatchKit.Set(lr, 1, new Vector2(x, y), 8);
-                lr.startColor = lr.endColor = new Color(1f, 1f, 1f, 0.7f * Mathf.Sin(k * Mathf.PI));
+                MatchKit.Set(lr, 0, Fast.V2(x - 0.8f * _gustDir, y), 8);
+                MatchKit.Set(lr, 1, Fast.V2(x, y), 8);
+                lr.startColor = lr.endColor = Fast.Rgba(1f, 1f, 1f, 0.7f * Mathf.Sin(k * Mathf.PI));
             }
             if (k >= 1f) _gustT = -1f;
         }

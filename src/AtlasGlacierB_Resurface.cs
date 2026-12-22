@@ -52,7 +52,7 @@ internal sealed class GbResurfaceMechanic : IAtlasMechanic
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
         _msg = GbKit.Panel(root, "DRIVE OVER THE SCRATCHED ICE");
-        WmcKit.Img(root, "task_resurface_rink.png", RinkC, 1, new Vector2(6.3f, 4.05f), new Color(0.78f, 0.9f, 0.98f));
+        WmcKit.Img(root, "task_resurface_rink.png", RinkC, 1, Fast.V2(6.3f, 4.05f), Fast.Rgba(0.78f, 0.9f, 0.98f));
 
         // Reif und Kratzer: matter Schleier mit hellen Strichen, nur innerhalb der Eisflaeche
         _tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
@@ -63,7 +63,7 @@ internal sealed class GbResurfaceMechanic : IAtlasMechanic
             {
                 bool inside = InIce((x + 0.5f) / PPU - W / PPU / 2f, (y + 0.5f) / PPU - H / PPU / 2f);
                 byte g = (byte)(214 + rnd.Next(22));
-                _pix[y * W + x] = inside ? new Color32(g, (byte)Mathf.Min(255, g + 8), 255, (byte)(150 + rnd.Next(30))) : new Color32(0, 0, 0, 0);
+                _pix[y * W + x] = inside ? Fast.C32(g, (byte)Mathf.Min(255, g + 8), 255, (byte)(150 + rnd.Next(30))) : Fast.C32(0, 0, 0, 0);
             }
         for (int s = 0; s < 70; s++)
         {
@@ -77,7 +77,7 @@ internal sealed class GbResurfaceMechanic : IAtlasMechanic
                 if (px < 0 || py < 0 || px >= W || py >= H) break;
                 int i = py * W + px;
                 if (_pix[i].a == 0) continue;
-                _pix[i] = new Color32(250, 252, 255, 235);
+                _pix[i] = Fast.C32(250, 252, 255, 235);
             }
         }
         for (int i = 0; i < _pix.Length; i++) if (_pix[i].a > 40) _total++;
@@ -86,19 +86,19 @@ internal sealed class GbResurfaceMechanic : IAtlasMechanic
         _tex.Apply(false);
         var go = new GameObject("frost") { layer = 5 };
         go.transform.SetParent(root, false);
-        go.transform.localPosition = new Vector3(RinkC.x, RinkC.y, -0.02f);
+        go.transform.localPosition = Fast.V3(RinkC.x, RinkC.y, -0.02f);
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = _sprite = Sprite.Create(_tex, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), PPU);
+        sr.sprite = _sprite = Sprite.Create(_tex, new Rect(0, 0, W, H), Fast.V2(0.5f, 0.5f), PPU);
         sr.sortingOrder = 2;
 
-        _trail = MatchKit.Line(root, new Color(0.55f, 0.8f, 1f, 0.45f), 0.7f, 3, Trail);
-        _trail.endColor = new Color(0.55f, 0.8f, 1f, 0f);
+        _trail = MatchKit.Line(root, Fast.Rgba(0.55f, 0.8f, 1f, 0.45f), 0.7f, 3, Trail);
+        _trail.endColor = Fast.Rgba(0.55f, 0.8f, 1f, 0f);
         _trail.endWidth = 0.4f;
-        _pos = RinkC + new Vector2(-2.2f, 1.2f);
+        _pos = RinkC + Fast.V2(-2.2f, 1.2f);
         for (int i = 0; i < Trail; i++) _trailP[i] = _pos;
-        _machine = WmcKit.Img(root, "task_resurface_machine.png", _pos, 5, new Vector2(1.5f, 0.95f), new Color(0.25f, 0.45f, 0.75f));
-        WmcScene.Shadow(_machine.T, new Vector2(0.06f, -0.08f), 1.5f, 0.9f, 4, 0.3f);
-        _sparkle = new WmcPuffs(root, 16, new Color(1f, 1f, 1f, 0.9f), 6) { Spread = 2.6f, Rise = 0.2f, Size = 0.12f, Rate = 0f };
+        _machine = WmcKit.Img(root, "task_resurface_machine.png", _pos, 5, Fast.V2(1.5f, 0.95f), Fast.Rgba(0.25f, 0.45f, 0.75f));
+        WmcScene.Shadow(_machine.T, Fast.V2(0.06f, -0.08f), 1.5f, 0.9f, 4, 0.3f);
+        _sparkle = new WmcPuffs(root, 16, Fast.Rgba(1f, 1f, 1f, 0.9f), 6) { Spread = 2.6f, Rise = 0.2f, Size = 0.12f, Rate = 0f };
         Stamp(_pos);
     }
 
@@ -108,21 +108,21 @@ internal sealed class GbResurfaceMechanic : IAtlasMechanic
         _sparkle.Tick(dt);
         if (Done)
         {
-            _vel = Vector2.Lerp(_vel, Vector2.zero, dt * 3f);
+            _vel = Vector2.Lerp(_vel, Fast.Zero2, dt * 3f);
             Move(dt);
-            if (_t - _doneAt < 0.8f) { _sparkle.From = RinkC + new Vector2(0f, Random.Range(-1.4f, 1.4f)); _sparkle.Rate = 25f; }
+            if (_t - _doneAt < 0.8f) { _sparkle.From = RinkC + Fast.V2(0f, Random.Range(-1.4f, 1.4f)); _sparkle.Rate = 25f; }
             else _sparkle.Rate = 0f;
             return;
         }
         // traege: gewuenschte Geschwindigkeit zur Maus, die echte folgt langsam
         var d = mouse - _pos;
-        var want = d.magnitude > 0.05f ? d.normalized * Mathf.Min(MaxSpeed, d.magnitude * 2.8f) : Vector2.zero;
+        var want = d.magnitude > 0.05f ? d.normalized * Mathf.Min(MaxSpeed, d.magnitude * 2.8f) : Fast.Zero2;
         _vel = Vector2.Lerp(_vel, want, Mathf.Min(1f, dt * 2.4f));
         var before = _pos;
         Move(dt);
         // Strecke stempeln (Mitte und Heck), damit schnelle Fahrten keine Luecken lassen
-        var rear = -new Vector2(Mathf.Cos(_heading * Mathf.Deg2Rad), Mathf.Sin(_heading * Mathf.Deg2Rad)) * 0.25f;
-        float len = Vector2.Distance(before, _pos);
+        var rear = -Fast.V2(Mathf.Cos(_heading * Mathf.Deg2Rad), Mathf.Sin(_heading * Mathf.Deg2Rad)) * 0.25f;
+        float len = Fast.Dist(before, _pos);
         int n = Mathf.Max(1, Mathf.CeilToInt(len / (Radius * 0.4f)));
         for (int i = 1; i <= n; i++)
         {
@@ -175,11 +175,11 @@ internal sealed class GbResurfaceMechanic : IAtlasMechanic
         shown.y = Mathf.Clamp(shown.y, -ey, ey);
         // abgerundete Ecken der Bande: im Eckbereich naeher an den Eckmittelpunkt ruecken
         float rcx = W / PPU / 2f - Corner, rcy = H / PPU / 2f - Corner;
-        var q = new Vector2(Mathf.Abs(shown.x) - rcx, Mathf.Abs(shown.y) - rcy);
+        var q = Fast.V2(Mathf.Abs(shown.x) - rcx, Mathf.Abs(shown.y) - rcy);
         if (q.x > 0f && q.y > 0f && q.magnitude > Corner - 0.6f)
         {
             q = q.normalized * (Corner - 0.6f);
-            shown = new Vector2(Mathf.Sign(shown.x) * (rcx + q.x), Mathf.Sign(shown.y) * (rcy + q.y));
+            shown = Fast.V2(Mathf.Sign(shown.x) * (rcx + q.x), Mathf.Sign(shown.y) * (rcy + q.y));
         }
         _machine.Pos = RinkC + shown;
         _machine.Angle = _heading;
@@ -190,14 +190,14 @@ internal sealed class GbResurfaceMechanic : IAtlasMechanic
             _trailAcc = 0f;
             for (int i = Trail - 1; i > 0; i--) _trailP[i] = _trailP[i - 1];
         }
-        var rear = RinkC + shown - new Vector2(Mathf.Cos(ha), Mathf.Sin(ha)) * 0.68f;
+        var rear = RinkC + shown - Fast.V2(Mathf.Cos(ha), Mathf.Sin(ha)) * 0.68f;
         _trailP[0] = rear;
         for (int i = 0; i < Trail; i++) MatchKit.Set(_trail, i, _trailP[i], 3);
     }
 
     private void Stamp(Vector2 world)
     {
-        var c = new Vector2((world.x - RinkC.x) * PPU + W / 2f, (world.y - RinkC.y) * PPU + H / 2f);
+        var c = Fast.V2((world.x - RinkC.x) * PPU + W / 2f, (world.y - RinkC.y) * PPU + H / 2f);
         float r = Radius * PPU;
         int x0 = Mathf.Max(0, (int)(c.x - r)), x1 = Mathf.Min(W - 1, (int)(c.x + r));
         int y0 = Mathf.Max(0, (int)(c.y - r)), y1 = Mathf.Min(H - 1, (int)(c.y + r));

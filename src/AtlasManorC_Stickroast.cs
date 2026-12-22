@@ -95,7 +95,7 @@ internal sealed class WmStickroastMechanic : IAtlasMechanic
         _smoke.Tick(dt);
         _flip = WmcKit.Decay(_flip, dt, 6f);
         if (_hint > 0f) { _hint -= dt; if (_hint <= 0f && !Done) _msg.text = AtlasTaskKit.T("TOAST BOTH SIDES GOLDEN"); }
-        _fire.T.localScale = new Vector3(1f + 0.03f * Mathf.Sin(_t * 8f), 1f + 0.06f * Mathf.Sin(_t * 11f), 1f);
+        _fire.T.localScale = Fast.V3(1f + 0.03f * Mathf.Sin(_t * 8f), 1f + 0.06f * Mathf.Sin(_t * 11f), 1f);
 
         if (Done)
         {
@@ -132,7 +132,7 @@ internal sealed class WmStickroastMechanic : IAtlasMechanic
             _onFire += dt;
             _side[_down] += 0.5f * dt;
             _side[1 - _down] += 0.25f * dt;
-            _smoke.From = new Vector2(MallowX, _y + 0.4f); _smoke.Rate = 6f;
+            _smoke.From = Fast.V2(MallowX, _y + 0.4f); _smoke.Rate = 6f;
             if (_onFire >= FireBurn) { Char("BURNT! A NEW ONE"); return; }
         }
         else
@@ -170,11 +170,11 @@ internal sealed class WmStickroastMechanic : IAtlasMechanic
 
     private void Apply()
     {
-        _mallow.localPosition = new Vector3(MallowX, _y, 0f);
+        _mallow.localPosition = Fast.V3(MallowX, _y, 0f);
         // Drehung: kurz flach zusammendruecken, dann zeigt die obere Haelfte die Seite, die oben liegt
         float s = 1f - Mathf.Sin(_flip * Mathf.PI) * 0.85f;
-        _top.T.localScale = new Vector3(1f, s, 1f);
-        _bottom.T.localScale = new Vector3(1f, s, 1f);
+        _top.T.localScale = Fast.V3(1f, s, 1f);
+        _bottom.T.localScale = Fast.V3(1f, s, 1f);
         _top.Tint(Shade(_side[1 - _down]));
         _bottom.Tint(Shade(_side[_down]));
         for (int i = 0; i < 2; i++)
@@ -183,8 +183,8 @@ internal sealed class WmStickroastMechanic : IAtlasMechanic
             _sideTop[i].Tint(c); _sideBot[i].Tint(c);
             _sideOk[i].enabled = _side[i] >= GoldLo && _side[i] <= GoldHi + 0.1f;
         }
-        if (_flame.T.gameObject.activeSelf) _flame.T.localScale = new Vector3(0.9f + 0.15f * Mathf.Sin(_t * 17f), 0.9f + 0.2f * Mathf.Sin(_t * 23f), 1f);
-        if (Done) _top.T.localScale = _bottom.T.localScale = new Vector3(1f + 0.06f * Mathf.Max(0f, 1f - (_t - _doneAt) * 2f), 1f, 1f);
+        if (_flame.T.gameObject.activeSelf) _flame.T.localScale = Fast.V3(0.9f + 0.15f * Mathf.Sin(_t * 17f), 0.9f + 0.2f * Mathf.Sin(_t * 23f), 1f);
+        if (Done) _top.T.localScale = _bottom.T.localScale = Fast.V3(1f + 0.06f * Mathf.Max(0f, 1f - (_t - _doneAt) * 2f), 1f, 1f);
     }
 
     // Selbstlauf: mittlere Hoehe, bis die untere Seite golden ist, umdrehen, wieder; ein Feuer wird ausgepustet

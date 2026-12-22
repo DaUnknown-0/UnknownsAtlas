@@ -38,8 +38,8 @@ internal sealed class WmFunnelMechanic : IAtlasMechanic
 
     /// <summary>Generator wandert und ruettelt (Versatz zur Ruhelage).</summary>
     private Vector2 GenShake(float t) => Done
-        ? new Vector2(Mathf.Sin(t * 50f) * 0.015f, 0f)
-        : new Vector2(0.55f * Mathf.Sin(t * 1.25f) + 0.16f * Mathf.Sin(t * 3.9f + 1f), 0.03f * Mathf.Sin(t * 41f));
+        ? Fast.V2(Mathf.Sin(t * 50f) * 0.015f, 0f)
+        : Fast.V2(0.55f * Mathf.Sin(t * 1.25f) + 0.16f * Mathf.Sin(t * 3.9f + 1f), 0.03f * Mathf.Sin(t * 41f));
 
     private float FunnelX(float t) => GenC.x + GenShake(t).x;
 
@@ -71,9 +71,9 @@ internal sealed class WmFunnelMechanic : IAtlasMechanic
     /// <summary>Ausguss des Kanisters: rechts oben am Bild, mit dem Kanister gedreht (im Uhrzeigersinn = negative Winkel).</summary>
     private Vector2 SpoutPos()
     {
-        var local = new Vector2(0.58f, 1.07f);
+        var local = Fast.V2(0.58f, 1.07f);
         float a = -_tilt * Mathf.Deg2Rad;
-        return CanPivot + new Vector2(local.x * Mathf.Cos(a) - local.y * Mathf.Sin(a), local.x * Mathf.Sin(a) + local.y * Mathf.Cos(a));
+        return CanPivot + Fast.V2(local.x * Mathf.Cos(a) - local.y * Mathf.Sin(a), local.x * Mathf.Sin(a) + local.y * Mathf.Cos(a));
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
@@ -83,13 +83,13 @@ internal sealed class WmFunnelMechanic : IAtlasMechanic
         _splash.Tick(dt);
         var gs = GenShake(_t);
         _gen.Pos = GenC + gs;
-        _funnel.Pos = GenC + new Vector2(gs.x, FunnelDy + gs.y);
+        _funnel.Pos = GenC + Fast.V2(gs.x, FunnelDy + gs.y);
         _tank.On = _level > 0.01f;
-        _tank.SetSize(new Vector2(Mathf.Max(0.02f, Mathf.Clamp01(_level) * 0.9f), 0.12f));
+        _tank.SetSize(Fast.V2(Mathf.Max(0.02f, Mathf.Clamp01(_level) * 0.9f), 0.12f));
         _puddle.On = _puddleHi.On = _puddleK > 0.005f;
-        _puddle.SetSize(new Vector2(Mathf.Max(0.02f, _puddleK * 2.4f), 0.18f));
-        _puddleHi.SetSize(new Vector2(Mathf.Max(0.02f, _puddleK * 1.2f), 0.06f));
-        _puddle.Tint(new Color(1f, 1f - _red * 0.4f, 1f, 1f));
+        _puddle.SetSize(Fast.V2(Mathf.Max(0.02f, _puddleK * 2.4f), 0.18f));
+        _puddleHi.SetSize(Fast.V2(Mathf.Max(0.02f, _puddleK * 1.2f), 0.06f));
+        _puddle.Tint(Fast.Rgba(1f, 1f - _red * 0.4f, 1f, 1f));
 
         float want = 0f;
         if (!Done && down) want = Mathf.Clamp(MinTilt - 8f + (mouse.x - CanPivot.x) / 4.6f * (MaxTilt - MinTilt + 16f), 0f, MaxTilt);
@@ -107,12 +107,12 @@ internal sealed class WmFunnelMechanic : IAtlasMechanic
         // Wurfbogen vom Ausguss zum Auftreffpunkt (bei Fehlwurf bis zum Boden): steigt erst etwas, faellt dann von oben in den
         // Trichter; der Scheitel liegt ArcLift ueber der Verbindungslinie, leicht flackernd
         float endY = hit ? LandY + gs.y : -1.95f;
-        var end = new Vector2(lx + (hit ? 0f : (lx - sp.x) * 0.25f), endY);
+        var end = Fast.V2(lx + (hit ? 0f : (lx - sp.x) * 0.25f), endY);
         float lift = ArcLift * (1f + 0.04f * Mathf.Sin(_t * 23f));
         for (int i = 0; i < 8; i++)
         {
             float k = i / 7f;
-            var p = new Vector2(Mathf.Lerp(sp.x, end.x, k), Mathf.Lerp(sp.y, end.y, k) + lift * 4f * k * (1f - k));
+            var p = Fast.V2(Mathf.Lerp(sp.x, end.x, k), Mathf.Lerp(sp.y, end.y, k) + lift * 4f * k * (1f - k));
             _jet.Point(i, p);
         }
         _splash.From = end;

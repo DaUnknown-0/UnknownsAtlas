@@ -34,7 +34,10 @@ internal static class AtlasSmoke
     public const float Reach = 1.4f, MinVision = 0.32f, DensityRise = 0.07f, DensityFall = 0.25f, CrankTurns = 2.5f;
 
     private static AtlasMapDef D => AtlasMuseumBuilder.D;
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
     public static bool Available => D != null && D.SmokeHatches != null && D.SmokeHatches.Length > 0;
     private static bool HatchVisible(PlayerControl player, int index) =>
         D.Key != "train" || index != 1 || AtlasUse.ClearLine(player, D.SmokeHatches[index]);
@@ -211,7 +214,7 @@ internal static class AtlasSmoke
         TaskLineTick();
         bool blink = Mathf.Repeat(Time.time, 1f) < 0.5f;
         AtlasCrisisHud.Show("smoke", $"SMOKE IN THE CARS  {Mathf.CeilToInt(TimeLeft)}s   (hatches open {OpenCount}/{HatchCount})",
-                            blink ? new Color(1f, 0.45f, 0.4f) : new Color(1f, 0.29f, 0.25f));
+                            blink ? Fast.Rgba(1f, 0.45f, 0.4f) : Fast.Rgba(1f, 0.29f, 0.25f));
         ClickTick();
     }
 
@@ -220,10 +223,14 @@ internal static class AtlasSmoke
     private static SpriteRenderer _flash;
     private static float _flashStart;
 
+    private static bool _flashLive;
+
     private static void FlashTick()
     {
-        bool want = Active && MeetingHud.Instance == null && Mathf.Repeat(Time.time - _flashStart, 2f) < 1f;
-        if (_flash == null)
+        if (!Active && !_flashLive) return;                    // nach dem Ende noch ein Durchgang zum Ausblenden
+        _flashLive = Active;
+        bool want = Active && !AtlasFrame.Meeting && Mathf.Repeat(AtlasFrame.Now - _flashStart, 2f) < 1f;
+        if (!Fast.Alive(_flash))
         {
             if (!want) return;
             var fs = HudManager.InstanceExists ? HudManager.Instance.FullScreen : null;
@@ -235,7 +242,7 @@ internal static class AtlasSmoke
             _flash.enabled = true;
         }
         if (_flash.gameObject.activeSelf != want) _flash.gameObject.SetActive(want);
-        if (want) _flash.color = new Color(1f, 0f, 0f, 0.373f);
+        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, 0.373f);
     }
 
     // ------------------------------------------------------------------ Pfeile, Aufgabenliste
@@ -314,7 +321,7 @@ internal static class AtlasSmoke
     {
         try
         {
-            var panel = HudManager.Instance != null ? HudManager.Instance.TaskPanel : null;
+            var panel = HudManager.InstanceExists ? HudManager.Instance.TaskPanel : null;
             if (panel != null && panel.taskText != null) panel.taskText.text = Strip(panel.taskText.text ?? "");
         }
         catch { }
@@ -349,7 +356,7 @@ internal static class AtlasSmoke
         AtlasUse.Offer("OPEN", Icon, () => OpenStation(h));
         if (!Input.GetMouseButtonDown(0) || Camera.main == null) return;
         Vector2 click = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        if (Vector2.Distance(click, at + new Vector2(0f, 0.4f)) < 1.2f) OpenStation(h);
+        if (Fast.Dist(click, at + Fast.V2(0f, 0.4f)) < 1.2f) OpenStation(h);
     }
 
     private static void ShowHint(bool on, Vector2 at)
@@ -363,13 +370,13 @@ internal static class AtlasSmoke
             var src = HudManager.Instance != null ? HudManager.Instance.GetComponentInChildren<TextMeshPro>(true) : null;
             if (src != null) { _hint.font = src.font; _hint.fontSharedMaterial = src.fontSharedMaterial; }
             _hint.fontSize = 2.2f; _hint.alignment = TextAlignmentOptions.Center; _hint.enableWordWrapping = false;
-            _hint.color = new Color(1f, 0.55f, 0.45f);
-            _hint.rectTransform.sizeDelta = new Vector2(5f, 1f);
+            _hint.color = Fast.Rgba(1f, 0.55f, 0.45f);
+            _hint.rectTransform.sizeDelta = Fast.V2(5f, 1f);
             var mr = go.GetComponent<MeshRenderer>(); if (mr != null) mr.sortingOrder = 200;
         }
         _hint.gameObject.SetActive(true);
         _hint.text = "USE TO OPEN THE HATCH";
-        _hint.transform.position = new Vector3(at.x, at.y + 1.4f, -2f);
+        _hint.transform.position = Fast.V3(at.x, at.y + 1.4f, -2f);
     }
 
     internal static void OpenStation(int hatch)

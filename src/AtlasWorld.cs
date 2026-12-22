@@ -66,7 +66,10 @@ internal static class AtlasWorld
     private static bool Wald => AtlasMuseumBuilder.D.Key == "wald";
     private static bool Museum => AtlasMuseumBuilder.D.Key == "museum";
     private static bool Park => AtlasMuseumBuilder.D.Key == "park";
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
 
     // ------------------------------------------------------------------ Zustand
     public static Weather CurrentWeather { get; private set; }
@@ -87,6 +90,7 @@ internal static class AtlasWorld
         _weatherUntil = 0f; _nextStrike = 0f; _sabCooldownUntil = 0f; _waitUntil = _rexWaitUntil = 0f; _treesWere = false; _treesByImpostor = false;
         Trees.Clear(); TreeUntil.Clear(); TreeSpots.Clear();
         Lasers.Clear(); LaserLog.Clear(); LastPos.Clear();
+        _hintShown = false; _survNext = 0f;
         _root = null;
         AtlasWeatherFx.Reset();
         AtlasParkFun.Reset();
@@ -126,7 +130,7 @@ internal static class AtlasWorld
             // Stellen als Daten (die 1-m-Hoefe verschmelzen Wege und Hoefe zu wenigen grossen Fluren).
             if (D.TreeSpots != null)
                 foreach (var t in D.TreeSpots)
-                    TreeSpots.Add((new Vector2(t.X, t.Y), t.Horizontal, t.Len));
+                    TreeSpots.Add((Fast.V2(t.X, t.Y), t.Horizontal, t.Len));
             // alte Ableitung aus schmalen Flurflaechen (Karten ohne eigene Liste)
             else foreach (var h in D.Hallways)
             {
@@ -136,7 +140,7 @@ internal static class AtlasWorld
                 float w = x1 - x0, hh = y1 - y0;
                 if (Mathf.Max(w, hh) < 3f || Mathf.Min(w, hh) > 4.5f) continue;
                 bool horizontalPath = w > hh;
-                TreeSpots.Add((new Vector2((x0 + x1) / 2f, (y0 + y1) / 2f), horizontalPath, Mathf.Min(w, hh) + 0.8f));
+                TreeSpots.Add((Fast.V2((x0 + x1) / 2f, (y0 + y1) / 2f), horizontalPath, Mathf.Min(w, hh) + 0.8f));
             }
         }
         else if (Museum)
@@ -204,7 +208,7 @@ internal static class AtlasWorld
             switch (op)
             {
                 case OpWeather when fromHost: ApplyWeather((Weather)reader.ReadByte()); break;
-                case OpStrike when fromHost: ApplyStrike(new Vector2(reader.ReadInt16() / 100f, reader.ReadInt16() / 100f)); break;
+                case OpStrike when fromHost: ApplyStrike(Fast.V2(reader.ReadInt16() / 100f, reader.ReadInt16() / 100f)); break;
                 case OpSabStart when fromHost:
                 {
                     byte kind = reader.ReadByte(); int n = reader.ReadByte();
@@ -245,9 +249,7 @@ internal static class AtlasWorld
     {
         try
         {
-            var ship = ShipStatus.Instance;
-            if (ship == null || !ship.Systems.ContainsKey(SystemTypes.Electrical)) return false;
-            var s = ship.Systems[SystemTypes.Electrical].TryCast<SwitchSystem>();
+            var s = SabKit.Sys<SwitchSystem>(SystemTypes.Electrical);
             return s != null && s.ActualSwitches != s.ExpectedSwitches;
         }
         catch { return false; }
@@ -286,14 +288,15 @@ internal static class AtlasWorld
 
     private static void HostTick()
     {
-        if (!AmHost || MeetingHud.Instance != null || ExileController.Instance != null) return;
-        float now = Time.time;
-        if (Park) AtlasParkWorld.HostTick(CriticalActive());
-        if (Park) AtlasFireworks.HostTick(CriticalActive());       // Config [MapExtras] ParkFireworks
+        bool park = Park, museum = Museum, wald = Wald;
+        if ((!park && !museum && !wald) || !AtlasFrame.AmHost || AtlasFrame.Meeting) return;
+        float now = AtlasFrame.Now;
+        if (park) AtlasParkWorld.HostTick(AtlasFrame.Critical);
+        if (park) AtlasFireworks.HostTick(AtlasFrame.Critical);    // Config [MapExtras] ParkFireworks
         // Die Planetariums-Show dimmt das Licht zusaetzlich; unter einer Lichtsabotage wartet sie
         // (Audit 04.10.: 0,45 mal Sabotage-Radius, der Schalterkasten liegt am anderen Kartenende).
-        if (Museum) AtlasPlanetarium.HostTick(CriticalActive() || LightsOut());
-        if (Wald)
+        if (museum) AtlasPlanetarium.HostTick(AtlasFrame.Critical || AtlasFrame.LightsOut);
+        if (wald)
         {
             if (now >= _weatherUntil)
             {
@@ -314,7 +317,7 @@ internal static class AtlasWorld
                 _nextStrike = now + Random.Range(7f, 13f);
                 var D = AtlasMuseumBuilder.D;
                 var room = D.Rooms[Random.Range(0, D.Rooms.Length)];
-                var c = Vector2.zero; foreach (var p in room.Area) c += p; c /= room.Area.Length;
+                var c = Fast.Zero2; foreach (var p in room.Area) c += p; c /= room.Area.Length;
                 c += Random.insideUnitCircle * 2f;
                 ApplyStrike(c);
                 Send(OpStrike, w => { w.Write(unchecked((ushort)(short)(c.x * 100f))); w.Write(unchecked((ushort)(short)(c.y * 100f))); });   // Hazel kennt kein Write(short): 2 Bytes als ushort fuer ReadInt16
@@ -327,7 +330,7 @@ internal static class AtlasWorld
                     AtlasPlugin.Logger.LogInfo($"{LogPrefix} lightning felled a tree");
                 }
             }
-            foreach (var kv in new List<KeyValuePair<int, float>>(TreeUntil))
+            if (TreeUntil.Count > 0) foreach (var kv in new List<KeyValuePair<int, float>>(TreeUntil))
                 if (now >= kv.Value) { ApplySabEnd(SabTrees, (byte)kv.Key); Send(OpSabEnd, w => { w.Write(SabTrees); w.Write((byte)kv.Key); }); }
             // Sturmholz zaehlt fuer Vanilla nicht als Sabotage: solange es aus einer Impostor-Sabotage
             // liegt, die gemeinsame Abklingzeit oben halten, danach 30 s wie nach jeder Sabotage. Das
@@ -490,9 +493,12 @@ internal static class AtlasWorld
     public static float VisionFactor(Vector2 pos)
     {
         float f = 1f;
-        if (Wald) f *= CurrentWeather == Weather.Fog ? 0.65f : CurrentWeather == Weather.Storm ? 0.85f : 1f;
-        if (Wald) f *= AtlasLookout.VisionFactor;                 // Hochsitz: oben sieht man weiter
-        if (Wald) f *= AtlasDusk.VisionFactor;                    // Daemmerung: nachts etwas weniger
+        if (Wald)
+        {
+            f *= CurrentWeather == Weather.Fog ? 0.65f : CurrentWeather == Weather.Storm ? 0.85f : 1f;
+            f *= AtlasLookout.VisionFactor;                       // Hochsitz: oben sieht man weiter
+            f *= AtlasDusk.VisionFactor;                          // Daemmerung: nachts etwas weniger
+        }
         if (Park) f *= AtlasParkWorld.VisionFactor(pos) * AtlasParkFun.VisionFactor;   // Riesenrad: oben weiter
         if (Museum) f *= AtlasPlanetarium.VisionFactor(pos);                          // Show: dunkle Kuppel
         var world = AtlasMuseumBuilder.D?.World;                                       // Karten anderer Plugins (API 2)
@@ -506,7 +512,7 @@ internal static class AtlasWorld
     {
         if (!AtlasMuseumBuilder.Active) return;
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null) return;
+        if (!Fast.Alive(lp)) return;
         __result *= VisionFactor(lp.GetTruePosition());
     }
 
@@ -548,17 +554,18 @@ internal static class AtlasWorld
 
     private static void ClickTick()
     {
-        var lp = PlayerControl.LocalPlayer;
-        // Reichweite wie bei jeder Weltstation (AtlasUse.CanReach, Audit 04.10.), und Use-Knopf/E neben dem Klick
-        if (lp == null || !AtlasUse.CanReach(lp, lp.GetTruePosition(), 1f)) { ShowHint(null, default); return; }
-        var me = lp.GetTruePosition();
+        // Ohne Sturmholz nichts zu tun. Die Pruefung lief frueher ueber CanReach mit der EIGENEN Position als Station:
+        // jeder Meter, den man ging, landete dadurch in der Liste der Use-Punkte (AtlasUse.NoteSpot, wird veroeffentlicht).
+        if (Trees.Count == 0 || AtlasFrame.Me == null || !AtlasFrame.MeFree) { ShowHint(null, default); return; }
+        var me = AtlasFrame.MePos;
         // naechstes reparierbares Objekt in Reichweite
         string kind = null; byte arg = 0; Vector2 at = default; float best = 1.9f;
         foreach (var kv in Trees)
         {
-            if (kv.Value == null) continue;
-            float d = Vector2.Distance(me, kv.Value.transform.position);
-            if (d < best) { best = d; kind = "sawlog"; arg = (byte)kv.Key; at = kv.Value.transform.position; }
+            if (!Fast.Alive(kv.Value)) continue;
+            var tp = Fast.To2(kv.Value.transform.position);
+            float d = Fast.Dist(me, tp);
+            if (d < best) { best = d; kind = "sawlog"; arg = (byte)kv.Key; at = tp; }
         }
         ShowHint(kind, at);
         if (kind == null) return;
@@ -566,28 +573,35 @@ internal static class AtlasWorld
         AtlasUse.Offer("SAW", "task_saw.png", () => OpenRepair("sawlog", a));
         if (!Input.GetMouseButtonDown(0) || Camera.main == null) return;
         Vector2 click = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        if (Vector2.Distance(click, at) < 1.6f) OpenRepair(kind, arg);
+        if (Fast.Dist(click, at) < 1.6f) OpenRepair(kind, arg);
     }
+
+    private static bool _hintShown;
 
     private static void ShowHint(string kind, Vector2 at)
     {
-        if (kind == null) { if (_hint != null) _hint.gameObject.SetActive(false); return; }
-        if (_hint == null && _root != null)
+        if (kind == null)
         {
+            if (_hintShown && Fast.Alive(_hint)) _hint.gameObject.SetActive(false);
+            _hintShown = false;
+            return;
+        }
+        if (!Fast.Alive(_hint) && _root != null)
+        {
+            _hintShown = false;
             var go = new GameObject("Atlas_Hint") { layer = 11 };
             go.transform.SetParent(_root, false);
             _hint = go.AddComponent<TextMeshPro>();
             var src = HudManager.Instance != null ? HudManager.Instance.GetComponentInChildren<TextMeshPro>(true) : null;
             if (src != null) { _hint.font = src.font; _hint.fontSharedMaterial = src.fontSharedMaterial; }
             _hint.fontSize = 2.2f; _hint.alignment = TextAlignmentOptions.Center; _hint.enableWordWrapping = false;
-            _hint.color = new Color(1f, 0.9f, 0.4f);
-            _hint.rectTransform.sizeDelta = new Vector2(5f, 1f);
+            _hint.color = Fast.Rgba(1f, 0.9f, 0.4f);
+            _hint.rectTransform.sizeDelta = Fast.V2(5f, 1f);
             var hmr = go.GetComponent<MeshRenderer>(); if (hmr != null) hmr.sortingOrder = 200;   // ueber Nebel/Wetter
         }
-        if (_hint == null) return;
-        _hint.gameObject.SetActive(true);
-        _hint.text = "USE TO SAW";
-        _hint.transform.position = new Vector3(at.x, at.y + 1.1f, -2f);
+        if (!Fast.Alive(_hint)) return;
+        if (!_hintShown) { _hintShown = true; _hint.gameObject.SetActive(true); _hint.text = "USE TO SAW"; }
+        _hint.transform.position = Fast.V3(at.x, at.y + 1.1f, -2f);
     }
 
     // ------------------------------------------------------------------ Laserschranken (Museum)
@@ -597,7 +611,15 @@ internal static class AtlasWorld
     // trug Sprites-Default und war ueberall sichtbar; sein Aufblitzen beim Durchlaufen verriet Bewegungen
     // hinter Waenden (Review 09.10.). Das Aufblitzen zeigt jeder Client zusaetzlich nur, wenn die Schranke
     // in seiner Sicht liegt.
-    private static readonly List<(Vector2 A, Vector2 B, string Label, SpriteRenderer R, float Flash)> Lasers = new();
+    private sealed class Laser
+    {
+        public Vector2 A, B;
+        public string Label;
+        public SpriteRenderer R;
+        public float Flash;
+        public Color Shown;
+    }
+    private static readonly List<Laser> Lasers = new();
     private static readonly List<(float T, string Label)> LaserLog = new();
     private static readonly Dictionary<byte, Vector2> LastPos = new();
 
@@ -631,7 +653,7 @@ internal static class AtlasWorld
             sr.sprite = white;
             AtlasMuseumBuilder.Mask(sr);
             sr.color = new Color(1f, 0.1f, 0.1f, 0.35f);
-            Lasers.Add((a, b, RoomName(s.Center), sr, 0f));
+            Lasers.Add(new Laser { A = a, B = b, Label = RoomName(s.Center), R = sr });
         }
     }
 
@@ -645,9 +667,10 @@ internal static class AtlasWorld
         var me = lp.GetTruePosition();
         float r;
         try { r = ShipStatus.Instance != null ? ShipStatus.Instance.CalculateLightRadius(lp.Data) : 3f; } catch { r = 3f; }
-        foreach (var p in new[] { a, (a + b) / 2f, b })
+        for (int k = 0; k < 3; k++)
         {
-            if (Vector2.Distance(me, p) > r) continue;
+            var p = Fast.V2(a.x + (b.x - a.x) * k * 0.5f, a.y + (b.y - a.y) * k * 0.5f);
+            if (Fast.Dist(me, p) > r) continue;
             if (!PhysicsHelpers.AnythingBetween(me, p, Constants.ShadowMask, false)) return true;
         }
         return false;
@@ -665,39 +688,44 @@ internal static class AtlasWorld
         return best;
     }
 
-    private static bool Cross(Vector2 p1, Vector2 p2, Vector2 a, Vector2 b)
-    {
-        float D(Vector2 u, Vector2 v, Vector2 w) => (v.x - u.x) * (w.y - u.y) - (v.y - u.y) * (w.x - u.x);
-        return D(a, b, p1) * D(a, b, p2) < 0f && D(p1, p2, a) * D(p1, p2, b) < 0f;
-    }
-
     private static void LaserTick(float dt)
     {
         if (Lasers.Count == 0) return;
-        foreach (var pc in PlayerControl.AllPlayerControls)
+        float now = AtlasFrame.Now;
+        var players = AtlasFrame.Players;
+        int n = AtlasFrame.PlayerCount;
+        for (int k = 0; k < n; k++)
         {
-            if (pc == null || pc.Data == null || pc.Data.IsDead || pc.inVent) continue;
-            var p = pc.GetTruePosition();
-            if (LastPos.TryGetValue(pc.PlayerId, out var prev) && Vector2.Distance(prev, p) < 3f)
-                for (int i = 0; i < Lasers.Count; i++)
-                {
-                    var l = Lasers[i];
-                    if (!Cross(prev, p, l.A, l.B)) continue;
-                    Lasers[i] = (l.A, l.B, l.Label, l.R, 1f);
-                    LaserLog.Add((Time.time, l.Label));
-                    if (LaserLog.Count > 20) LaserLog.RemoveAt(0);
-                }
-            LastPos[pc.PlayerId] = p;
+            ref var pl = ref players[k];
+            if (pl.Dead || pl.InVent) continue;
+            var p = pl.Pos;
+            if (LastPos.TryGetValue(pl.Id, out var prev))
+            {
+                if (prev.x == p.x && prev.y == p.y) continue;             // steht: kreuzt nichts
+                if (Fast.Within(prev, p, 3f))
+                    for (int i = 0; i < Lasers.Count; i++)
+                    {
+                        var l = Lasers[i];
+                        if (!Fast.Cross(prev, p, l.A, l.B)) continue;
+                        l.Flash = 1f;
+                        LaserLog.Add((now, l.Label));
+                        if (LaserLog.Count > 20) LaserLog.RemoveAt(0);
+                    }
+            }
+            LastPos[pl.Id] = p;
         }
         for (int i = 0; i < Lasers.Count; i++)
         {
             var l = Lasers[i];
-            float f = Mathf.Max(0f, l.Flash - dt);
+            float f = l.Flash = Mathf.Max(0f, l.Flash - dt);
             // Aufblitzen nur, wenn ich die Schranke sehe; ausser Sicht verfaellt der Blitz ungesehen
             float shown = f > 0f && LaserVisible(l.A, l.B) ? f : 0f;
-            float a = 0.25f + 0.1f * Mathf.Sin(Time.time * 3f + i) + shown * 0.7f;
-            if (l.R != null) l.R.color = new Color(1f, 0.1f + shown * 0.4f, 0.1f, a);
-            Lasers[i] = (l.A, l.B, l.Label, l.R, f);
+            float a = 0.25f + 0.1f * Mathf.Sin(now * 3f + i) + shown * 0.7f;
+            // das ruhige Atmen erst schreiben, wenn es eine 8-Bit-Stufe ausmacht
+            float g = 0.1f + shown * 0.4f;
+            if (Mathf.Abs(a - l.Shown.a) < 0.004f && Mathf.Abs(g - l.Shown.g) < 0.002f) continue;
+            l.Shown = Fast.Rgba(1f, g, 0.1f, a);
+            if (Fast.Alive(l.R)) l.R.color = l.Shown;
         }
     }
 
@@ -755,29 +783,32 @@ internal static class AtlasWorld
                 foreach (var r in __instance.GetComponentsInChildren<MeshRenderer>(true))
                     if (r != null && r.name == "FillQuad") { z = Mathf.Min(z, r.transform.position.z - 0.5f); break; }
                 var basePos = __instance.transform.position;
-                go.transform.position = new Vector3(basePos.x, basePos.y - 1.72f, z);
+                go.transform.position = Fast.V3(basePos.x, basePos.y - 1.72f, z);
                 // dunkler Streifen unter dem Monitor: die Tastatur darunter ist fast weiss
                 // Das Minispiel zeichnet auf eigener Sortierebene: Ebene + hoechste Order uebernehmen,
                 // sonst liegt das Protokoll hinter Monitor und Tisch (Autotest 23.09.)
                 int layerId = 0, top = 0;
                 foreach (var r in __instance.GetComponentsInChildren<SpriteRenderer>(true))
                     if (r != null && r.sortingOrder >= top) { top = r.sortingOrder; layerId = r.sortingLayerID; }
-                var bar = MatchKit.Box(go.transform, Vector2.zero, new Vector2(7.6f, 0.34f), new Color(0.04f, 0.06f, 0.05f, 0.92f), 0);
+                var bar = MatchKit.Box(go.transform, Fast.Zero2, Fast.V2(7.6f, 0.34f), Fast.Rgba(0.04f, 0.06f, 0.05f, 0.92f), 0);
                 bar.sortingLayerID = layerId; bar.sortingOrder = top + 1;
                 var tgo = new GameObject("text") { layer = go.layer };
                 tgo.transform.SetParent(go.transform, false);
-                tgo.transform.localPosition = new Vector3(0f, 0f, -0.05f);
+                tgo.transform.localPosition = Fast.V3(0f, 0f, -0.05f);
                 text = tgo.AddComponent<TextMeshPro>();
                 var src = HudManager.Instance != null ? HudManager.Instance.GetComponentInChildren<TextMeshPro>(true) : null;
                 if (src != null) { text.font = src.font; text.fontSharedMaterial = src.fontSharedMaterial; }
                 text.fontSize = 1.5f; text.alignment = TextAlignmentOptions.Center; text.enableWordWrapping = false;
-                text.color = new Color(0.55f, 1f, 0.6f);
-                text.rectTransform.sizeDelta = new Vector2(7.4f, 0.4f);
+                text.color = Fast.Rgba(0.55f, 1f, 0.6f);
+                text.rectTransform.sizeDelta = Fast.V2(7.4f, 0.4f);
                 var mr = tgo.GetComponent<MeshRenderer>(); if (mr != null) { mr.sortingLayerID = layerId; mr.sortingOrder = top + 2; }
                 AtlasPlugin.Logger.LogInfo($"{LogPrefix} laser log on sorting layer {layerId}, order {top + 1}");
             }
             else text = holder.GetComponentInChildren<TextMeshPro>();
             if (text == null) return;
+            // Der Text zeigt ganze Sekunden: viermal in der Sekunde neu zusammensetzen reicht (Bildstoerung sofort)
+            if (holder != null && Time.time < _survNext && __instance.isStatic == _survStatic) return;
+            _survNext = Time.time + 0.25f; _survStatic = __instance.isStatic;
             // Comms down: the cameras show static, so does the log (audit 04.10.: it stayed readable)
             bool noSignal = __instance.isStatic;
             try { var c = SabKit.Sys<HudOverrideSystemType>(SystemTypes.Comms); noSignal |= c != null && c.IsActive; } catch { }
@@ -798,7 +829,8 @@ internal static class AtlasWorld
         }
     }
 
-    private static float _survWarnAt;
+    private static float _survWarnAt, _survNext;
+    private static bool _survStatic;
 
     // ------------------------------------------------------------------ Sabotage-Karte: neue Knoepfe
 
@@ -916,14 +948,20 @@ internal static class AtlasWorld
 
     private static void MapButtonTick()
     {
-        bool cooling = (AmHost ? Time.time < _sabCooldownUntil : Time.time < _waitUntil) || CriticalActive() || VanillaSabBlocks();
-        float rexLeft = AmHost ? AtlasRex.CooldownLeft : _rexWaitUntil - Time.time;
+        // Die Knoepfe sieht nur, wer die Sabotage-Karte offen hat
+        if (MapButtons.Count == 0) return;
+        var map = MapBehaviour.Instance;
+        if (!Fast.Alive(map) || !map.IsOpen) return;
+        bool host = AtlasFrame.AmHost;
+        float now = AtlasFrame.Now;
+        bool cooling = now < (host ? _sabCooldownUntil : _waitUntil) || AtlasFrame.Critical || VanillaSabBlocks();
+        float rexLeft = host ? AtlasRex.CooldownLeft : _rexWaitUntil - now;
+        bool active = Trees.Count > 0 || AtlasParkWorld.EventActive || AtlasRex.Active || AtlasTicket.Active || AtlasRunaway.Active || AtlasSmoke.Active;
         foreach (var (b, r, kind) in MapButtons)
         {
-            if (r == null) continue;
-            bool active = Trees.Count > 0 || AtlasParkWorld.EventActive || AtlasRex.Active || AtlasTicket.Active || AtlasRunaway.Active || AtlasSmoke.Active;
+            if (!Fast.Alive(r)) continue;
             bool wait = cooling || (kind == SabRex && rexLeft > 0f);
-            r.color = active ? new Color(1f, 0.4f, 0.4f) : wait ? new Color(0.5f, 0.5f, 0.5f) : Color.white;
+            r.color = active ? Fast.Rgba(1f, 0.4f, 0.4f) : wait ? Fast.Rgba(0.5f, 0.5f, 0.5f) : Fast.White;
         }
     }
 
@@ -1070,10 +1108,16 @@ internal static class AtlasWorld
     [HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
     internal static void HudManager_Update_Postfix()
     {
-        if (!AtlasMuseumBuilder.Active || _root == null) return;
+        if (!AtlasMuseumBuilder.Active || !Fast.Alive(_root)) return;
+        AtlasFrame.InTick = true;
+        try { Ticks(); } finally { AtlasFrame.InTick = false; }
+    }
+
+    private static void Ticks()
+    {
         // Je Takt ein eigenes try: wirft ein frueher Takt, laufen die spaeteren (bis AtlasUse.Commit) trotzdem.
         // Lambdas ohne Capture (dt liegt im Feld _dt), damit pro Frame nichts allokiert wird.
-        _dt = Time.deltaTime;
+        _dt = AtlasFrame.Dt;
         Run("guard", () => AtlasBlockGuard.Track());
         Run("host", () => HostTick());
         Run("laser", () => LaserTick(_dt));
@@ -1130,5 +1174,7 @@ internal static class AtlasWorld
         if (world != null) { try { world.OnDestroy(); } catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} map world OnDestroy: {e.Message}"); } }
         _worldErrors = 0;
         Reset();
+        MapButtons.Clear();
+        AtlasFrame.Reset();
     }
 }

@@ -90,11 +90,11 @@ internal sealed class GaCableBrakeMechanic : IAtlasMechanic
             float shake = _shake[i] > 0f ? Mathf.Sin(_t * 80f) * 5f * _shake[i] : 0f;
             GaKit.Rotate(_lever[i], _ang[i] + shake);
             bool isNext = !Done && _next < N && _order[_next] == i;
-            Color c = _locked[i] ? GaKit.LampGo : isNext ? (blink ? GaKit.LampNext : new Color(0.6f, 0.5f, 0.2f)) : GaKit.LampOff;
+            Color c = _locked[i] ? GaKit.LampGo : isNext ? (blink ? GaKit.LampNext : Fast.Rgba(0.6f, 0.5f, 0.2f)) : GaKit.LampOff;
             if (_bad[i] > 0f) c = Color.Lerp(c, GaKit.LampBad, _bad[i]);
             _lamp[i].Color = c;
             float s = 1f + Mathf.Sin(Mathf.Clamp01(_pop[i]) * Mathf.PI) * 0.12f;
-            _open[i].transform.localScale = new Vector3(s, s, 1f);
+            _open[i].transform.localScale = Fast.V3(s, s, 1f);
         }
     }
 
@@ -115,7 +115,7 @@ internal sealed class GaCableBrakeMechanic : IAtlasMechanic
             {
                 if (_locked[i]) continue;
                 var tip = GaKit.LeverTip(Pivot(i), Len, _ang[i]);
-                if (Vector2.Distance(mouse, tip) > 0.55f && Vector2.Distance(mouse, GaKit.LeverTip(Pivot(i), Len * 0.6f, _ang[i])) > 0.35f) continue;
+                if (Fast.Dist(mouse, tip) > 0.55f && Fast.Dist(mouse, GaKit.LeverTip(Pivot(i), Len * 0.6f, _ang[i])) > 0.35f) continue;
                 if (_order[_next] != i)
                 {
                     // falscher Hebel: klemmt

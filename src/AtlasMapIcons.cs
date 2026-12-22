@@ -216,14 +216,14 @@ internal static class AtlasMapIcons
         e.IconKey = key;
         r.sprite = plaque;
         var c = r.color;
-        r.color = new Color(1f, 1f, 1f, c.a);
+        r.color = Fast.Rgba(1f, 1f, 1f, c.a);
         var pulse = icon.alphaPulse;
         if (pulse != null)
         {
             var b = pulse.baseColor;
             e.OrigBase = b;
             e.BaseSaved = true;
-            pulse.baseColor = new Color(1f, 1f, 1f, b.a);
+            pulse.baseColor = Fast.Rgba(1f, 1f, 1f, b.a);
         }
         SetStep(e, NextStep(task));
     }
@@ -307,16 +307,16 @@ internal static class AtlasMapIcons
         }
         var sr = e.Step;
         sr.gameObject.layer = icon.gameObject.layer;
-        sr.transform.localPosition = new Vector3(w * StepOffset, -w * StepOffset, -0.01f);
+        sr.transform.localPosition = Fast.V3(w * StepOffset, -w * StepOffset, -0.01f);
         sr.transform.localRotation = Quaternion.identity;
-        sr.transform.localScale = Vector3.one * (w * StepWidth);   // Ziffern-Sprite ist eine Einheit breit
+        sr.transform.localScale = Fast.One3 * (w * StepWidth);   // Ziffern-Sprite ist eine Einheit breit
         sr.sprite = StepSprite(n);
         if (r != null)
         {
             sr.sortingLayerID = r.sortingLayerID;
             sr.sortingOrder = r.sortingOrder + 1;
         }
-        sr.color = Color.white;
+        sr.color = Fast.White;
         sr.gameObject.SetActive(true);
     }
 
@@ -364,8 +364,8 @@ internal static class AtlasMapIcons
         string digits = n.ToString();
         var tex = new Texture2D(N, N, TextureFormat.RGBA32, false);
         var px = new Color32[N * N];
-        var fill = new Color(1f, 0.97f, 0.88f);
-        var dark = new Color(0.11f, 0.09f, 0.07f);
+        var fill = Fast.Rgba(1f, 0.97f, 0.88f);
+        var dark = Fast.Rgba(0.11f, 0.09f, 0.07f);
         // Ziffernfeld: 5 Zellen hoch, 3 Zellen je Ziffer plus 1 Zelle Abstand
         int cols = digits.Length * 4 - 1;
         float cell = Mathf.Min(1.0f / 5f, 1.25f / cols);       // in [-1, 1]
@@ -398,12 +398,12 @@ internal static class AtlasMapIcons
                 c.a = disc;
                 px[y * N + x] = c;
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.filterMode = FilterMode.Bilinear;
         tex.Apply(false, true);
         tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
-        var sprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+        var sprite = Sprite.Create(tex, new Rect(0, 0, N, N), Fast.V2(0.5f, 0.5f), N);
         sprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
         StepSprites[n] = sprite;
         return sprite;

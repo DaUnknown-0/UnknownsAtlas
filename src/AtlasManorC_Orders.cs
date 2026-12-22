@@ -148,32 +148,32 @@ internal sealed class WmOrdersMechanic : IAtlasMechanic
             if (_dragCup)
             {
                 _dragCup = false;
-                if (_stage == 0 && Vector2.Distance(_cupPos, Under) < 0.6f) { _cupPos = Under; _stage = 1; Prompt(); }
-                else if (_stage == 3 && MatchKit.In(_cupPos, Tray, new Vector2(1.1f, 0.6f))) Serve();
+                if (_stage == 0 && Fast.Dist(_cupPos, Under) < 0.6f) { _cupPos = Under; _stage = 1; Prompt(); }
+                else if (_stage == 3 && MatchKit.In(_cupPos, Tray, Fast.V2(1.1f, 0.6f))) Serve();
             }
             _holdLever = false;
         }
-        if (pressed && (_stage == 0 || _stage == 3) && Vector2.Distance(mouse, _cupPos) < 0.5f) { _dragCup = true; _grabOff = _cupPos - mouse; }
-        if (pressed && _stage == 1 && Vector2.Distance(mouse, Lever) < 0.45f) _holdLever = true;
+        if (pressed && (_stage == 0 || _stage == 3) && Fast.Dist(mouse, _cupPos) < 0.5f) { _dragCup = true; _grabOff = _cupPos - mouse; }
+        if (pressed && _stage == 1 && Fast.Dist(mouse, Lever) < 0.45f) _holdLever = true;
         if (pressed && _stage == 2)
             for (int i = 0; i < 3; i++)
             {
-                if (!MatchKit.In(mouse, TopAt[i], new Vector2(0.32f, 0.38f))) continue;
+                if (!MatchKit.In(mouse, TopAt[i], Fast.V2(0.32f, 0.38f))) continue;
                 if (i == _want[_done]) { _topping.On = true; SetTopping(i); _stage = 3; Prompt(); }
                 else { _errors++; _red = 1f; _jarShake = 1f; _wrongJar = i; _msg.text = AtlasTaskKit.T("NOT ON THE ORDER"); _hint = 1.1f; }
                 break;
             }
         if (_dragCup) _cupPos = mouse + _grabOff;
         else if (_stage == 0) _cupPos = Vector2.MoveTowards(_cupPos, Stack, dt * 8f);
-        else if (_stage == 3 && !MatchKit.In(_cupPos, Under, new Vector2(0.1f, 0.1f))) _cupPos = Vector2.MoveTowards(_cupPos, Under, dt * 8f);
+        else if (_stage == 3 && !MatchKit.In(_cupPos, Under, Fast.V2(0.1f, 0.1f))) _cupPos = Vector2.MoveTowards(_cupPos, Under, dt * 8f);
 
         bool filling = _stage == 1 && _holdLever && down;
         _leverK = Mathf.MoveTowards(_leverK, filling ? 1f : 0f, dt * 8f);
-        _lever.Pos = Lever + new Vector2(0f, -0.35f * _leverK);
+        _lever.Pos = Lever + Fast.V2(0f, -0.35f * _leverK);
         _stream.On = filling;
         if (filling)
         {
-            _stream.Arc(Spout, new Vector2(Spout.x + 0.02f, Under.y + LevelY(_level)), 0.03f, 0.012f, _t);
+            _stream.Arc(Spout, Fast.V2(Spout.x + 0.02f, Under.y + LevelY(_level)), 0.03f, 0.012f, _t);
             _level += FillRate * dt;
             if (_level > Line + Tol)
             {
@@ -188,16 +188,16 @@ internal sealed class WmOrdersMechanic : IAtlasMechanic
             if (Mathf.Abs(_level - Line) <= Tol) { _stage = 2; _steam.Rate = 3f; Prompt(); }
         }
         _fill.Range(0f, _level);
-        _cup.Pos = _cupPos + (_stage == 1 ? WmcKit.Shake(_red, _t, 0.05f) : Vector2.zero);
-        _steam.From = _cupPos + new Vector2(0f, 0.45f);
+        _cup.Pos = _cupPos + (_stage == 1 ? WmcKit.Shake(_red, _t, 0.05f) : Fast.Zero2);
+        _steam.From = _cupPos + Fast.V2(0f, 0.45f);
         if (_stage < 2) _steam.Rate = 0f;
-        for (int i = 0; i < 3; i++) _jars[i].Pos = TopAt[i] + (i == _wrongJar ? WmcKit.Shake(_jarShake, _t) : Vector2.zero);
+        for (int i = 0; i < 3; i++) _jars[i].Pos = TopAt[i] + (i == _wrongJar ? WmcKit.Shake(_jarShake, _t) : Fast.Zero2);
     }
 
     private void SetTopping(int i)
     {
         string f = WmcKit.Find($"task_orders_top{i}.png");
-        if (f != null && !_topping.Plain) _topping.R.sprite = AtlasAssets.TaskSprite(f, 100f, new Vector2(0.5f, 0.5f));
+        if (f != null && !_topping.Plain) _topping.R.sprite = AtlasAssets.TaskSprite(f, 100f, Fast.V2(0.5f, 0.5f));
         else _topping.R.color = TopC[i];
         _topping.Scale = 0.6f;
     }

@@ -29,16 +29,34 @@ namespace UnknownsAtlas;
 
 internal static class SabKit
 {
+    // Die Takte fragen dieselben drei, vier Systeme jeden Frame. Woerterbuch-Zugriff und TryCast sind je mehrere
+    // Engine-Aufrufe, darum gilt eine Antwort fuer dasselbe Schiff bis zu 30 Frames (falls eine Mod ein System
+    // austauscht); waehrend des Kartenbaus wird nie gemerkt.
+    private static readonly Dictionary<(SystemTypes, Type), (Il2CppSystem.Object Sys, int Stamp)> Known = new();
+    private static IntPtr _knownShip;
+
+    internal static void Forget() { Known.Clear(); _knownShip = IntPtr.Zero; }
+
     public static T Sys<T>(SystemTypes s) where T : Il2CppSystem.Object
     {
         try
         {
             var ship = ShipStatus.Instance;
-            if (ship == null || !ship.Systems.ContainsKey(s)) return null;
-            return ship.Systems[s].TryCast<T>();
+            if (!Fast.Alive(ship)) return null;
+            if (AtlasMuseumBuilder.Building) { Forget(); return Find<T>(ship, s); }
+            var ptr = ship.Pointer;
+            if (ptr != _knownShip) { Known.Clear(); _knownShip = ptr; }
+            var key = (s, typeof(T));
+            if (Known.TryGetValue(key, out var k) && AtlasFrame.Stamp - k.Stamp < 30) return (T)k.Sys;
+            var found = Find<T>(ship, s);
+            Known[key] = (found, AtlasFrame.Stamp);
+            return found;
         }
         catch { return null; }
     }
+
+    private static T Find<T>(ShipStatus ship, SystemTypes s) where T : Il2CppSystem.Object =>
+        ship.Systems.ContainsKey(s) ? ship.Systems[s].TryCast<T>() : null;
 
     public static void Send(SystemTypes s, int amount)
     {
@@ -122,22 +140,22 @@ internal sealed class HoldTrackMechanic : IAtlasMechanic
             for (int i = 0; i < _flames.Count; i++)
             {
                 float k = i == _active ? 1.25f + 0.15f * Mathf.Sin(_t * 18f) : 0.7f + 0.08f * Mathf.Sin(_t * 9f + i);
-                _flames[i].transform.localScale = Vector3.one * 2.2f * k;
-                _flames[i].color = i == _active ? Color.white : new Color(1f, 1f, 1f, 0.55f);
+                _flames[i].transform.localScale = Fast.One3 * 2.2f * k;
+                _flames[i].color = i == _active ? Fast.White : Fast.Rgba(1f, 1f, 1f, 0.55f);
             }
-            _cursor.localPosition = new Vector3(mouse.x, mouse.y, _cursor.localPosition.z);
-            MatchKit.Set(_hose, 0, new Vector2(3.4f, -2.4f), 4);
+            _cursor.localPosition = Fast.V3(mouse.x, mouse.y, _cursor.localPosition.z);
+            MatchKit.Set(_hose, 0, Fast.V2(3.4f, -2.4f), 4);
             MatchKit.Set(_hose, 1, mouse, 4);
             _hose.enabled = down;
-            onTarget = down && Vector2.Distance(mouse, (Vector2)_flames[_active].transform.localPosition + new Vector2(0f, 0.4f)) < 0.75f;
+            onTarget = down && Fast.Dist(mouse, (Vector2)_flames[_active].transform.localPosition + Fast.V2(0f, 0.4f)) < 0.75f;
         }
         else
         {
             // der Abdruck wandert auf einer Lissajous-Bahn ueber die Glasplatte
-            var p = _center + new Vector2(Mathf.Sin(_t * 0.9f) * 1.0f, Mathf.Sin(_t * 1.3f + 1f) * 1.2f);
-            _target.localPosition = new Vector3(p.x, p.y, _target.localPosition.z);
-            onTarget = down && Vector2.Distance(mouse, p) < 0.55f;
-            _targetR.color = onTarget ? new Color(0.5f, 1f, 0.6f) : new Color(1f, 1f, 1f, 0.9f);
+            var p = _center + Fast.V2(Mathf.Sin(_t * 0.9f) * 1.0f, Mathf.Sin(_t * 1.3f + 1f) * 1.2f);
+            _target.localPosition = Fast.V3(p.x, p.y, _target.localPosition.z);
+            onTarget = down && Fast.Dist(mouse, p) < 0.55f;
+            _targetR.color = onTarget ? Fast.Rgba(0.5f, 1f, 0.6f) : Fast.Rgba(1f, 1f, 1f, 0.9f);
         }
         // kurze Gnadenfrist, damit ein Zittern nicht sofort loslaesst
         _grace = onTarget ? 0.3f : _grace - dt;
@@ -202,14 +220,14 @@ internal sealed class KeypadMechanic : IAtlasMechanic
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _red = Mathf.Max(0f, _red - dt * 2f);
-        _displayR.color = Color.Lerp(Color.white, new Color(1f, 0.5f, 0.5f), _red);
+        _displayR.color = Color.Lerp(Fast.White, Fast.Rgba(1f, 0.5f, 0.5f), _red);
         _display.text = _typed.PadRight(5, '_');
         var sys = SabKit.Sys<LifeSuppSystemType>(SystemTypes.LifeSupp);
         if (sys != null && AtlasMinigame.DiagStep < 0 && (!sys.IsActive || sys.GetConsoleComplete(_console))) { Done = true; return; }
         if (Done || !pressed) return;
         foreach (var k in _keys)
         {
-            if (!MatchKit.In(mouse, k.P, new Vector2(0.36f, 0.36f))) continue;
+            if (!MatchKit.In(mouse, k.P, Fast.V2(0.36f, 0.36f))) continue;
             _typed += k.Digit;
             if (_typed.Length < 5) return;
             if (_typed == _code) { SabKit.Send(SystemTypes.LifeSupp, LifeSuppSystemType.AddUserOp | (_console & LifeSuppSystemType.ConsoleIdMask)); Done = true; }
@@ -272,16 +290,16 @@ internal sealed class ValvePlanMechanic : IAtlasMechanic
         for (int i = 0; i < 4; i++)
         {
             bool open = ((_have >> i) & 1) == 1, want = ((_want >> i) & 1) == 1;
-            _plan[i].color = want ? new Color(0.35f, 0.85f, 0.45f) : new Color(0.85f, 0.3f, 0.3f);
+            _plan[i].color = want ? Fast.Rgba(0.35f, 0.85f, 0.45f) : Fast.Rgba(0.85f, 0.3f, 0.3f);
             var t = _valves[i].T;
-            t.localEulerAngles = new Vector3(0, 0, Mathf.MoveTowardsAngle(t.localEulerAngles.z, open ? 90f : 0f, 500f * dt));
-            t.GetComponent<SpriteRenderer>().color = open ? new Color(0.7f, 1f, 0.7f) : Color.white;
+            t.localEulerAngles = Fast.V3(0, 0, Mathf.MoveTowardsAngle(t.localEulerAngles.z, open ? 90f : 0f, 500f * dt));
+            t.GetComponent<SpriteRenderer>().color = open ? Fast.Rgba(0.7f, 1f, 0.7f) : Fast.White;
         }
         var sys = SabKit.Sys<LifeSuppSystemType>(SystemTypes.LifeSupp);
         if (sys != null && AtlasMinigame.DiagStep < 0 && (!sys.IsActive || sys.GetConsoleComplete(_console))) { Done = true; return; }
         if (Done || !pressed) return;
         for (int i = 0; i < 4; i++)
-            if (Vector2.Distance(mouse, _valves[i].P) < 0.55f)
+            if (Fast.Dist(mouse, _valves[i].P) < 0.55f)
             {
                 _have ^= 1 << i;
                 if (_have == _want) { SabKit.Send(SystemTypes.LifeSupp, LifeSuppSystemType.AddUserOp | (_console & LifeSuppSystemType.ConsoleIdMask)); Done = true; }
@@ -379,7 +397,7 @@ internal sealed class SwitchesMechanic : IAtlasMechanic
             {
                 bool up = ((Actual >> i) & 1) == 1;
                 var t = _slots[i].Part.transform;
-                t.localEulerAngles = new Vector3(0, 0, Mathf.MoveTowardsAngle(t.localEulerAngles.z, up ? 0f : 180f, 900f * dt));
+                t.localEulerAngles = Fast.V3(0, 0, Mathf.MoveTowardsAngle(t.localEulerAngles.z, up ? 0f : 180f, 900f * dt));
             }
             else _slots[i].Part.sprite = ok ? _ok : _dead;
         }
@@ -387,7 +405,7 @@ internal sealed class SwitchesMechanic : IAtlasMechanic
         if (_wald)
         {
             // Schalter per Zug umlegen: hoch bzw. runter ziehen
-            if (pressed) { _drag = -1; for (int i = 0; i < N; i++) if (MatchKit.In(mouse, _slots[i].P, new Vector2(0.45f, 0.9f))) { _drag = i; _pressAt = mouse; } }
+            if (pressed) { _drag = -1; for (int i = 0; i < N; i++) if (MatchKit.In(mouse, _slots[i].P, Fast.V2(0.45f, 0.9f))) { _drag = i; _pressAt = mouse; } }
             if (_drag >= 0 && Mathf.Abs(mouse.y - _pressAt.y) > 0.45f)
             {
                 bool up = ((Actual >> _drag) & 1) == 1;
@@ -398,14 +416,14 @@ internal sealed class SwitchesMechanic : IAtlasMechanic
             return;
         }
         // Museum: Ersatzsicherung in eine dunkle Fassung ziehen
-        if (pressed && Vector2.Distance(mouse, _spare.localPosition) < 0.55f) _dragSpare = true;
+        if (pressed && Fast.Dist(mouse, _spare.localPosition) < 0.55f) _dragSpare = true;
         if (!_dragSpare) return;
-        _spare.localPosition = new Vector3(mouse.x, mouse.y, _spare.localPosition.z);
+        _spare.localPosition = Fast.V3(mouse.x, mouse.y, _spare.localPosition.z);
         if (down) return;
         _dragSpare = false;
         for (int i = 0; i < N; i++)
-            if (((wrong >> i) & 1) == 1 && Vector2.Distance(mouse, _slots[i].P) < 0.55f) Toggle(i);
-        _spare.localPosition = new Vector3(_spareHome.x, _spareHome.y, _spare.localPosition.z);
+            if (((wrong >> i) & 1) == 1 && Fast.Dist(mouse, _slots[i].P) < 0.55f) Toggle(i);
+        _spare.localPosition = Fast.V3(_spareHome.x, _spareHome.y, _spare.localPosition.z);
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)
@@ -487,21 +505,21 @@ internal sealed class TuneMechanic : IAtlasMechanic
         if (sys != null && AtlasMinigame.DiagStep < 0 && !sys.IsActive) { Done = true; return; }
         _a.Tick(mouse, down, pressed); _b.Tick(mouse, down, pressed);
         _ea += _a.Delta / 360f; _eb += _b.Delta / 360f;
-        _knobA.localEulerAngles += new Vector3(0, 0, _a.Delta);
-        _knobB.localEulerAngles += new Vector3(0, 0, _b.Delta);
+        _knobA.localEulerAngles += Fast.V3(0, 0, _a.Delta);
+        _knobB.localEulerAngles += Fast.V3(0, 0, _b.Delta);
         float q = Progress;
         if (_wald)
         {
-            _dish.localEulerAngles = new Vector3(0, 0, _ea * 60f);
+            _dish.localEulerAngles = Fast.V3(0, 0, _ea * 60f);
             int bars = Mathf.Clamp(Mathf.RoundToInt(q * 5f), 0, 5);
             _bars.text = AtlasTaskKit.T("SIGNAL") + " " + new string('|', bars) + new string('.', 5 - bars);
         }
         else
         {
             // Bild rollt und rauscht, bis beide Regler stimmen
-            _static.color = new Color(1f, 1f, 1f, Mathf.Clamp01(1.05f - q) * 0.95f);
-            _static.transform.localPosition = new Vector3(-1.1f + Random.Range(-0.02f, 0.02f), 0.15f + Random.Range(-0.05f, 0.05f), _static.transform.localPosition.z);
-            _picture.localPosition = new Vector3(-1.1f + _ea * 0.4f, 0.15f + Mathf.Repeat(Time.time * _eb * 2f, 0.6f) - 0.3f * Mathf.Sign(_eb) * Mathf.Min(1f, Mathf.Abs(_eb) * 3f), _picture.localPosition.z);
+            _static.color = Fast.Rgba(1f, 1f, 1f, Mathf.Clamp01(1.05f - q) * 0.95f);
+            _static.transform.localPosition = Fast.V3(-1.1f + Random.Range(-0.02f, 0.02f), 0.15f + Random.Range(-0.05f, 0.05f), _static.transform.localPosition.z);
+            _picture.localPosition = Fast.V3(-1.1f + _ea * 0.4f, 0.15f + Mathf.Repeat(Time.time * _eb * 2f, 0.6f) - 0.3f * Mathf.Sign(_eb) * Mathf.Min(1f, Mathf.Abs(_eb) * 3f), _picture.localPosition.z);
         }
         if (Done) return;
         _hold = Mathf.Abs(_ea) < 0.06f && Mathf.Abs(_eb) < 0.06f ? _hold + dt : 0f;
@@ -547,7 +565,7 @@ internal sealed class SawMechanic : IAtlasMechanic
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
-        if (pressed && Vector2.Distance(mouse, _saw.localPosition) < 1.6f) { _grab = true; _lastX = mouse.x; }
+        if (pressed && Fast.Dist(mouse, _saw.localPosition) < 1.6f) { _grab = true; _lastX = mouse.x; }
         if (!down) _grab = false;
         if (_grab && !Done)
         {
@@ -556,10 +574,10 @@ internal sealed class SawMechanic : IAtlasMechanic
             _done += Mathf.Abs(dx);
             var p = _saw.localPosition;
             float depth = Mathf.Min(1f, _done / Need) * 0.55f;
-            _saw.localPosition = new Vector3(Mathf.Clamp(mouse.x, -1.4f, 2.2f), 0.1f - depth, p.z);
+            _saw.localPosition = Fast.V3(Mathf.Clamp(mouse.x, -1.4f, 2.2f), 0.1f - depth, p.z);
             float h = Mathf.Max(0.01f, depth * 0.9f);
-            _cut.transform.localScale = new Vector3(0.08f / 0.16f, h / 0.16f, 1f);
-            _cut.transform.localPosition = new Vector3(0.4f, -0.2f - h / 2f, _cut.transform.localPosition.z);
+            _cut.transform.localScale = Fast.V3(0.08f / 0.16f, h / 0.16f, 1f);
+            _cut.transform.localPosition = Fast.V3(0.4f, -0.2f - h / 2f, _cut.transform.localPosition.z);
             if (_done >= Need) Done = true;
         }
     }

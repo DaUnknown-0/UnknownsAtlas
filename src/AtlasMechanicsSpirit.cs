@@ -56,14 +56,14 @@ internal sealed class SpiritMechanic : IAtlasMechanic
     private void Light(Vector2 p, Transform root)
     {
         var g = AtlasTaskKit.Sprite(root, "task_spirit_glow.png", 100f, p, 1);
-        g.color = new Color(0.55f, 0.95f, 0.85f, 0.75f);
+        g.color = Fast.Rgba(0.55f, 0.95f, 0.85f, 0.75f);
         _glows.Add(g);
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _red = Mathf.Max(0f, _red - dt * 2.5f);
-        _planchette.color = Color.Lerp(new Color(1f, 1f, 1f, 0.85f), new Color(1f, 0.4f, 0.4f, 0.95f), _red);
+        _planchette.color = Color.Lerp(Fast.Rgba(1f, 1f, 1f, 0.85f), Fast.Rgba(1f, 0.4f, 0.4f, 0.95f), _red);
         if (_watching)
         {
             // das Brett buchstabiert: je Buchstabe ShowSecs leuchten, GapSecs Pause
@@ -75,13 +75,13 @@ internal sealed class SpiritMechanic : IAtlasMechanic
             {
                 _watching = false;
                 AtlasPlugin.Logger.LogInfo($"[Atlas/Task] spirit: word shown ({_word}), now repeat");
-                _showGlow.color = new Color(0.6f, 0.95f, 0.9f, 0f);
+                _showGlow.color = Fast.Rgba(0.6f, 0.95f, 0.9f, 0f);
                 return;
             }
             var p = _pos[_word[idx]];
-            _showGlow.transform.localPosition = new Vector3(p.x, p.y, -0.02f);
+            _showGlow.transform.localPosition = Fast.V3(p.x, p.y, -0.02f);
             float a = phase < ShowSecs ? Mathf.Sin(Mathf.Clamp01(phase / ShowSecs) * Mathf.PI) : 0f;
-            _showGlow.color = new Color(0.6f, 0.95f, 0.9f, 0.85f * a);
+            _showGlow.color = Fast.Rgba(0.6f, 0.95f, 0.9f, 0.85f * a);
             _shown = idx;
             return;
         }
@@ -90,13 +90,13 @@ internal sealed class SpiritMechanic : IAtlasMechanic
         {
             var cur = (Vector2)_planchette.transform.localPosition;
             var to = Vector2.Lerp(cur, mouse, Mathf.Clamp01(dt * 14f));
-            _planchette.transform.localPosition = new Vector3(to.x, to.y, -0.05f);
+            _planchette.transform.localPosition = Fast.V3(to.x, to.y, -0.05f);
         }
         var at = (Vector2)_planchette.transform.localPosition;
         if (_next < _word.Length)
         {
             char want = _word[_next];
-            if (Vector2.Distance(at, _pos[want]) < Hit)
+            if (Fast.Dist(at, _pos[want]) < Hit)
             {
                 Light(_pos[want], _planchette.transform.parent);
                 _next++;
@@ -107,7 +107,7 @@ internal sealed class SpiritMechanic : IAtlasMechanic
             // ein anderer Buchstabe unter dem Fenster: kurz Zeit zum Weiterziehen, dann zurueck auf Anfang
             bool other = false;
             foreach (var kv in _pos)
-                if (kv.Key != want && Vector2.Distance(at, kv.Value) < Hit * 0.8f && _word.IndexOf(kv.Key) >= _next) { other = true; break; }
+                if (kv.Key != want && Fast.Dist(at, kv.Value) < Hit * 0.8f && _word.IndexOf(kv.Key) >= _next) { other = true; break; }
             _wrong = other ? _wrong + dt : 0f;
             if (_wrong > 0.3f)
             {
@@ -119,7 +119,7 @@ internal sealed class SpiritMechanic : IAtlasMechanic
             }
             return;
         }
-        if (Vector2.Distance(at, Goodbye) < Hit + 0.1f)
+        if (Fast.Dist(at, Goodbye) < Hit + 0.1f)
         {
             Light(Goodbye, _planchette.transform.parent);
             Done = true;

@@ -37,14 +37,14 @@ internal sealed class TombMechanic : IAtlasMechanic
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
-        AtlasTaskKit.Sprite(root, "task_museum_panel.png", 100f, Vector2.zero, 0);
+        AtlasTaskKit.Sprite(root, "task_museum_panel.png", 100f, Fast.Zero2, 0);
         for (int i = 0; i < 3; i++)
         {
             _rings[i] = AtlasTaskKit.Sprite(root, $"task_tomb_ring{i}.png", 100f, C, 1 + i).transform;
-            _rings[i].localScale = Vector3.one * Scale;
+            _rings[i].localScale = Fast.One3 * Scale;
         }
-        AtlasTaskKit.Sprite(root, "task_tomb_center.png", 100f, C, 4).transform.localScale = Vector3.one * Scale;
-        AtlasTaskKit.Sprite(root, "task_tomb_marker.png", 100f, C + new Vector2(0f, 2.25f), 5).transform.localScale = Vector3.one * 0.7f;
+        AtlasTaskKit.Sprite(root, "task_tomb_center.png", 100f, C, 4).transform.localScale = Fast.One3 * Scale;
+        AtlasTaskKit.Sprite(root, "task_tomb_marker.png", 100f, C + Fast.V2(0f, 2.25f), 5).transform.localScale = Fast.One3 * 0.7f;
         do { for (int i = 0; i < 3; i++) _pos[i] = Random.Range(0, 8); } while (_pos[0] + _pos[1] + _pos[2] < 6);
         for (int i = 0; i < 3; i++) _shown[i] = -_pos[i] * 45f;
     }
@@ -61,13 +61,13 @@ internal sealed class TombMechanic : IAtlasMechanic
         for (int i = 0; i < 3; i++)
         {
             _shown[i] = Mathf.MoveTowardsAngle(_shown[i], -_pos[i] * 45f, 360f * dt);
-            _rings[i].localEulerAngles = new Vector3(0, 0, _shown[i]);
-            _rings[i].GetComponent<SpriteRenderer>().color = _pos[i] == 0 ? new Color(1f, 0.95f, 0.75f) : Color.white;
+            _rings[i].localEulerAngles = Fast.V3(0, 0, _shown[i]);
+            _rings[i].GetComponent<SpriteRenderer>().color = _pos[i] == 0 ? Fast.Rgba(1f, 0.95f, 0.75f) : Fast.White;
         }
         if (Done) return;
         if (pressed)
         {
-            float d = Vector2.Distance(mouse, C);
+            float d = Fast.Dist(mouse, C);
             for (int i = 0; i < 3; i++) if (d >= Bands[i].r0 && d <= Bands[i].r1) Click(i);
         }
         if (_pos[0] == 0 && _pos[1] == 0 && _pos[2] == 0) Done = true;
@@ -110,17 +110,17 @@ internal sealed class ProjectorMechanic : IAtlasMechanic
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
-        AtlasTaskKit.Sprite(root, "task_steel_panel.png", 100f, Vector2.zero, 0);
-        AtlasTaskKit.Sprite(root, "task_sky.png", 100f, Sky, 1).transform.localScale = Vector3.one * 1.05f;
+        AtlasTaskKit.Sprite(root, "task_steel_panel.png", 100f, Fast.Zero2, 0);
+        AtlasTaskKit.Sprite(root, "task_sky.png", 100f, Sky, 1).transform.localScale = Fast.One3 * 1.05f;
         _ghostR = AtlasTaskKit.Sprite(root, "task_sky.png", 100f, Sky, 2);
         _ghost = _ghostR.transform;
-        _ghost.localScale = Vector3.one * 1.05f;
+        _ghost.localScale = Fast.One3 * 1.05f;
         _coarseT = AtlasTaskKit.Sprite(root, "task_focus_ring.png", 100f, Coarse, 2).transform;
-        _coarseT.localScale = Vector3.one * 0.72f;
+        _coarseT.localScale = Fast.One3 * 0.72f;
         _fineT = AtlasTaskKit.Sprite(root, "task_focus_ring.png", 100f, Fine, 2).transform;
-        _fineT.localScale = Vector3.one * 0.5f;
-        MatchKit.Text(root, Coarse + new Vector2(0f, 0.02f), "COARSE", 1.6f, Color.white, 3);
-        MatchKit.Text(root, Fine + new Vector2(0f, 0.02f), "FINE", 1.4f, Color.white, 3);
+        _fineT.localScale = Fast.One3 * 0.5f;
+        MatchKit.Text(root, Coarse + Fast.V2(0f, 0.02f), "COARSE", 1.6f, Fast.White, 3);
+        MatchKit.Text(root, Fine + Fast.V2(0f, 0.02f), "FINE", 1.4f, Fast.White, 3);
         _coarse = new Rotary(Coarse, 0.45f, 0.95f);
         _fine = new Rotary(Fine, 0.25f, 0.7f);
         _err = (Random.value < 0.5f ? -1f : 1f) * Random.Range(0.55f, 1f);
@@ -133,12 +133,12 @@ internal sealed class ProjectorMechanic : IAtlasMechanic
         if (!Done)
         {
             _err += _coarse.Delta / 360f + _fine.Delta / 1440f;
-            _coarseT.localEulerAngles += new Vector3(0, 0, _coarse.Delta);
-            _fineT.localEulerAngles += new Vector3(0, 0, _fine.Delta);
+            _coarseT.localEulerAngles += Fast.V3(0, 0, _coarse.Delta);
+            _fineT.localEulerAngles += Fast.V3(0, 0, _fine.Delta);
         }
         // Unschaerfe = versetzte Doppelbelichtung
-        _ghost.localPosition = new Vector3(Sky.x + _err * 0.55f, Sky.y + _err * 0.2f, _ghost.localPosition.z);
-        _ghostR.color = new Color(1f, 1f, 1f, Mathf.Clamp01(Mathf.Abs(_err) * 3f) * 0.55f);
+        _ghost.localPosition = Fast.V3(Sky.x + _err * 0.55f, Sky.y + _err * 0.2f, _ghost.localPosition.z);
+        _ghostR.color = Fast.Rgba(1f, 1f, 1f, Mathf.Clamp01(Mathf.Abs(_err) * 3f) * 0.55f);
         if (Done) return;
         _hold = Mathf.Abs(_err) < 0.04f ? _hold + dt : 0f;
         if (_hold > 0.35f) Done = true;
@@ -176,23 +176,23 @@ internal sealed class HieroMechanic : IAtlasMechanic
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
-        AtlasTaskKit.Sprite(root, "task_museum_panel.png", 100f, Vector2.zero, 0);
+        AtlasTaskKit.Sprite(root, "task_museum_panel.png", 100f, Fast.Zero2, 0);
         var perm = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
         for (int i = 9; i > 0; i--) { int j = Random.Range(0, i + 1); (perm[i], perm[j]) = (perm[j], perm[i]); }
         for (int i = 0; i < 10; i++) _order[i] = perm[i];
         // Legende oben: die Reihenfolge
-        MatchKit.Box(root, new Vector2(0f, 1.85f), new Vector2(6.1f, 0.72f), new Color(0.87f, 0.77f, 0.55f), 1);
+        MatchKit.Box(root, Fast.V2(0f, 1.85f), Fast.V2(6.1f, 0.72f), Fast.Rgba(0.87f, 0.77f, 0.55f), 1);
         for (int i = 0; i < 10; i++)
         {
-            var g = AtlasTaskKit.Sprite(root, $"task_glyph{_order[i]}.png", 100f, new Vector2(-2.7f + i * 0.6f, 1.85f), 2);
-            g.transform.localScale = Vector3.one * 0.62f;
+            var g = AtlasTaskKit.Sprite(root, $"task_glyph{_order[i]}.png", 100f, Fast.V2(-2.7f + i * 0.6f, 1.85f), 2);
+            g.transform.localScale = Fast.One3 * 0.62f;
             _legend.Add(g);
         }
         // Kartuschen: gleiche Zeichen, andere Anordnung
         for (int i = 9; i > 0; i--) { int j = Random.Range(0, i + 1); (perm[i], perm[j]) = (perm[j], perm[i]); }
         for (int i = 0; i < 10; i++)
         {
-            var p = new Vector2(-2.4f + (i % 5) * 1.2f, 0.45f - (i / 5) * 1.75f);
+            var p = Fast.V2(-2.4f + (i % 5) * 1.2f, 0.45f - (i / 5) * 1.75f);
             var r = AtlasTaskKit.Sprite(root, "task_cartouche.png", 100f, p, 2);
             AtlasTaskKit.Sprite(root, $"task_glyph{perm[i]}.png", 100f, p, 3);
             _buttons.Add((p, perm[i], r));
@@ -205,14 +205,14 @@ internal sealed class HieroMechanic : IAtlasMechanic
         for (int i = 0; i < _buttons.Count; i++)
         {
             int idx = Array.IndexOf(_order, _buttons[i].Glyph);
-            var baseC = idx < _next ? new Color(1f, 0.85f, 0.35f) : Color.white;
-            _buttons[i].R.color = Color.Lerp(baseC, new Color(1f, 0.45f, 0.45f), _red);
+            var baseC = idx < _next ? Fast.Rgba(1f, 0.85f, 0.35f) : Fast.White;
+            _buttons[i].R.color = Color.Lerp(baseC, Fast.Rgba(1f, 0.45f, 0.45f), _red);
         }
-        for (int i = 0; i < _legend.Count; i++) _legend[i].color = i < _next ? new Color(0.75f, 0.45f, 0.1f) : Color.black;
+        for (int i = 0; i < _legend.Count; i++) _legend[i].color = i < _next ? Fast.Rgba(0.75f, 0.45f, 0.1f) : Color.black;
         if (Done || !pressed) return;
         foreach (var b in _buttons)
         {
-            if (!MatchKit.In(mouse, b.P, new Vector2(0.5f, 0.72f))) continue;
+            if (!MatchKit.In(mouse, b.P, Fast.V2(0.5f, 0.72f))) continue;
             if (b.Glyph == _order[_next]) { if (++_next >= 10) Done = true; }
             else if (Array.IndexOf(_order, b.Glyph) >= _next) { _next = 0; _red = 1f; Errors++; }   // falsch: alles zurueck
         }
@@ -255,28 +255,28 @@ internal sealed class VaultMechanic : IAtlasMechanic
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
-        AtlasTaskKit.Sprite(root, "task_steel_panel.png", 100f, Vector2.zero, 0);
+        AtlasTaskKit.Sprite(root, "task_steel_panel.png", 100f, Fast.Zero2, 0);
         for (int r = 0; r < Rows; r++)
             for (int c = 0; c < Cols; c++)
-                MatchKit.Box(root, P(r, c), new Vector2(Cell - 0.06f, Cell - 0.06f), new Color(0.2f, 0.22f, 0.27f), 1);
+                MatchKit.Box(root, P(r, c), Fast.V2(Cell - 0.06f, Cell - 0.06f), Fast.Rgba(0.2f, 0.22f, 0.27f), 1);
         Generate();
-        AtlasTaskKit.Sprite(root, "task_emitter.png", 100f, P(_row0, 0) + new Vector2(-Cell * 1.05f, 0f), 3).transform.localScale = Vector3.one * 0.8f;
-        _on = AtlasAssets.TaskSprite("task_lamp_on.png", 100f, new Vector2(0.5f, 0.5f));
-        _off = AtlasAssets.TaskSprite("task_lamp_off.png", 100f, new Vector2(0.5f, 0.5f));
+        AtlasTaskKit.Sprite(root, "task_emitter.png", 100f, P(_row0, 0) + Fast.V2(-Cell * 1.05f, 0f), 3).transform.localScale = Fast.One3 * 0.8f;
+        _on = AtlasAssets.TaskSprite("task_lamp_on.png", 100f, Fast.V2(0.5f, 0.5f));
+        _off = AtlasAssets.TaskSprite("task_lamp_off.png", 100f, Fast.V2(0.5f, 0.5f));
         foreach (var (r, c) in _recvCells)
         {
             var s = AtlasTaskKit.Sprite(root, "task_lamp_off.png", 100f, P(r, c), 3);
-            s.transform.localScale = Vector3.one * 0.6f;
+            s.transform.localScale = Fast.One3 * 0.6f;
             _recv.Add((r, c, s));
         }
         foreach (var kv in _mirror)
         {
             var t = AtlasTaskKit.Sprite(root, "task_mirror.png", 100f, P(kv.Key.Item1, kv.Key.Item2), 4).transform;
-            t.localScale = Vector3.one * 0.8f;
+            t.localScale = Fast.One3 * 0.8f;
             _mirrorT[kv.Key] = t;
         }
         // Museum: roter Laser; Park: warmer Scheinwerferstrahl
-        _beam = MatchKit.Line(root, ctx.Map == "park" ? new Color(1f, 0.88f, 0.45f, 0.9f) : new Color(1f, 0.2f, 0.2f, 0.9f),
+        _beam = MatchKit.Line(root, ctx.Map == "park" ? Fast.Rgba(1f, 0.88f, 0.45f, 0.9f) : Fast.Rgba(1f, 0.2f, 0.2f, 0.9f),
                               ctx.Map == "park" ? 0.11f : 0.07f, 5, 16);
         Trace();
     }
@@ -329,12 +329,12 @@ internal sealed class VaultMechanic : IAtlasMechanic
 
     private void Trace()
     {
-        var pts = new List<Vector2> { P(_row0, 0) + new Vector2(-Cell * 0.7f, 0f) };
+        var pts = new List<Vector2> { P(_row0, 0) + Fast.V2(-Cell * 0.7f, 0f) };
         var lit = new HashSet<(int, int)>();
         int r = _row0, c = 0, dr = 0, dc = 1;
         for (int step = 0; step < 40; step++)
         {
-            if (r < 0 || r >= Rows || c < 0 || c >= Cols) { pts.Add(P(r - dr, c - dc) + new Vector2(dc, -dr) * Cell * 0.5f); break; }
+            if (r < 0 || r >= Rows || c < 0 || c >= Cols) { pts.Add(P(r - dr, c - dc) + Fast.V2(dc, -dr) * Cell * 0.5f); break; }
             lit.Add((r, c));
             if (_mirror.TryGetValue((r, c), out bool slash))
             {
@@ -348,14 +348,14 @@ internal sealed class VaultMechanic : IAtlasMechanic
         for (int i = 0; i < pts.Count; i++) MatchKit.Set(_beam, i, pts[i], 5);
         _hit = 0;
         foreach (var (rr, cc, R) in _recv) { bool on = lit.Contains((rr, cc)); R.sprite = on ? _on : _off; if (on) _hit++; }
-        foreach (var kv in _mirrorT) kv.Value.localEulerAngles = new Vector3(0, 0, _mirror[kv.Key] ? 0f : 90f);
+        foreach (var kv in _mirrorT) kv.Value.localEulerAngles = Fast.V3(0, 0, _mirror[kv.Key] ? 0f : 90f);
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         if (Done || !pressed) return;
         foreach (var k in new List<(int, int)>(_mirror.Keys))
-            if (MatchKit.In(mouse, P(k.Item1, k.Item2), new Vector2(Cell / 2f, Cell / 2f)))
+            if (MatchKit.In(mouse, P(k.Item1, k.Item2), Fast.V2(Cell / 2f, Cell / 2f)))
             {
                 _mirror[k] = !_mirror[k];
                 Trace();
@@ -395,28 +395,28 @@ internal sealed class ValvesMechanic : IAtlasMechanic
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
-        AtlasTaskKit.Sprite(root, "task_wald_panel.png", 100f, Vector2.zero, 0);
-        AtlasTaskKit.Sprite(root, "task_pipes.png", 100f, Vector2.zero, 1);
+        AtlasTaskKit.Sprite(root, "task_wald_panel.png", 100f, Fast.Zero2, 0);
+        AtlasTaskKit.Sprite(root, "task_pipes.png", 100f, Fast.Zero2, 1);
         var nums = new List<int> { 1, 2, 3, 4, 5 };
         for (int i = 4; i > 0; i--) { int j = Random.Range(0, i + 1); (nums[i], nums[j]) = (nums[j], nums[i]); }
         (float x, float y)[] px = { (130, 150), (250, 330), (370, 150), (490, 330), (610, 150) };
         for (int i = 0; i < 5; i++)
         {
-            var p = new Vector2((px[i].x - 360f) / 100f, (260f - px[i].y) / 100f);
+            var p = Fast.V2((px[i].x - 360f) / 100f, (260f - px[i].y) / 100f);
             var t = AtlasTaskKit.Sprite(root, "task_valve.png", 100f, p, 2).transform;
-            t.localScale = Vector3.one * 0.85f;
-            MatchKit.Box(root, p + new Vector2(0f, 0.95f), new Vector2(0.5f, 0.42f), new Color(0.95f, 0.92f, 0.8f), 3);
-            MatchKit.Text(root, p + new Vector2(0f, 0.93f), nums[i].ToString(), 2.6f, Color.black, 4);
+            t.localScale = Fast.One3 * 0.85f;
+            MatchKit.Box(root, p + Fast.V2(0f, 0.95f), Fast.V2(0.5f, 0.42f), Fast.Rgba(0.95f, 0.92f, 0.8f), 3);
+            MatchKit.Text(root, p + Fast.V2(0f, 0.93f), nums[i].ToString(), 2.6f, Color.black, 4);
             _valves.Add((p, nums[i], t, new Rotary(p, 0.15f, 0.8f)));
         }
-        _steam = AtlasTaskKit.Sprite(root, "task_steam.png", 100f, Vector2.zero, 6);
-        _steam.color = new Color(1, 1, 1, 0);
+        _steam = AtlasTaskKit.Sprite(root, "task_steam.png", 100f, Fast.Zero2, 6);
+        _steam.color = Fast.Rgba(1, 1, 1, 0);
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _steamA = Mathf.Max(0f, _steamA - dt * 1.5f);
-        _steam.color = new Color(1, 1, 1, _steamA);
+        _steam.color = Fast.Rgba(1, 1, 1, _steamA);
         for (int i = 0; i < _valves.Count; i++)
         {
             var v = _valves[i];
@@ -438,15 +438,15 @@ internal sealed class ValvesMechanic : IAtlasMechanic
                         _next = 0;
                         Array.Clear(_turn, 0, _turn.Length);
                         // alle Raeder sichtbar wieder zu
-                        foreach (var w in _valves) w.T.localEulerAngles = Vector3.zero;
-                        _steam.transform.localPosition = new Vector3(v.P.x, v.P.y + 0.6f, _steam.transform.localPosition.z);
+                        foreach (var w in _valves) w.T.localEulerAngles = Fast.Zero3;
+                        _steam.transform.localPosition = Fast.V3(v.P.x, v.P.y + 0.6f, _steam.transform.localPosition.z);
                         _steamA = 1f;
                     }
                 }
                 continue;
             }
             _turn[i] += d;
-            v.T.localEulerAngles = new Vector3(0, 0, _turn[i]);
+            v.T.localEulerAngles = Fast.V3(0, 0, _turn[i]);
             if (_turn[i] >= Need) { _next++; if (_next >= 5) Done = true; }
         }
         // Kleine Streifer an falschen Raedern bauen sich nach 1 s Ruhe wieder ab, statt sich ueber den
@@ -455,7 +455,7 @@ internal sealed class ValvesMechanic : IAtlasMechanic
             if (_valves[i].Num - 1 > _next && _turn[i] > 0f && Time.time - _lastMove[i] > 1f)
                 _turn[i] = Mathf.Max(0f, _turn[i] - dt * 40f);
         for (int i = 0; i < _valves.Count; i++)
-            _valves[i].T.GetComponent<SpriteRenderer>().color = _valves[i].Num - 1 < _next ? new Color(0.6f, 1f, 0.6f) : Color.white;
+            _valves[i].T.GetComponent<SpriteRenderer>().color = _valves[i].Num - 1 < _next ? Fast.Rgba(0.6f, 1f, 0.6f) : Fast.White;
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)
@@ -494,22 +494,22 @@ internal sealed class SpliceMechanic : IAtlasMechanic
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
-        AtlasTaskKit.Sprite(root, "task_steel_panel.png", 100f, Vector2.zero, 0);
+        AtlasTaskKit.Sprite(root, "task_steel_panel.png", 100f, Fast.Zero2, 0);
         // je Schritt andere Farben
         int off = ctx.Step % Palette.Length;
         var idx = new[] { off, (off + 1) % Palette.Length, (off + 3) % Palette.Length };
         var cols = new[] { Palette[idx[0]], Palette[idx[1]], Palette[idx[2]] };
         // Farbenblind-Symbol je Palettenfarbe: dieselbe Farbe traegt immer dieselbe Form
-        var ink = new Color(0.08f, 0.08f, 0.1f, 0.9f);
+        var ink = Fast.Rgba(0.08f, 0.08f, 0.1f, 0.9f);
         var order = new List<int> { 0, 1, 2 };
         for (int i = 2; i > 0; i--) { int j = Random.Range(0, i + 1); (order[i], order[j]) = (order[j], order[i]); }
         for (int i = 0; i < 3; i++)
         {
-            var cp = new Vector2(2.1f, 1.3f - i * 1.3f);
+            var cp = Fast.V2(2.1f, 1.3f - i * 1.3f);
             AtlasTaskKit.Sprite(root, "task_clamp.png", 100f, cp, 2);
-            MatchKit.Box(root, cp + new Vector2(0.72f, 0f), new Vector2(0.3f, 0.8f), cols[order[i]], 2);
-            MatchKit.Symbol(root, cp + new Vector2(0.72f, 0f), idx[order[i]], 0.24f, ink, 3);
-            var screw = AtlasTaskKit.Sprite(root, "task_screw.png", 100f, cp + new Vector2(0f, 0f), 6).transform;
+            MatchKit.Box(root, cp + Fast.V2(0.72f, 0f), Fast.V2(0.3f, 0.8f), cols[order[i]], 2);
+            MatchKit.Symbol(root, cp + Fast.V2(0.72f, 0f), idx[order[i]], 0.24f, ink, 3);
+            var screw = AtlasTaskKit.Sprite(root, "task_screw.png", 100f, cp + Fast.V2(0f, 0f), 6).transform;
             screw.gameObject.SetActive(false);
             _hints[i] = AtlasTaskKit.Sprite(root, "task_turn_hint.png", 100f, cp, 7);
             _hints[i].gameObject.SetActive(false);
@@ -517,14 +517,14 @@ internal sealed class SpliceMechanic : IAtlasMechanic
         }
         for (int i = 0; i < 3; i++)
         {
-            var home = new Vector2(-2.2f, 1.3f - i * 1.3f);
+            var home = Fast.V2(-2.2f, 1.3f - i * 1.3f);
             var wire = MatchKit.Line(root, cols[i], 0.14f, 3);
             var end = AtlasTaskKit.Sprite(root, "task_wire_end.png", 100f, home, 5);
             end.color = cols[i];
-            MatchKit.Symbol(end.transform, Vector2.zero, idx[i], 0.26f, ink, 6);
+            MatchKit.Symbol(end.transform, Fast.Zero2, idx[i], 0.26f, ink, 6);
             int clamp = _clamps.FindIndex(c => c.Col == cols[i]);
             _wires.Add((home, cols[i], end.transform, wire, clamp));
-            MatchKit.Set(wire, 0, new Vector2(AnchorX, home.y), 3);
+            MatchKit.Set(wire, 0, Fast.V2(AnchorX, home.y), 3);
             MatchKit.Set(wire, 1, home, 3);
         }
     }
@@ -534,27 +534,27 @@ internal sealed class SpliceMechanic : IAtlasMechanic
         if (Done) return;
         if (pressed && _drag < 0)
             for (int i = 0; i < 3; i++)
-                if (!_attached[i] && Vector2.Distance(mouse, _wires[i].End.localPosition) < 0.45f) _drag = i;
+                if (!_attached[i] && Fast.Dist(mouse, _wires[i].End.localPosition) < 0.45f) _drag = i;
         if (_drag >= 0)
         {
             var w = _wires[_drag];
-            w.End.localPosition = new Vector3(mouse.x, mouse.y, w.End.localPosition.z);
+            w.End.localPosition = Fast.V3(mouse.x, mouse.y, w.End.localPosition.z);
             MatchKit.Set(w.Wire, 1, mouse, 3);
             if (!down)
             {
                 var cl = _clamps[w.Clamp];
-                if (Vector2.Distance(mouse, cl.P) < 0.6f)
+                if (Fast.Dist(mouse, cl.P) < 0.6f)
                 {
                     _attached[_drag] = true;
-                    var tip = cl.P + new Vector2(-0.45f, 0f);
-                    w.End.localPosition = new Vector3(tip.x, tip.y, w.End.localPosition.z);
+                    var tip = cl.P + Fast.V2(-0.45f, 0f);
+                    w.End.localPosition = Fast.V3(tip.x, tip.y, w.End.localPosition.z);
                     MatchKit.Set(w.Wire, 1, tip, 3);
                     cl.Screw.gameObject.SetActive(true);
                     _hints[w.Clamp].gameObject.SetActive(true);
                 }
                 else
                 {
-                    w.End.localPosition = new Vector3(w.Home.x, w.Home.y, w.End.localPosition.z);
+                    w.End.localPosition = Fast.V3(w.Home.x, w.Home.y, w.End.localPosition.z);
                     MatchKit.Set(w.Wire, 1, w.Home, 3);
                 }
                 _drag = -1;
@@ -574,17 +574,17 @@ internal sealed class SpliceMechanic : IAtlasMechanic
             // Hinweis: kreist im Uhrzeigersinn wie die Schraube, pulsiert und verblasst mit dem Fortschritt
             float left = 1f - _screw[i] / Need;
             var h = _hints[i];
-            h.transform.localEulerAngles = new Vector3(0, 0, -_hintT * 150f);
-            h.transform.localScale = Vector3.one * (1f + 0.08f * pulse);
-            h.color = new Color(1f, 0.93f, 0.55f, (0.45f + 0.5f * pulse) * left);
+            h.transform.localEulerAngles = Fast.V3(0, 0, -_hintT * 150f);
+            h.transform.localScale = Fast.One3 * (1f + 0.08f * pulse);
+            h.color = Fast.Rgba(1f, 0.93f, 0.55f, (0.45f + 0.5f * pulse) * left);
             // die Schraube wackelt, bis die erste Drehung kommt
             float wobble = _screw[i] <= 0f ? 12f * Mathf.Sin(_hintT * 7f) : 0f;
-            cl.Screw.localEulerAngles = new Vector3(0, 0, -_screw[i] + wobble);
+            cl.Screw.localEulerAngles = Fast.V3(0, 0, -_screw[i] + wobble);
             if (_screw[i] >= Need)
             {
                 h.gameObject.SetActive(false);
-                cl.Screw.localEulerAngles = new Vector3(0, 0, -_screw[i]);
-                cl.Screw.GetComponent<SpriteRenderer>().color = new Color(0.7f, 1f, 0.7f);
+                cl.Screw.localEulerAngles = Fast.V3(0, 0, -_screw[i]);
+                cl.Screw.GetComponent<SpriteRenderer>().color = Fast.Rgba(0.7f, 1f, 0.7f);
                 if (++_done >= 3) Done = true;
             }
         }
@@ -623,16 +623,16 @@ internal sealed class BinocularsMechanic : IAtlasMechanic
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
-        AtlasTaskKit.Sprite(root, "task_wald_panel.png", 100f, Vector2.zero, 0);
-        _pano = AtlasTaskKit.Sprite(root, "task_panorama.png", 100f, Vector2.zero, 1).transform;
+        AtlasTaskKit.Sprite(root, "task_wald_panel.png", 100f, Fast.Zero2, 0);
+        _pano = AtlasTaskKit.Sprite(root, "task_panorama.png", 100f, Fast.Zero2, 1).transform;
         _deerX = Random.Range(-5.5f, 5.5f);
         if (Mathf.Abs(_deerX) < 2f) _deerX = 2f * Mathf.Sign(_deerX == 0 ? 1 : _deerX);
-        _deer = AtlasTaskKit.Sprite(_pano, "task_deer.png", 100f, new Vector2(_deerX, -0.4f), 2).transform;
-        _ghostR = AtlasTaskKit.Sprite(_pano, "task_deer.png", 100f, new Vector2(_deerX, -0.4f), 3);
+        _deer = AtlasTaskKit.Sprite(_pano, "task_deer.png", 100f, Fast.V2(_deerX, -0.4f), 2).transform;
+        _ghostR = AtlasTaskKit.Sprite(_pano, "task_deer.png", 100f, Fast.V2(_deerX, -0.4f), 3);
         _ghost = _ghostR.transform;
-        AtlasTaskKit.Sprite(root, "task_binoc_overlay.png", 100f, Vector2.zero, 8);
+        AtlasTaskKit.Sprite(root, "task_binoc_overlay.png", 100f, Fast.Zero2, 8);
         _ringT = AtlasTaskKit.Sprite(root, "task_focus_ring.png", 100f, Ring, 9).transform;
-        _ringT.localScale = Vector3.one * 0.5f;
+        _ringT.localScale = Fast.One3 * 0.5f;
         _ring = new Rotary(Ring, 0.2f, 0.7f);
         _err = (Random.value < 0.5f ? -1f : 1f) * Random.Range(0.5f, 0.9f);
     }
@@ -643,17 +643,17 @@ internal sealed class BinocularsMechanic : IAtlasMechanic
         if (!Done && _ring.Active)
         {
             _err += _ring.Delta / 360f;
-            _ringT.localEulerAngles += new Vector3(0, 0, _ring.Delta);
+            _ringT.localEulerAngles += Fast.V3(0, 0, _ring.Delta);
         }
         else if (!Done)
         {
-            if (pressed && !_ring.Active && Vector2.Distance(mouse, Ring) > 0.8f) { _pan = true; _panLast = mouse; }
+            if (pressed && !_ring.Active && Fast.Dist(mouse, Ring) > 0.8f) { _pan = true; _panLast = mouse; }
             if (!down) _pan = false;
             if (_pan) { _offset = Mathf.Clamp(_offset + (mouse.x - _panLast.x), -Limit - 1f, Limit + 1f); _panLast = mouse; }
         }
-        _pano.localPosition = new Vector3(_offset, 0f, _pano.localPosition.z);
-        _ghost.localPosition = new Vector3(_deerX + _err * 0.35f, -0.4f + _err * 0.1f, _ghost.localPosition.z);
-        _ghostR.color = new Color(1f, 1f, 1f, Mathf.Clamp01(Mathf.Abs(_err) * 3f) * 0.6f);
+        _pano.localPosition = Fast.V3(_offset, 0f, _pano.localPosition.z);
+        _ghost.localPosition = Fast.V3(_deerX + _err * 0.35f, -0.4f + _err * 0.1f, _ghost.localPosition.z);
+        _ghostR.color = Fast.Rgba(1f, 1f, 1f, Mathf.Clamp01(Mathf.Abs(_err) * 3f) * 0.6f);
         if (Done) return;
         bool centered = Mathf.Abs(_offset + _deerX) < 0.35f;
         _hold = centered && Mathf.Abs(_err) < 0.05f ? _hold + dt : 0f;

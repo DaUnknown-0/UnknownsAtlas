@@ -41,9 +41,9 @@ internal static class TrainKit
     public static void SetBar((SpriteRenderer Fill, TextMeshPro Text) bar, float frac, string text)
     {
         float w = Mathf.Max(0.01f, 6.0f * Mathf.Clamp01(frac));
-        bar.Fill.transform.localScale = new Vector3(w / 0.16f, 0.24f / 0.16f, 1f);
+        bar.Fill.transform.localScale = Fast.V3(w / 0.16f, 0.24f / 0.16f, 1f);
         var p = bar.Fill.transform.localPosition;
-        bar.Fill.transform.localPosition = new Vector3(-3.0f + w / 2f, p.y, p.z);
+        bar.Fill.transform.localPosition = Fast.V3(-3.0f + w / 2f, p.y, p.z);
         bar.Text.text = text;
     }
 }
@@ -187,7 +187,7 @@ internal sealed class BrakeLeverMechanic : IAtlasMechanic
     {
         if (!CrisisLink.Active() && AtlasMinigame.DiagStep < 0) { CrisisLink.SetInput(AtlasRunaway.Brake, false); Leave = true; return; }
         var gripPos = (Vector2)_grip.localPosition;
-        if (pressed && Vector2.Distance(mouse, gripPos) < 0.6f) _grab = true;
+        if (pressed && Fast.Dist(mouse, gripPos) < 0.6f) _grab = true;
         if (!down) _grab = false;
         if (_grab)
         {
@@ -199,7 +199,7 @@ internal sealed class BrakeLeverMechanic : IAtlasMechanic
         _grace = inZone ? 0.25f : _grace - dt;
         CrisisLink.SetInput(AtlasRunaway.Brake, _grace > 0f);
         _msg.text = !_grab && _pull < 0.05f ? CrisisLink.LeverMsgs[0] : _pull < AtlasRunaway.LeverMin ? CrisisLink.LeverMsgs[1] : _pull > AtlasRunaway.LeverMax ? CrisisLink.LeverMsgs[2] : CrisisLink.LeverMsgs[3];
-        _msg.color = inZone ? new Color(0.5f, 1f, 0.6f) : new Color(1f, 0.75f, 0.35f);
+        _msg.color = inZone ? Fast.Rgba(0.5f, 1f, 0.6f) : Fast.Rgba(1f, 0.75f, 0.35f);
         Apply();
     }
 
@@ -209,27 +209,27 @@ internal sealed class BrakeLeverMechanic : IAtlasMechanic
         if (_arm != null)
         {
             float s = Mathf.Lerp(1f, ArmMin, _pull);
-            _arm.localScale = new Vector3(1f + 0.12f * _pull, s, 1f);              // naeher am Betrachter etwas breiter
-            _grip.localPosition = new Vector3(Hub.x, Hub.y + GripLen * s, -0.08f);
+            _arm.localScale = Fast.V3(1f + 0.12f * _pull, s, 1f);              // naeher am Betrachter etwas breiter
+            _grip.localPosition = Fast.V3(Hub.x, Hub.y + GripLen * s, -0.08f);
         }
         else
         {
             float y = Mathf.Lerp(SlotTop, SlotBottom, _pull);
-            var foot = new Vector2(Stand.x, SlotBottom - 0.4f);
-            var grip = new Vector2(Stand.x + 0.25f * (1f - _pull), y);
+            var foot = Fast.V2(Stand.x, SlotBottom - 0.4f);
+            var grip = Fast.V2(Stand.x + 0.25f * (1f - _pull), y);
             MatchKit.Set(_lever, 0, foot, 7); MatchKit.Set(_lever, 1, grip, 7);
-            _grip.localPosition = new Vector3(grip.x, grip.y, -0.08f);
+            _grip.localPosition = Fast.V3(grip.x, grip.y, -0.08f);
         }
         if (_needleArt != null)
         {
             float v = Mathf.Lerp(CrisisLink.GaugeCalm, CrisisLink.GaugeCrit, over);
-            _needleArt.localRotation = Quaternion.Euler(0f, 0f, 225f - 270f * v / 100f - 90f);
+            _needleArt.localRotation = Fast.RotZ(225f - 270f * v / 100f - 90f);
         }
         else
         {
             float a = Mathf.Lerp(180f, 0f, over) * Mathf.Deg2Rad;
             MatchKit.Set(_needle, 0, Gauge, 6);
-            MatchKit.Set(_needle, 1, Gauge + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (GaugeR * 0.78f), 6);
+            MatchKit.Set(_needle, 1, Gauge + Fast.V2(Mathf.Cos(a), Mathf.Sin(a)) * (GaugeR * 0.78f), 6);
         }
         TrainKit.SetBar(_bar, 1f - CrisisLink.Over() / 100f, $"{CrisisLink.BarWord} {Mathf.RoundToInt(CrisisLink.Over())}%     {Mathf.CeilToInt(CrisisLink.TimeLeft())}s");
     }
@@ -328,16 +328,16 @@ internal sealed class HandbrakeMechanic : IAtlasMechanic
         _grace = inZone ? 0.25f : _grace - dt;
         CrisisLink.SetInput(AtlasRunaway.Handbrake, _grace > 0f);
         _msg.text = _omega < 0.05f ? CrisisLink.CrankMsgs[0] : _omega < AtlasRunaway.CrankMin ? CrisisLink.CrankMsgs[1] : _omega > AtlasRunaway.CrankMax ? CrisisLink.CrankMsgs[2] : CrisisLink.CrankMsgs[3];
-        _msg.color = inZone ? new Color(0.5f, 1f, 0.6f) : new Color(1f, 0.75f, 0.35f);
+        _msg.color = inZone ? Fast.Rgba(0.5f, 1f, 0.6f) : Fast.Rgba(1f, 0.75f, 0.35f);
         Apply();
     }
 
     private void Apply()
     {
-        if (_wheel != null) _wheel.localRotation = Quaternion.Euler(0f, 0f, _ang);
+        if (_wheel != null) _wheel.localRotation = Fast.RotZ(_ang);
         float na = (180f - Mathf.Clamp(_omega, 0f, GaugeMax) / GaugeMax * 180f) * Mathf.Deg2Rad;
         MatchKit.Set(_needle, 0, G, 6);
-        MatchKit.Set(_needle, 1, G + new Vector2(Mathf.Cos(na), Mathf.Sin(na)) * (GaugeR - 0.05f), 6);
+        MatchKit.Set(_needle, 1, G + Fast.V2(Mathf.Cos(na), Mathf.Sin(na)) * (GaugeR - 0.05f), 6);
         TrainKit.SetBar(_bar, 1f - CrisisLink.Over() / 100f, $"{CrisisLink.BarWord} {Mathf.RoundToInt(CrisisLink.Over())}%     {Mathf.CeilToInt(CrisisLink.TimeLeft())}s");
     }
 
@@ -432,18 +432,18 @@ internal sealed class HatchCrankMechanic : IAtlasMechanic
             AtlasSmoke.OpenHatch(_hatch);
         }
         _msg.text = _opened ? "OPEN" : _grab ? "KEEP WINDING" : "WIND CLOCKWISE";
-        _msg.color = _opened ? new Color(0.5f, 1f, 0.6f) : new Color(1f, 0.85f, 0.45f);
+        _msg.color = _opened ? Fast.Rgba(0.5f, 1f, 0.6f) : Fast.Rgba(1f, 0.85f, 0.45f);
         Apply();
     }
 
     private void Apply()
     {
         float a = _ang * Mathf.Deg2Rad;
-        var k = Crank + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Arm;
+        var k = Crank + Fast.V2(Mathf.Cos(a), Mathf.Sin(a)) * Arm;
         MatchKit.Set(_arm, 0, Crank, 6); MatchKit.Set(_arm, 1, k, 6);
-        _knob.localPosition = new Vector3(k.x, k.y, -0.08f);
+        _knob.localPosition = Fast.V3(k.x, k.y, -0.08f);
         float t = Progress;
-        if (_lid != null) _lid.localRotation = Quaternion.Euler(0f, 0f, 0f) * Quaternion.AngleAxis(-75f * t, Vector3.right);
+        if (_lid != null) _lid.localRotation = Fast.RotZ(0f) * Quaternion.AngleAxis(-75f * t, Vector3.right);
         if (_artClosed != null && _artOpen != null)
         {
             bool open = t >= 0.999f;

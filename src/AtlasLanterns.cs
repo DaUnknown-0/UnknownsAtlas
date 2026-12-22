@@ -39,7 +39,10 @@ internal static class AtlasLanterns
     private static float Duration = 90f;
 
     private static bool Wald => AtlasMuseumBuilder.Active && AtlasMuseumBuilder.D.Key == "wald";
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
 
     // ------------------------------------------------------------------ Option (Host, ueber TOR synchron)
 
@@ -133,7 +136,7 @@ internal static class AtlasLanterns
 
     private static void Show(Lantern l)
     {
-        if (l.Glass != null) l.Glass.color = l.Lit ? new Color(1f, 0.85f, 0.45f, 1f) : new Color(0.32f, 0.34f, 0.38f, 1f);
+        if (l.Glass != null) l.Glass.color = l.Lit ? Fast.Rgba(1f, 0.85f, 0.45f, 1f) : Fast.Rgba(0.32f, 0.34f, 0.38f, 1f);
         if (l.Glow != null) l.Glow.enabled = l.Lit;
     }
 
@@ -209,7 +212,7 @@ internal static class AtlasLanterns
         d = 99f;
         var lp = PlayerControl.LocalPlayer;
         if (lp == null) return false;
-        d = Vector2.Distance(lp.GetTruePosition(), l.Spot);
+        d = Fast.Dist(lp.GetTruePosition(), l.Spot);
         return d < range;
     }
 
@@ -217,20 +220,20 @@ internal static class AtlasLanterns
 
     public static void Tick(float dt)
     {
-        if (!Wald || _root == null || Lanterns.Count == 0) return;
-        float now = Time.time;
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        if (Lanterns.Count == 0 || !Wald || !Fast.Alive(_root)) return;
+        float now = AtlasFrame.Now;
+        bool meeting = AtlasFrame.Meeting;
         for (int i = 0; i < Lanterns.Count; i++)
         {
             var l = Lanterns[i];
             if (l.Lit && meeting) l.Until += dt;                        // im Meeting brennt nichts herunter
             if (l.Lit && AmHost && now >= l.Until) { l.Lit = false; Broadcast(i); }
-            if (l.Lit && l.Glow != null)
+            if (l.Lit && Fast.Alive(l.Glow))
             {
                 float left = l.Until - now;
                 float flick = 0.85f + 0.1f * Mathf.Sin(now * 9f + l.Seed) + 0.05f * Mathf.Sin(now * 23f + l.Seed * 3f);
                 if (left < 10f && Mathf.Repeat(now * 3.1f + l.Seed, 1f) < 0.25f) flick *= 0.45f;   // geht bald aus: stottert
-                l.Glow.color = new Color(1f, 0.74f, 0.32f, 0.62f * flick);
+                l.Glow.color = Fast.Rgba(1f, 0.74f, 0.32f, 0.62f * flick);
             }
         }
         OfferUse();
@@ -238,13 +241,13 @@ internal static class AtlasLanterns
 
     private static void OfferUse()
     {
-        var lp = PlayerControl.LocalPlayer;
+        var lp = AtlasFrame.Me;
         if (lp == null) return;
         Lantern best = null; int bi = -1; float bd = float.MaxValue;
         for (int i = 0; i < Lanterns.Count; i++)
         {
             if (!AtlasUse.CanReach(lp, Lanterns[i].Spot, Reach)) continue;
-            float d = Vector2.Distance(lp.GetTruePosition(), Lanterns[i].Spot);
+            float d = Fast.Dist(AtlasFrame.MePos, Lanterns[i].Spot);
             if (d < bd) { bd = d; best = Lanterns[i]; bi = i; }
         }
         if (best == null) return;
@@ -259,7 +262,7 @@ internal static class AtlasLanterns
         try
         {
             if (_icon == null && ub.graphic != null && ub.graphic.sprite != null)
-                _icon = Make(128, 128, IconPixel, new Vector2(0.5f, 0.5f), 128f / Mathf.Max(0.2f, ub.graphic.sprite.bounds.size.x));
+                _icon = Make(128, 128, IconPixel, Fast.V2(0.5f, 0.5f), 128f / Mathf.Max(0.2f, ub.graphic.sprite.bounds.size.x));
             if (_icon != null && ub.graphic != null) ub.graphic.sprite = _icon;
         }
         catch { }
@@ -274,17 +277,23 @@ internal static class AtlasLanterns
     [HarmonyPatch(typeof(ShipStatus), nameof(ShipStatus.CalculateLightRadius))]
     internal static void ShipStatus_CalculateLightRadius_Postfix(ref float __result)
     {
-        if (_root == null || Lanterns.Count == 0 || !Wald) return;
+        if (Lanterns.Count == 0 || !AnyLit() || !Wald || !Fast.Alive(_root)) return;
         var lp = PlayerControl.LocalPlayer;
         if (lp == null || lp.Data == null || lp.Data.IsDead) return;
         if (!InLanternLight(lp.GetTruePosition())) return;
         __result = Mathf.Max(__result * VisionBoost, DarkFloor);
     }
 
+    private static bool AnyLit()
+    {
+        foreach (var l in Lanterns) if (l.Lit) return true;
+        return false;
+    }
+
     internal static bool InLanternLight(Vector2 p)
     {
         foreach (var l in Lanterns)
-            if (l.Lit && Vector2.Distance(p, l.Spot) < LightRange) return true;
+            if (l.Lit && Fast.Dist(p, l.Spot) < LightRange) return true;
         return false;
     }
 
@@ -323,17 +332,17 @@ internal static class AtlasLanterns
         if (Lanterns.Count < 2) { log.LogInfo($"{LogPrefix} diag: FAIL no lanterns"); log.LogInfo($"{LogPrefix} protodiag: all done"); yield break; }
         var lp = PlayerControl.LocalPlayer;
         foreach (var pc in PlayerControl.AllPlayerControls)
-            if (pc != null && pc != lp) { try { pc.NetTransform.SnapTo(new Vector2(-200f, -200f)); } catch { } }
+            if (pc != null && pc != lp) { try { pc.NetTransform.SnapTo(Fast.V2(-200f, -200f)); } catch { } }
         string Label() { try { return HudManager.Instance.UseButton.buttonLabelText.text; } catch { return "?"; } }
         float Radius() { try { return ShipStatus.Instance.CalculateLightRadius(lp.Data); } catch { return -1f; } }
         var L = Lanterns[0];
-        var beside = L.Spot + new Vector2(-0.5f, -0.2f);
+        var beside = L.Spot + Fast.V2(-0.5f, -0.2f);
         Vector2 away = L.Spot;
         // ein Punkt 6 m weg, der nicht im Licht einer anderen Laterne liegt
         foreach (var dirv in new[] { Vector2.left, Vector2.right, Vector2.up, Vector2.down })
         {
             var q = L.Spot + dirv * 6f; bool free = true;
-            for (int i = 1; i < Lanterns.Count; i++) if (Vector2.Distance(q, Lanterns[i].Spot) < LightRange + 1f) free = false;
+            for (int i = 1; i < Lanterns.Count; i++) if (Fast.Dist(q, Lanterns[i].Spot) < LightRange + 1f) free = false;
             if (free) { away = q; break; }
         }
 
@@ -359,7 +368,7 @@ internal static class AtlasLanterns
         lp.NetTransform.RpcSnapTo(away);
         yield return new WaitForSeconds(1.0f);
         float r2 = Radius();
-        log.LogInfo($"{LogPrefix} diag: {(Mathf.Abs(r2 - r0) < 0.05f ? "OK" : "FAIL")} 3: {Vector2.Distance(away, L.Spot):F1} m away no bonus (radius {r2:F2})");
+        log.LogInfo($"{LogPrefix} diag: {(Mathf.Abs(r2 - r0) < 0.05f ? "OK" : "FAIL")} 3: {Fast.Dist(away, L.Spot):F1} m away no bonus (radius {r2:F2})");
         ScreenCapture.CaptureScreenshot(Path.Combine(dir, "lanterns_3_far.png"));
         yield return new WaitForSeconds(0.4f);
 
@@ -410,7 +419,7 @@ internal static class AtlasLanterns
 
         // 8: Brenndauer laeuft ab (fuer den Test 3 s)
         Duration = 3f;
-        lp.NetTransform.RpcSnapTo(Lanterns[1].Spot + new Vector2(-0.5f, -0.2f));
+        lp.NetTransform.RpcSnapTo(Lanterns[1].Spot + Fast.V2(-0.5f, -0.2f));
         yield return new WaitForSeconds(0.8f);
         Request(1, true);
         bool lit8 = Lanterns[1].Lit;
@@ -439,55 +448,55 @@ internal static class AtlasLanterns
         bool cage = x >= 22 && x <= 35 && y >= 64 && y <= 96 && (x <= 23 || x >= 34 || y <= 66 || y >= 93);
         bool hook = x >= 27 && x <= 29 && y >= 93 && y <= 98;
         bool any = pole || arm || foot || cage || hook;
-        if (!any) return new Color32(0, 0, 0, 0);
+        if (!any) return Fast.C32(0, 0, 0, 0);
         bool edge = (pole && (x == 9 || x == 15)) || (arm && (y == 98 || y == 103)) || (foot && (y == 0 || x == 5 || x == 19));
-        if (cage || hook) return new Color32(40, 36, 34, 255);
-        if (edge) return new Color32(38, 26, 18, 255);
+        if (cage || hook) return Fast.C32(40, 36, 34, 255);
+        if (edge) return Fast.C32(38, 26, 18, 255);
         float grain = 0.85f + 0.15f * Mathf.Sin(y * 0.9f + x * 0.4f);
-        return new Color32((byte)(118 * grain), (byte)(82 * grain), (byte)(52 * grain), 255);
+        return Fast.C32((byte)(118 * grain), (byte)(82 * grain), (byte)(52 * grain), 255);
     }
 
     // Glasscheibe der Laterne (weiss, wird eingefaerbt), oben ein Dach
     private static Color32 GlassPixel(int x, int y)
     {
-        if (y >= 19 && Mathf.Abs(x - 8.5f) <= (24 - y) * 1.8f) return new Color32(45, 40, 38, 255);
+        if (y >= 19 && Mathf.Abs(x - 8.5f) <= (24 - y) * 1.8f) return Fast.C32(45, 40, 38, 255);
         if (x >= 2 && x <= 15 && y >= 2 && y <= 18)
         {
             bool frame = x == 2 || x == 15 || y == 2 || y == 18 || x == 8 || x == 9;
-            return frame ? new Color32(55, 50, 46, 255) : new Color32(255, 255, 255, 235);
+            return frame ? Fast.C32(55, 50, 46, 255) : Fast.C32(255, 255, 255, 235);
         }
-        return new Color32(0, 0, 0, 0);
+        return Fast.C32(0, 0, 0, 0);
     }
 
     // Knopfsymbol: Laterne mit warmem Glas, dunkler Umriss
     private static Color32 IconPixel(int x, int y)
     {
-        bool ring = Mathf.Abs(Vector2.Distance(new Vector2(x, y), new Vector2(64f, 114f)) - 8f) < 3f;
+        bool ring = Mathf.Abs(Fast.Dist(Fast.V2(x, y), Fast.V2(64f, 114f)) - 8f) < 3f;
         bool roof = y >= 92 && y <= 106 && Mathf.Abs(x - 64f) <= (106 - y) * 2.2f + 6f;
         bool body = x >= 38 && x <= 90 && y >= 28 && y <= 94;
         bool glass = x >= 46 && x <= 82 && y >= 36 && y <= 86 && Mathf.Abs(x - 64f) > 2.5f;
         bool foot = x >= 32 && x <= 96 && y >= 18 && y <= 28;
         bool any = ring || roof || body || foot;
-        if (glass) { float k = 1f - Vector2.Distance(new Vector2(x, y), new Vector2(64f, 58f)) / 34f; return new Color32(255, (byte)(190 + 60 * k), (byte)(80 + 90 * k), 255); }
-        if (any) return new Color32(52, 44, 40, 255);
+        if (glass) { float k = 1f - Fast.Dist(Fast.V2(x, y), Fast.V2(64f, 58f)) / 34f; return Fast.C32(255, (byte)(190 + 60 * k), (byte)(80 + 90 * k), 255); }
+        if (any) return Fast.C32(52, 44, 40, 255);
         // Umriss: dunkler Rand um die Form
         for (int dy = -4; dy <= 4; dy += 4) for (int dx = -4; dx <= 4; dx += 4)
         {
             int u = x + dx, v = y + dy;
-            bool o = (Mathf.Abs(Vector2.Distance(new Vector2(u, v), new Vector2(64f, 114f)) - 8f) < 3f) || (v >= 92 && v <= 106 && Mathf.Abs(u - 64f) <= (106 - v) * 2.2f + 6f)
+            bool o = (Mathf.Abs(Fast.Dist(Fast.V2(u, v), Fast.V2(64f, 114f)) - 8f) < 3f) || (v >= 92 && v <= 106 && Mathf.Abs(u - 64f) <= (106 - v) * 2.2f + 6f)
                 || (u >= 38 && u <= 90 && v >= 28 && v <= 94) || (u >= 32 && u <= 96 && v >= 18 && v <= 28);
-            if (o) return new Color32(15, 12, 12, 255);
+            if (o) return Fast.C32(15, 12, 12, 255);
         }
-        return new Color32(0, 0, 0, 0);
+        return Fast.C32(0, 0, 0, 0);
     }
 
     // weicher radialer Schein (weiss, wird warm eingefaerbt)
     private static Color32 GlowPixel(int x, int y)
     {
-        float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(32f, 32f)) / 32f;
-        if (d >= 1f) return new Color32(255, 255, 255, 0);
+        float d = Fast.Dist(Fast.V2(x + 0.5f, y + 0.5f), Fast.V2(32f, 32f)) / 32f;
+        if (d >= 1f) return Fast.C32(255, 255, 255, 0);
         float a = Mathf.Pow(1f - d, 1.5f) * 0.8f + (d < 0.12f ? 0.2f * (1f - d / 0.12f) : 0f);
-        return new Color32(255, 255, 255, (byte)(a * 255f));
+        return Fast.C32(255, 255, 255, (byte)(a * 255f));
     }
 
     private static Sprite Make(int w, int h, Func<int, int, Color32> f, Vector2 pivot, float ppu)
@@ -497,7 +506,7 @@ internal static class AtlasLanterns
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 px[y * w + x] = f(x, y);
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.filterMode = FilterMode.Bilinear;
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.Apply(false, true);

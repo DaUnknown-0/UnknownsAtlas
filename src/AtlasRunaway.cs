@@ -40,7 +40,10 @@ internal static class AtlasRunaway
     public const float LeverMin = 0.55f, LeverMax = 0.85f, CrankMin = 0.6f, CrankMax = 1.5f;
 
     private static AtlasMapDef D => AtlasMuseumBuilder.D;
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
     public static bool Available => D != null && D.RunawaySeconds > 0f;
 
     // ------------------------------------------------------------------ Zustand (alle Clients)
@@ -246,7 +249,7 @@ internal static class AtlasRunaway
         TaskLineTick();
         bool blink = Mathf.Repeat(Time.time, 1f) < 0.5f;
         AtlasCrisisHud.Show("runaway", $"RUNAWAY TRAIN  {Mathf.CeilToInt(TimeLeft)}s   (overspeed {Mathf.RoundToInt(Over)}%   brake {(BrakeOn ? "ON" : "off")}   handbrake {(HandbrakeOn ? "ON" : "off")})",
-                            blink ? new Color(1f, 0.45f, 0.4f) : new Color(1f, 0.29f, 0.25f));
+                            blink ? Fast.Rgba(1f, 0.45f, 0.4f) : Fast.Rgba(1f, 0.29f, 0.25f));
         ClickTick();
     }
 
@@ -255,10 +258,14 @@ internal static class AtlasRunaway
     private static SpriteRenderer _flash;
     private static float _flashStart;
 
+    private static bool _flashLive;
+
     private static void FlashTick()
     {
-        bool want = Active && MeetingHud.Instance == null && Mathf.Repeat(Time.time - _flashStart, 2f) < 1f;
-        if (_flash == null)
+        if (!Active && !_flashLive) return;                    // nach dem Ende noch ein Durchgang zum Ausblenden
+        _flashLive = Active;
+        bool want = Active && !AtlasFrame.Meeting && Mathf.Repeat(AtlasFrame.Now - _flashStart, 2f) < 1f;
+        if (!Fast.Alive(_flash))
         {
             if (!want) return;
             var fs = HudManager.InstanceExists ? HudManager.Instance.FullScreen : null;
@@ -270,7 +277,7 @@ internal static class AtlasRunaway
             _flash.enabled = true;
         }
         if (_flash.gameObject.activeSelf != want) _flash.gameObject.SetActive(want);
-        if (want) _flash.color = new Color(1f, 0f, 0f, 0.373f);
+        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, 0.373f);
     }
 
     // ------------------------------------------------------------------ Pfeile, Aufgabenliste
@@ -343,7 +350,7 @@ internal static class AtlasRunaway
     {
         try
         {
-            var panel = HudManager.Instance != null ? HudManager.Instance.TaskPanel : null;
+            var panel = HudManager.InstanceExists ? HudManager.Instance.TaskPanel : null;
             if (panel != null && panel.taskText != null) panel.taskText.text = Strip(panel.taskText.text ?? "");
         }
         catch { }
@@ -378,7 +385,7 @@ internal static class AtlasRunaway
         AtlasUse.Offer(k == "brakelever" ? "BRAKE" : "WIND", Icon, () => OpenStation(k));
         if (!Input.GetMouseButtonDown(0) || Camera.main == null) return;
         Vector2 click = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        if (Vector2.Distance(click, at + new Vector2(0f, 0.4f)) < 1.2f) OpenStation(kind);
+        if (Fast.Dist(click, at + Fast.V2(0f, 0.4f)) < 1.2f) OpenStation(kind);
     }
 
     private static void ShowHint(string kind, Vector2 at)
@@ -392,13 +399,13 @@ internal static class AtlasRunaway
             var src = HudManager.Instance != null ? HudManager.Instance.GetComponentInChildren<TextMeshPro>(true) : null;
             if (src != null) { _hint.font = src.font; _hint.fontSharedMaterial = src.fontSharedMaterial; }
             _hint.fontSize = 2.2f; _hint.alignment = TextAlignmentOptions.Center; _hint.enableWordWrapping = false;
-            _hint.color = new Color(1f, 0.55f, 0.45f);
-            _hint.rectTransform.sizeDelta = new Vector2(5f, 1f);
+            _hint.color = Fast.Rgba(1f, 0.55f, 0.45f);
+            _hint.rectTransform.sizeDelta = Fast.V2(5f, 1f);
             var mr = go.GetComponent<MeshRenderer>(); if (mr != null) mr.sortingOrder = 200;
         }
         _hint.gameObject.SetActive(true);
         _hint.text = kind == "brakelever" ? "USE TO BRAKE" : "USE TO WIND";
-        _hint.transform.position = new Vector3(at.x, at.y + 1.4f, -2f);
+        _hint.transform.position = Fast.V3(at.x, at.y + 1.4f, -2f);
     }
 
     internal static void OpenStation(string kind)

@@ -70,13 +70,13 @@ internal sealed class ClimateMechanic : IAtlasMechanic
             bool inBand = Mathf.Abs(_v[i] - 0.5f) < Band;
             if (!Done) _v[i] = Mathf.Clamp01(_v[i] + _dir[i] * (inBand ? 0.035f : 0.07f) * dt);
             if (Random.value < dt * 0.15f) _dir[i] = -_dir[i];
-            if (pressed && !Done && Vector2.Distance(mouse, _buttons[i]) < 0.45f)
+            if (pressed && !Done && Fast.Dist(mouse, _buttons[i]) < 0.45f)
             {
                 _v[i] += (0.5f - _v[i]) > 0 ? Mathf.Min(0.2f, 0.5f - _v[i] + 0.05f) : -Mathf.Min(0.2f, _v[i] - 0.5f + 0.05f);
                 _dir[i] = -_dir[i];
             }
             all &= Mathf.Abs(_v[i] - 0.5f) < Band;
-            _needles[i].localEulerAngles = new Vector3(0, 0, 210f - _v[i] * 240f);
+            _needles[i].localEulerAngles = Fast.V3(0, 0, 210f - _v[i] * 240f);
         }
         if (Done) return;
         // Verlassen des Bands kostet nur langsam Fortschritt (nach Probelauf entschaerft)
@@ -119,7 +119,7 @@ internal sealed class AlignMechanic : IAtlasMechanic
 
     public AlignMechanic(string panel, string wheel, string label) { _panel = panel; _wheel = wheel; _label = label; }
 
-    private Vector2 KnobPos(float s) => Track + new Vector2(0f, (s - 0.5f) * TrackLen);
+    private Vector2 KnobPos(float s) => Track + Fast.V2(0f, (s - 0.5f) * TrackLen);
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
@@ -138,13 +138,13 @@ internal sealed class AlignMechanic : IAtlasMechanic
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
-        if (pressed && Vector2.Distance(mouse, _knob.localPosition) < 0.5f) _drag = true;
+        if (pressed && Fast.Dist(mouse, _knob.localPosition) < 0.5f) _drag = true;
         if (!down) _drag = false;
         if (_drag && !Done) _s = Mathf.Clamp01((mouse.y - Track.y) / TrackLen + 0.5f);
-        _knob.localPosition = new Vector3(Track.x, KnobPos(_s).y, _knob.localPosition.z);
+        _knob.localPosition = Fast.V3(Track.x, KnobPos(_s).y, _knob.localPosition.z);
         _r += (_s - _r) * Mathf.Min(1f, 1.3f * dt);                        // die Drehzahl folgt traege
-        _wheelT.localEulerAngles += new Vector3(0, 0, -_r * 900f * dt);
-        _needle.localEulerAngles = new Vector3(0, 0, 90f - Mathf.Clamp((_r - _target) * 240f, -120f, 120f));
+        _wheelT.localEulerAngles += Fast.V3(0, 0, -_r * 900f * dt);
+        _needle.localEulerAngles = Fast.V3(0, 0, 90f - Mathf.Clamp((_r - _target) * 240f, -120f, 120f));
         if (Done) return;
         _hold = Mathf.Abs(_r - _target) < Band ? _hold + dt : Mathf.Max(0f, _hold - dt * 0.7f);
         _timer.text = _hold > 0.05f ? $"{Mathf.CeilToInt(Need - _hold)}" : "";
@@ -178,7 +178,7 @@ internal sealed class GeneratorMechanic : IAtlasMechanic
     public float Progress => _need == 0 ? 0f : _pulls / (float)_need;
     public bool Done { get; private set; }
 
-    private Vector2 KnobPos(float s) => Choke + new Vector2((s - 0.5f) * TrackLen, 0f);
+    private Vector2 KnobPos(float s) => Choke + Fast.V2((s - 0.5f) * TrackLen, 0f);
 
     public void Build(Transform root, AtlasTaskCtx ctx)
     {
@@ -196,33 +196,33 @@ internal sealed class GeneratorMechanic : IAtlasMechanic
 
     private void UpdateCord()
     {
-        MatchKit.Set(_cord, 0, Body + new Vector2(-1.3f, 0.3f), 2);
+        MatchKit.Set(_cord, 0, Body + Fast.V2(-1.3f, 0.3f), 2);
         MatchKit.Set(_cord, 1, _handle.localPosition, 2);
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _shake = Mathf.Max(0f, _shake - dt);
-        var s = Done ? new Vector2(Mathf.Sin(Time.time * 60f), Mathf.Cos(Time.time * 47f)) * 0.03f : Vector2.zero;
-        _body.localPosition = new Vector3(Body.x + s.x, Body.y + s.y, _body.localPosition.z);
+        var s = Done ? Fast.V2(Mathf.Sin(Time.time * 60f), Mathf.Cos(Time.time * 47f)) * 0.03f : Fast.Zero2;
+        _body.localPosition = Fast.V3(Body.x + s.x, Body.y + s.y, _body.localPosition.z);
         if (Done) return;
         if (pressed)
         {
-            if (Vector2.Distance(mouse, _knob.localPosition) < 0.5f) _dragKnob = true;
-            else if (Vector2.Distance(mouse, _handle.localPosition) < 0.5f) { _dragCord = true; _pullStartY = mouse.y; _pullT = 0f; }
+            if (Fast.Dist(mouse, _knob.localPosition) < 0.5f) _dragKnob = true;
+            else if (Fast.Dist(mouse, _handle.localPosition) < 0.5f) { _dragCord = true; _pullStartY = mouse.y; _pullT = 0f; }
         }
         if (!down)
         {
             _dragKnob = false;
-            if (_dragCord) { _dragCord = false; _handle.localPosition = new Vector3(CordHome.x, CordHome.y, _handle.localPosition.z); }
+            if (_dragCord) { _dragCord = false; _handle.localPosition = Fast.V3(CordHome.x, CordHome.y, _handle.localPosition.z); }
         }
         if (_dragKnob) _choke = Mathf.Clamp01((mouse.x - Choke.x) / TrackLen + 0.5f);
-        _knob.localPosition = new Vector3(KnobPos(_choke).x, Choke.y, _knob.localPosition.z);
+        _knob.localPosition = Fast.V3(KnobPos(_choke).x, Choke.y, _knob.localPosition.z);
         if (_dragCord)
         {
             _pullT += dt;
             float y = Mathf.Clamp(mouse.y, CordHome.y - 2.2f, CordHome.y);
-            _handle.localPosition = new Vector3(CordHome.x, y, _handle.localPosition.z);
+            _handle.localPosition = Fast.V3(CordHome.x, y, _handle.localPosition.z);
             if (_pullStartY - mouse.y > 1.4f)
             {
                 // ein kraeftiger Zug (schnell genug) - mit falschem Choke saeuft er ab
@@ -230,7 +230,7 @@ internal sealed class GeneratorMechanic : IAtlasMechanic
                 else if (_choke < GreenLo || _choke > GreenHi) { _pulls = 0; _msg.text = "FLOODED"; }
                 else { _pulls++; _msg.text = _pulls >= _need ? "RUNNING" : "..."; if (_pulls >= _need) Done = true; }
                 _dragCord = false;
-                _handle.localPosition = new Vector3(CordHome.x, CordHome.y, _handle.localPosition.z);
+                _handle.localPosition = Fast.V3(CordHome.x, CordHome.y, _handle.localPosition.z);
             }
         }
         UpdateCord();
@@ -303,7 +303,7 @@ internal sealed class FillMechanic : IAtlasMechanic
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _red = Mathf.Max(0f, _red - dt * 2f);
-        _holding = !Done && down && Vector2.Distance(mouse, Button) < 0.55f;
+        _holding = !Done && down && Fast.Dist(mouse, Button) < 0.55f;
         if (_holding) _level += (_pour ? 0.3f : 0.36f) * dt;
         _stream.enabled = _holding;
         if (!_pour)
@@ -318,9 +318,9 @@ internal sealed class FillMechanic : IAtlasMechanic
         else if (_level >= 1f) { _level = 1f; Done = true; }
         _wasHolding = _holding;
         float h = Mathf.Max(0.01f, _level * _fillH);
-        _fill.transform.localScale = new Vector3(0.8f / 0.16f, h / 0.16f, 1f);
-        _fill.transform.localPosition = new Vector3(_fillBase.x, _fillBase.y + h / 2f, _fill.transform.localPosition.z);
-        _fill.color = new Color(_fill.color.r, _fill.color.g, _fill.color.b, 1f - _red * 0.6f);
+        _fill.transform.localScale = Fast.V3(0.8f / 0.16f, h / 0.16f, 1f);
+        _fill.transform.localPosition = Fast.V3(_fillBase.x, _fillBase.y + h / 2f, _fill.transform.localPosition.z);
+        _fill.color = Fast.Rgba(_fill.color.r, _fill.color.g, _fill.color.b, 1f - _red * 0.6f);
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)
@@ -408,16 +408,16 @@ internal sealed class ConstellationMechanic : IAtlasMechanic
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         if (Done) return;
-        if (pressed && Vector2.Distance(mouse, _pattern[0]) < Snap) { Reset(); _reached = 0; }
+        if (pressed && Fast.Dist(mouse, _pattern[0]) < Snap) { Reset(); _reached = 0; }
         if (_reached < 0) return;
         if (!down) { Reset(); return; }                        // abgesetzt: von vorn
         _live.enabled = true;
         MatchKit.Set(_live, 0, _pattern[_reached], 5);
         MatchKit.Set(_live, 1, mouse, 5);
         var next = _pattern[_reached + 1];
-        if (Vector2.Distance(mouse, next) < Snap)
+        if (Fast.Dist(mouse, next) < Snap)
         {
-            var l = MatchKit.Line(_root, new Color(1f, 0.95f, 0.6f), 0.06f, 4);
+            var l = MatchKit.Line(_root, Fast.Rgba(1f, 0.95f, 0.6f), 0.06f, 4);
             MatchKit.Set(l, 0, _pattern[_reached], 4);
             MatchKit.Set(l, 1, next, 4);
             _locked.Add(l);
@@ -425,8 +425,8 @@ internal sealed class ConstellationMechanic : IAtlasMechanic
             if (_reached >= _pattern.Count - 1) { Done = true; _live.enabled = false; }
             return;
         }
-        foreach (var d in _decoys) if (Vector2.Distance(mouse, d) < Snap * 0.8f) { Reset(); return; }
-        for (int i = _reached + 2; i < _pattern.Count; i++) if (Vector2.Distance(mouse, _pattern[i]) < Snap * 0.8f) { Reset(); return; }
+        foreach (var d in _decoys) if (Fast.Dist(mouse, d) < Snap * 0.8f) { Reset(); return; }
+        for (int i = _reached + 2; i < _pattern.Count; i++) if (Fast.Dist(mouse, _pattern[i]) < Snap * 0.8f) { Reset(); return; }
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)
@@ -477,27 +477,27 @@ internal sealed class PatrolMechanic : IAtlasMechanic
         {
             var a = _pts[i]; var ab = _pts[i + 1] - a;
             float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
-            best = Mathf.Min(best, Vector2.Distance(p, a + ab * t));
+            best = Mathf.Min(best, Fast.Dist(p, a + ab * t));
         }
         return best;
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
-        for (int i = 0; i < _flags.Count; i++) _flags[i].color = i <= _reached ? new Color(0.5f, 1f, 0.5f) : Color.white;
+        for (int i = 0; i < _flags.Count; i++) _flags[i].color = i <= _reached ? Fast.Rgba(0.5f, 1f, 0.5f) : Fast.White;
         if (Done) return;
-        if (pressed && Vector2.Distance(mouse, _marker.localPosition) < 0.45f) _drag = true;
+        if (pressed && Fast.Dist(mouse, _marker.localPosition) < 0.45f) _drag = true;
         if (!down) _drag = false;
         if (!_drag) return;
         if (DistToPath(mouse) > Tol)
         {
             // vom Weg abgekommen: zurueck zur letzten Wegmarke
             _drag = false;
-            _marker.localPosition = new Vector3(_pts[_reached].x, _pts[_reached].y, _marker.localPosition.z);
+            _marker.localPosition = Fast.V3(_pts[_reached].x, _pts[_reached].y, _marker.localPosition.z);
             return;
         }
-        _marker.localPosition = new Vector3(mouse.x, mouse.y, _marker.localPosition.z);
-        if (_reached + 1 < _pts.Count && Vector2.Distance(mouse, _pts[_reached + 1]) < 0.3f)
+        _marker.localPosition = Fast.V3(mouse.x, mouse.y, _marker.localPosition.z);
+        if (_reached + 1 < _pts.Count && Fast.Dist(mouse, _pts[_reached + 1]) < 0.3f)
         {
             _reached++;
             if (_reached == _pts.Count - 1) Done = true;
@@ -570,8 +570,8 @@ internal sealed class TargetsMechanic : IAtlasMechanic
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _red = Mathf.Max(0f, _red - dt * 2f);
-        _bg.color = Color.Lerp(Color.white, new Color(1f, 0.6f, 0.6f), _red * 0.6f);
-        if (_torch != null) _torch.localPosition = new Vector3(mouse.x, mouse.y, _torch.localPosition.z);
+        _bg.color = Color.Lerp(Fast.White, Fast.Rgba(1f, 0.6f, 0.6f), _red * 0.6f);
+        if (_torch != null) _torch.localPosition = Fast.V3(mouse.x, mouse.y, _torch.localPosition.z);
         for (int i = _live.Count - 1; i >= 0; i--)
         {
             var (t, v, bad, ph) = _live[i];
@@ -579,12 +579,12 @@ internal sealed class TargetsMechanic : IAtlasMechanic
             {
                 // Flattern: Richtung dreht staendig, vom Rand zurueck
                 ph += dt;
-                v = (Vector2)(Quaternion.Euler(0, 0, Mathf.Sin(ph * 3.1f) * 220f * dt) * (Vector3)v);
+                v = (Vector2)(Fast.RotZ(Mathf.Sin(ph * 3.1f) * 220f * dt) * (Vector3)v);
                 var np = (Vector2)t.localPosition + v * dt;
                 if (Mathf.Abs(np.x) > 3.2f) v.x = -v.x;
                 if (np.y > 2.1f || np.y < -2.0f) v.y = -v.y;
-                t.localPosition = new Vector3(np.x, np.y, t.localPosition.z);
-                t.localEulerAngles = new Vector3(0, 0, Mathf.Sin(ph * 20f) * 12f);
+                t.localPosition = Fast.V3(np.x, np.y, t.localPosition.z);
+                t.localEulerAngles = Fast.V3(0, 0, Mathf.Sin(ph * 20f) * 12f);
                 _live[i] = (t, v, bad, ph);
             }
             else
@@ -601,9 +601,9 @@ internal sealed class TargetsMechanic : IAtlasMechanic
             var c = _caught[i];
             float k = (Time.time - c.T0) / 0.45f;
             if (k >= 1f) { Object.Destroy(c.T.gameObject); _caught.RemoveAt(i); continue; }
-            var to = _census ? c.From + new Vector2(0f, 0.6f) : new Vector2(2.9f, -1.8f);
+            var to = _census ? c.From + Fast.V2(0f, 0.6f) : Fast.V2(2.9f, -1.8f);
             var p = Vector2.Lerp(c.From, to, k);
-            c.T.localPosition = new Vector3(p.x, p.y, c.T.localPosition.z);
+            c.T.localPosition = Fast.V3(p.x, p.y, c.T.localPosition.z);
             c.T.localScale = c.T.localScale * (1f - dt * 2f);
         }
         if (Done) return;
@@ -614,7 +614,7 @@ internal sealed class TargetsMechanic : IAtlasMechanic
         int best = -1; float bd = _census ? 0.7f : 0.4f;
         for (int i = 0; i < _live.Count; i++)
         {
-            float d = Vector2.Distance(mouse, _live[i].T.localPosition);
+            float d = Fast.Dist(mouse, _live[i].T.localPosition);
             if (d < bd) { bd = d; best = i; }
         }
         if (best < 0) return;
@@ -741,12 +741,12 @@ internal sealed class SampleMechanic : IAtlasMechanic
             }
             float left = t != null ? t.TaskTimer : 0f;
             _msg.text = $"ANALYSING  {Mathf.CeilToInt(Mathf.Max(0f, left))}s";
-            for (int i = 0; i < _samples.Count; i++) _samples[i].R.transform.localEulerAngles = new Vector3(0, 0, Mathf.Sin(Time.time * 8f + i) * 4f);
+            for (int i = 0; i < _samples.Count; i++) _samples[i].R.transform.localEulerAngles = Fast.V3(0, 0, Mathf.Sin(Time.time * 8f + i) * 4f);
             return;
         }
-        foreach (var s in _samples) s.R.color = _state == 2 ? Color.Lerp(s.R.color, new Color(1f, 0.5f, 0.5f), _red * 0.2f) : s.R.color;
+        foreach (var s in _samples) s.R.color = _state == 2 ? Color.Lerp(s.R.color, Fast.Rgba(1f, 0.5f, 0.5f), _red * 0.2f) : s.R.color;
         if (Done || Leave || !pressed) return;
-        if (_state == 0 && Vector2.Distance(mouse, Start) < 0.55f)
+        if (_state == 0 && Fast.Dist(mouse, Start) < 0.55f)
         {
             if (t != null && AtlasMinigame.DiagStep < 0)
             {
@@ -759,7 +759,7 @@ internal sealed class SampleMechanic : IAtlasMechanic
         if (_state != 2) return;
         for (int i = 0; i < _samples.Count; i++)
         {
-            if (!MatchKit.In(mouse, _samples[i].P, new Vector2(0.45f, 1.0f))) continue;
+            if (!MatchKit.In(mouse, _samples[i].P, Fast.V2(0.45f, 1.0f))) continue;
             if (i == _odd) Done = true;
             else
             {
@@ -861,13 +861,13 @@ internal sealed class TransferMechanic : IAtlasMechanic
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _red = Mathf.Max(0f, _red - dt * 2f);
-        foreach (var c in _choices) c.R.color = Color.Lerp(Color.white, new Color(1f, 0.5f, 0.5f), c.Ok ? 0f : _red);
+        foreach (var c in _choices) c.R.color = Color.Lerp(Fast.White, Fast.Rgba(1f, 0.5f, 0.5f), c.Ok ? 0f : _red);
         if (_running)
         {
             _t += dt;
             float w = 5.2f * Mathf.Clamp01(_t / Duration);
-            _bar.transform.localScale = new Vector3(Mathf.Max(0.01f, w) / 0.16f, 0.24f / 0.16f, 1f);
-            _bar.transform.localPosition = new Vector3(-2.6f + w / 2f, -2.0f, _bar.transform.localPosition.z);
+            _bar.transform.localScale = Fast.V3(Mathf.Max(0.01f, w) / 0.16f, 0.24f / 0.16f, 1f);
+            _bar.transform.localPosition = Fast.V3(-2.6f + w / 2f, -2.0f, _bar.transform.localPosition.z);
             if (_t >= Duration) Done = true;
             return;
         }
@@ -875,25 +875,25 @@ internal sealed class TransferMechanic : IAtlasMechanic
         {
             if (!pressed) return;
             foreach (var c in _choices)
-                if (MatchKit.In(mouse, c.P, new Vector2(0.9f, 0.7f)))
+                if (MatchKit.In(mouse, c.P, Fast.V2(0.9f, 0.7f)))
                 {
                     if (c.Ok) { _running = true; _msg.text = AtlasTaskKit.T(_wald ? "COPYING" : "DOWNLOADING"); }
                     else { _red = 1f; Errors++; }
                 }
             return;
         }
-        if (pressed && Vector2.Distance(mouse, _item.localPosition) < 0.6f) _drag = true;
+        if (pressed && Fast.Dist(mouse, _item.localPosition) < 0.6f) _drag = true;
         if (!_drag) return;
-        _item.localPosition = new Vector3(mouse.x, mouse.y, _item.localPosition.z);
+        _item.localPosition = Fast.V3(mouse.x, mouse.y, _item.localPosition.z);
         if (down) return;
         _drag = false;
-        if (Vector2.Distance(mouse, _slot) < 0.7f)
+        if (Fast.Dist(mouse, _slot) < 0.7f)
         {
-            _item.localPosition = new Vector3(_slot.x, _slot.y + (_wald ? -0.2f : 0.4f), _item.localPosition.z);
+            _item.localPosition = Fast.V3(_slot.x, _slot.y + (_wald ? -0.2f : 0.4f), _item.localPosition.z);
             _running = true;
             _msg.text = "UPLOADING";
         }
-        else _item.localPosition = new Vector3(_itemHome.x, _itemHome.y, _item.localPosition.z);
+        else _item.localPosition = Fast.V3(_itemHome.x, _itemHome.y, _item.localPosition.z);
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)
@@ -979,26 +979,26 @@ internal sealed class TimecardMechanic : IAtlasMechanic
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _red = Mathf.Max(0f, _red - dt * 2f);
-        _clockR.color = Color.Lerp(Color.white, new Color(1f, 0.5f, 0.5f), _red);
+        _clockR.color = Color.Lerp(Fast.White, Fast.Rgba(1f, 0.5f, 0.5f), _red);
         if (!Done) _a = (_a + 360f / Period * dt) % 360f;
-        _hand.localEulerAngles = new Vector3(0, 0, -_a);
+        _hand.localEulerAngles = Fast.V3(0, 0, -_a);
         if (Done || !pressed) return;
         if (!_inserted)
         {
             foreach (var c in _cards)
-                if (MatchKit.In(mouse, c.P, new Vector2(0.55f, 0.85f)))
+                if (MatchKit.In(mouse, c.P, Fast.V2(0.55f, 0.85f)))
                 {
                     if (c.Own)
                     {
                         _inserted = true;
-                        c.T.localPosition = new Vector3(Clock.x - 1.35f, Clock.y - 0.2f, c.T.localPosition.z);
+                        c.T.localPosition = Fast.V3(Clock.x - 1.35f, Clock.y - 0.2f, c.T.localPosition.z);
                         _msg.text = "PUNCH AT THE FULL HOUR";
                     }
                     else { _red = 1f; Errors++; }
                 }
             return;
         }
-        if (Vector2.Distance(mouse, Lever) < 0.55f)
+        if (Fast.Dist(mouse, Lever) < 0.55f)
         {
             float off = Mathf.Abs(Mathf.DeltaAngle(_a, 0f));
             if (off < 20f) { Done = true; _msg.text = "PUNCHED"; }
@@ -1070,10 +1070,10 @@ internal sealed class LanternsMechanic : IAtlasMechanic
         if (_gust <= 0f) _gust = Random.Range(2.5f, 5f);
         float gustK = _gust < 0.8f ? Mathf.Sin(_gust / 0.8f * Mathf.PI) : 0f;
         _wind = Mathf.Clamp01(0.25f + 0.15f * Mathf.Sin(Time.time * 1.7f) + gustK * 0.7f);
-        _needle.localEulerAngles = new Vector3(0, 0, 210f - _wind * 240f);
+        _needle.localEulerAngles = Fast.V3(0, 0, 210f - _wind * 240f);
         for (int i = 0; i < 4; i++) if (_lit[i]) _lanterns[i].R.sprite = _on;
         if (Done) return;
-        if (pressed && Vector2.Distance(mouse, Tip) < 0.7f || pressed && Vector2.Distance(mouse, _match.localPosition) < 0.6f)
+        if (pressed && Fast.Dist(mouse, Tip) < 0.7f || pressed && Fast.Dist(mouse, _match.localPosition) < 0.6f)
         {
             _drag = true;
             _strikeStart = mouse;
@@ -1083,27 +1083,27 @@ internal sealed class LanternsMechanic : IAtlasMechanic
         {
             _drag = false;
             _burning = false; _flame.enabled = false;               // losgelassen: Streichholz zurueck, aus
-            _match.localPosition = new Vector3(Box.x + 0.6f, Box.y + 0.35f, _match.localPosition.z);
-            _match.localEulerAngles = new Vector3(0, 0, 90f);
+            _match.localPosition = Fast.V3(Box.x + 0.6f, Box.y + 0.35f, _match.localPosition.z);
+            _match.localEulerAngles = Fast.V3(0, 0, 90f);
             _msg.text = "STRIKE A MATCH";
         }
         if (!_drag) return;
         // die Kuppe sitzt genau unter dem Mauszeiger (Test 23.09.: mit Versatz traf man die Laternen nicht)
-        _match.localEulerAngles = new Vector3(0, 0, 20f);
-        var stick = (Vector2)(Quaternion.Euler(0, 0, 20f) * new Vector3(0f, 1.3f, 0f));
-        _match.localPosition = new Vector3(mouse.x - stick.x, mouse.y - stick.y, _match.localPosition.z);
+        _match.localEulerAngles = Fast.V3(0, 0, 20f);
+        var stick = (Vector2)(Fast.RotZ(20f) * Fast.V3(0f, 1.3f, 0f));
+        _match.localPosition = Fast.V3(mouse.x - stick.x, mouse.y - stick.y, _match.localPosition.z);
         var tip = Tip;
         if (!_burning)
         {
             // Reiben: mit der Kuppe ueber die Reibflaeche der Schachtel
-            if (MatchKit.In(tip, Box, new Vector2(1.0f, 0.45f))) _strike += Mathf.Abs(mouse.x - _strikeStart.x);
+            if (MatchKit.In(tip, Box, Fast.V2(1.0f, 0.45f))) _strike += Mathf.Abs(mouse.x - _strikeStart.x);
             _strikeStart = mouse;
             if (_strike > 1.0f) { _burning = true; _burn = Burn; _flame.enabled = true; _msg.text = AtlasTaskKit.T("LIGHT THE LANTERNS"); }
             return;
         }
         _burn -= dt;
         int inside = -1;
-        for (int i = 0; i < 4; i++) if (!_lit[i] && Vector2.Distance(tip, _lanterns[i].P) < 0.55f) inside = i;
+        for (int i = 0; i < 4; i++) if (!_lit[i] && Fast.Dist(tip, _lanterns[i].P) < 0.55f) inside = i;
         // eine Boe blaest das Streichholz aus, ausser es steckt schon in der Laterne
         if (_burn <= 0f || (inside < 0 && _wind > 0.8f))
         {
@@ -1114,7 +1114,7 @@ internal sealed class LanternsMechanic : IAtlasMechanic
             Array.Clear(_in, 0, _in.Length);
             return;
         }
-        _flame.transform.localScale = Vector3.one * (0.8f + 0.2f * Mathf.Sin(Time.time * 25f));
+        _flame.transform.localScale = Fast.One3 * (0.8f + 0.2f * Mathf.Sin(Time.time * 25f));
         for (int i = 0; i < 4; i++)
         {
             if (i == inside) _in[i] += dt; else _in[i] = 0f;

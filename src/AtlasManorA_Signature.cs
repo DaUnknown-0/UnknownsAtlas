@@ -93,7 +93,7 @@ internal sealed class SignatureMechanic : IAtlasMechanic
     {
         _t += dt;
         _red = Mathf.Max(0f, _red - dt * 2.5f);
-        _line.color = Color.Lerp(new Color(0.35f, 0.28f, 0.2f), new Color(0.9f, 0.2f, 0.15f), _red);
+        _line.color = Color.Lerp(Fast.Rgba(0.35f, 0.28f, 0.2f), Fast.Rgba(0.9f, 0.2f, 0.15f), _red);
         if (_hint > 0f) { _hint -= dt; if (_hint <= 0f) Hint(); }
         if (_dryT >= 0f)
         {
@@ -102,24 +102,24 @@ internal sealed class SignatureMechanic : IAtlasMechanic
             var c = Color.Lerp(Wet, Dry, Mathf.Clamp01(_dryT / 0.4f));
             foreach (var s in _strokes) s.startColor = s.endColor = c;
             ManorKitA.Move(_blot, Vector2.Lerp(_blot.localPosition, BlotHome, Mathf.Clamp01(dt * 6f)));
-            _blot.localEulerAngles = Vector3.zero;
+            _blot.localEulerAngles = Fast.Zero3;
         }
         if (Done) return;
 
         if (_phase < 2)
         {
             ManorKitA.Move(_quill, mouse);
-            if (pressed && Vector2.Distance(mouse, InkAt) < 0.5f)
+            if (pressed && Fast.Dist(mouse, InkAt) < 0.5f)
             {
                 _ink = InkMax;
                 _phase = 1;
-                _inkwell.transform.localScale = new Vector3(1.06f, 0.94f, 1f);
+                _inkwell.transform.localScale = Fast.V3(1.06f, 0.94f, 1f);
                 ManorKitA.Sfx("pop", 0.35f);
                 Hint();
                 return;
             }
-            _inkwell.transform.localScale = Vector3.MoveTowards(_inkwell.transform.localScale, Vector3.one, dt * 0.6f);
-            _nib.color = _ink > 0f ? Wet : new Color(0.6f, 0.55f, 0.45f);
+            _inkwell.transform.localScale = Vector3.MoveTowards(_inkwell.transform.localScale, Fast.One3, dt * 0.6f);
+            _nib.color = _ink > 0f ? Wet : Fast.Rgba(0.6f, 0.55f, 0.45f);
             if (_phase == 1) Write(mouse, down, pressed);
             else if (pressed && InBand(mouse)) { ManorKitA.Say(_msg, "DIP THE QUILL FIRST"); _hint = 1.2f; }
             return;
@@ -130,7 +130,7 @@ internal sealed class SignatureMechanic : IAtlasMechanic
         if (!down) _blotGrab = false;
         if (!_blotGrab) return;
         ManorKitA.Move(_blot, mouse);
-        _blot.localEulerAngles = new Vector3(0f, 0f, Mathf.Clamp((mouse.x - _blotPrev.x) / Mathf.Max(dt, 0.001f) * -2.5f, -14f, 14f));
+        _blot.localEulerAngles = Fast.V3(0f, 0f, Mathf.Clamp((mouse.x - _blotPrev.x) / Mathf.Max(dt, 0.001f) * -2.5f, -14f, 14f));
         _blotPrev = mouse;
         if (Mathf.Abs(mouse.y - LineY) < 0.5f)
         {
@@ -167,7 +167,7 @@ internal sealed class SignatureMechanic : IAtlasMechanic
             if (_curOut) Slip();
             return;
         }
-        float ds = Vector2.Distance(mouse, _last);
+        float ds = Fast.Dist(mouse, _last);
         if (ds < Step) return;
         int n = _cur.positionCount + 1;
         _cur.positionCount = n;
@@ -187,7 +187,7 @@ internal sealed class SignatureMechanic : IAtlasMechanic
         {
             _phase = 2;
             _cur = null;
-            ManorKitA.Move(_quill, InkAt + new Vector2(0.05f, 0.1f));
+            ManorKitA.Move(_quill, InkAt + Fast.V2(0.05f, 0.1f));
             ManorKitA.Say(_msg, "BLOT THE INK");
             ManorKitA.Sfx("pop", 0.4f);
             return;

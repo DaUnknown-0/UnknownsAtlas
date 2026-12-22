@@ -123,18 +123,18 @@ internal sealed class MbSealsMechanic : IAtlasMechanic
                 if (_ice[i] < 0.05f && _grow[i] <= 0f) { _grow[i] = Creep; break; }
             }
         }
-        float moved = down && _wasDown ? Mathf.Min(0.25f, Vector2.Distance(mouse, _last)) : 0f;
+        float moved = down && _wasDown ? Mathf.Min(0.25f, Fast.Dist(mouse, _last)) : 0f;
         for (int i = 0; i < N; i++)
         {
             if (_grow[i] > 0f) { _ice[i] = Mathf.Min(1f, _ice[i] + _grow[i] * dt); if (_ice[i] >= 1f) _grow[i] = 0f; }
-            if (moved > 0f && _ice[i] > 0f && Vector2.Distance(mouse, SealPos(i)) < Reach)
+            if (moved > 0f && _ice[i] > 0f && Fast.Dist(mouse, SealPos(i)) < Reach)
             {
                 _ice[i] = Mathf.Max(0f, _ice[i] - moved / (RubCost * 2.2f));
                 _grow[i] = 0f;
                 if (Random.value < moved * 6f)
                 {
-                    var b = MatchKit.Box(_root, mouse, new Vector2(0.05f, 0.05f), AtlasTaskKit.Tint("#bits", new Color(0.85f, 0.95f, 1f, 0.9f)), 9);
-                    _bits.Add(b, new Vector2(Random.Range(-1f, 1f), Random.Range(0.2f, 1.1f)), 0.45f);
+                    var b = MatchKit.Box(_root, mouse, Fast.V2(0.05f, 0.05f), AtlasTaskKit.Tint("#bits", Fast.Rgba(0.85f, 0.95f, 1f, 0.9f)), 9);
+                    _bits.Add(b, Fast.V2(Random.Range(-1f, 1f), Random.Range(0.2f, 1.1f)), 0.45f);
                 }
             }
         }
@@ -161,10 +161,10 @@ internal sealed class MbSealsMechanic : IAtlasMechanic
             bool free = ice < FreeBelow;
             _iceP[i].Alpha(Mathf.Clamp01(ice * 1.25f));
             _iceP[i].Scale = 0.55f + 0.45f * Mathf.Clamp01(ice);
-            _glow[i].color = new Color(GlowC.r, GlowC.g, GlowC.b, free ? 0.75f * pulse : 0f);
+            _glow[i].color = Fast.Rgba(GlowC.r, GlowC.g, GlowC.b, free ? 0.75f * pulse : 0f);
             _rune[i].R.color = free ? RuneLit : RuneDim;
         }
-        _heart.color = new Color(1f, 0.72f, 0.3f, _engaged || Done ? 0.45f * pulse : 0f);
+        _heart.color = Fast.Rgba(1f, 0.72f, 0.3f, _engaged || Done ? 0.45f * pulse : 0f);
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)

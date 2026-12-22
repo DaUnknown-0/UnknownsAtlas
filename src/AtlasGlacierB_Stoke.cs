@@ -76,10 +76,10 @@ internal sealed class GbStokeMechanic : IAtlasMechanic
         {
             if (pressed)
             {
-                if (Vector2.Distance(mouse, Handle) < 0.55f) _dragDoor = true;
+                if (Fast.Dist(mouse, Handle) < 0.55f) _dragDoor = true;
                 else
                     for (int i = 0; i < 2; i++)
-                        if (!_inside[i] && Vector2.Distance(mouse, _logPos[i]) < 0.55f) { _dragLog = i; break; }
+                        if (!_inside[i] && Fast.Dist(mouse, _logPos[i]) < 0.55f) { _dragLog = i; break; }
             }
             if (_dragDoor && down) _open = Mathf.Clamp01((1f - (Hinge + 0.15f - mouse.x) / DoorW) / 0.86f);
             else
@@ -97,14 +97,14 @@ internal sealed class GbStokeMechanic : IAtlasMechanic
                 else
                 {
                     _dragLog = -1;
-                    if (GbKit.InRect(_logPos[i], MouthC, MouthSize + new Vector2(0.3f, 0.3f)) && _open >= OpenAt)
+                    if (GbKit.InRect(_logPos[i], MouthC, MouthSize + Fast.V2(0.3f, 0.3f)) && _open >= OpenAt)
                     {
                         _inside[i] = true;
                         GbKit.Sfx("thud", 0.45f);
                         _sparks.Rate = 60f; _sparks.Tick(0.1f); _sparks.Rate = 0f;
                         if (Count() == 2) { _phase = 2; Hint(); }
                     }
-                    else if (GbKit.InRect(_logPos[i], MouthC, MouthSize + new Vector2(0.3f, 0.3f)))
+                    else if (GbKit.InRect(_logPos[i], MouthC, MouthSize + Fast.V2(0.3f, 0.3f)))
                     {
                         GbKit.Say(_msg, "OPEN THE DOOR FIRST"); _hint = 1.0f;
                     }
@@ -120,18 +120,18 @@ internal sealed class GbStokeMechanic : IAtlasMechanic
             _logs[i].Pos = _logPos[i];
             _logs[i].Angle = _inside[i] ? (i == 0 ? 4f : -6f) : 0f;
         }
-        _door.T.localScale = new Vector3(DoorScale, 1f, 1f);
+        _door.T.localScale = Fast.V3(DoorScale, 1f, 1f);
 
         // Feuer: Glut, nach jedem Scheit hoeher, nach dem Zuschieben lodert es (Flammen ueber die Tuer, Funken, mehr Rauch)
         float target = Done ? 1f : 0.35f + Count() * 0.18f;
         float f = Mathf.Lerp(0.95f, 1.05f, Mathf.PerlinNoise(_t * 3f, 0.3f));
         _fire.Scale = target * f;
-        _glow.Tint(new Color(1f, 1f, 1f, 0.6f + 0.4f * Mathf.PerlinNoise(_t * 4f, 1.7f)));
+        _glow.Tint(Fast.Rgba(1f, 1f, 1f, 0.6f + 0.4f * Mathf.PerlinNoise(_t * 4f, 1.7f)));
         if (_flare >= 0f)
         {
             _flare += dt;
             float k = Mathf.Clamp01(_flare / 0.25f) * Mathf.Clamp01(1.4f - _flare);
-            _door.Tint(Color.Lerp(Color.white, new Color(1f, 0.62f, 0.35f), 0.3f + 0.7f * k));
+            _door.Tint(Color.Lerp(Fast.White, Fast.Rgba(1f, 0.62f, 0.35f), 0.3f + 0.7f * k));
             _smoke.Rate = 4f;
         }
     }
@@ -142,7 +142,7 @@ internal sealed class GbStokeMechanic : IAtlasMechanic
         _phase = 3;
         Done = true;
         _flare = 0f;
-        _sparks.From = StoveC + new Vector2(0.6f, 1.35f);
+        _sparks.From = StoveC + Fast.V2(0.6f, 1.35f);
         _sparks.Rate = 80f; _sparks.Tick(0.12f); _sparks.Rate = 0f;
         GbKit.Sfx("thud", 0.55f);
         GbKit.Say(_msg, "THE STOVE ROARS");

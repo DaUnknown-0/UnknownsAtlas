@@ -57,6 +57,9 @@ internal static class AtlasConsoleState
         public GameObject Root;
         public SpriteRenderer Plaque;
         public SpriteRenderer[] Sparks;
+        public readonly Transform[] SparkT = new Transform[3];
+        public readonly bool[] SparkOff = new bool[3];
+        public float Z;
         public Vector2 Min, Max;                    // Rahmen des Konsolenbilds
         public State S;
         public float PopAt = -1f;
@@ -68,6 +71,7 @@ internal static class AtlasConsoleState
     private static readonly Dictionary<IntPtr, Mark> ByPtr = new();
     private static readonly List<Mark> Animated = new();
     private static readonly Dictionary<IntPtr, (int Step, bool Done, int Data)> Prints = new();
+    private static Transform _cam;
     private static ShipStatus _ship;
     private static int _consoleCount = -1;
     private static float _nextPoll, _nextFull;
@@ -126,9 +130,9 @@ internal static class AtlasConsoleState
         try
         {
             WatchMinigame();
-            if (Time.time >= _nextPoll)
+            if (AtlasFrame.Now >= _nextPoll)
             {
-                _nextPoll = Time.time + PollEvery;
+                _nextPoll = AtlasFrame.Now + PollEvery;
                 Poll();
             }
             Animate();
@@ -146,7 +150,7 @@ internal static class AtlasConsoleState
     {
         var mg = Minigame.Instance;
         IntPtr p = ReferenceEquals(mg, null) ? IntPtr.Zero : mg.Pointer;
-        if (p == _mgPtr) { if (p != IntPtr.Zero) _lastUsedAt = Time.time; return; }
+        if (p == _mgPtr) { if (p != IntPtr.Zero) _lastUsedAt = AtlasFrame.Now; return; }
         _mgPtr = p;
         if (p == IntPtr.Zero) return;
         Console c = null;
@@ -220,10 +224,13 @@ internal static class AtlasConsoleState
 
     /// <summary>true, wenn sich an den eigenen Tasks etwas geaendert hat. Geaenderte Tasks werden der gerade oder
     /// zuletzt benutzten Konsole gutgeschrieben.</summary>
+    private static readonly HashSet<IntPtr> Now = new();
+
     private static bool Fingerprint(PlayerControl lp)
     {
         bool changed = false;
-        var now = new HashSet<IntPtr>();
+        var now = Now;
+        now.Clear();
         if (lp.myTasks != null)
             foreach (var pt in lp.myTasks)
             {
@@ -354,10 +361,10 @@ internal static class AtlasConsoleState
         m.Plaque.gameObject.SetActive(plaque);
         if (plaque) m.Plaque.sprite = s == State.Busy ? _busy : _done;
         foreach (var sp in m.Sparks) sp.gameObject.SetActive(s == State.Open);
-        m.Plaque.transform.localScale = Vector3.one;
-        m.Plaque.color = Color.white;
+        m.Plaque.transform.localScale = Fast.One3;
+        m.Plaque.color = Fast.White;
         m.PopAt = s == State.Done && animate ? Time.time : -1f;
-        if (m.PopAt >= 0f) { m.Plaque.transform.localScale = Vector3.one * 0.3f; m.Plaque.color = new Color(1f, 1f, 1f, 0f); }
+        if (m.PopAt >= 0f) { m.Plaque.transform.localScale = Fast.One3 * 0.3f; m.Plaque.color = Fast.Rgba(1f, 1f, 1f, 0f); }
         if (_dDiag) AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {m.Key} {before} -> {s}");
     }
 
@@ -391,8 +398,8 @@ internal static class AtlasConsoleState
     private static void Frame(Mark m)
     {
         Vector2 p = m.C.transform.position;
-        m.Min = p + new Vector2(-0.3f, 0f);
-        m.Max = p + new Vector2(0.3f, 0.6f);
+        m.Min = p + Fast.V2(-0.3f, 0f);
+        m.Max = p + Fast.V2(0.3f, 0.6f);
         try
         {
             var img = m.C.Image;
@@ -410,15 +417,16 @@ internal static class AtlasConsoleState
         float z = m.C.transform.position.z;
         try { var img = m.C.Image; if (img != null) z = img.transform.position.z; } catch { }
         z -= 0.0006f;
-        m.Root.transform.position = new Vector3(m.Min.x, m.Min.y, z);
+        m.Z = z;
+        m.Root.transform.position = Fast.V3(m.Min.x, m.Min.y, z);
         // Plakette oben rechts, leicht nach innen
         float inset = PlaqueSize * 0.3f;
-        m.Plaque.transform.position = new Vector3(m.Max.x - inset, m.Max.y - inset, z);
+        m.Plaque.transform.position = Fast.V3(m.Max.x - inset, m.Max.y - inset, z);
         for (int i = 0; i < 3; i++)
         {
             var b = SparkBase(m, i);
-            m.Sparks[i].transform.position = new Vector3(b.x, b.y, z);
-            m.Sparks[i].color = new Color(1f, 1f, 1f, 0f);
+            m.Sparks[i].transform.position = Fast.V3(b.x, b.y, z);
+            m.Sparks[i].color = Fast.Rgba(1f, 1f, 1f, 0f);
         }
     }
 
@@ -427,25 +435,28 @@ internal static class AtlasConsoleState
     private static void Animate()
     {
         if (Animated.Count == 0 || _hidden) return;
-        if (MeetingHud.Instance != null) return;
+        if (AtlasFrame.Meeting) return;
         var map = MapBehaviour.Instance;
-        if (!ReferenceEquals(map, null) && map.IsOpen) return;
-        var cam = Camera.main;
-        if (ReferenceEquals(cam, null)) return;
-        Vector2 cp = cam.transform.position;
-        float now = Time.time;
+        if (Fast.Alive(map) && map.IsOpen) return;
+        if (!Fast.Alive(_cam))
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            _cam = cam.transform;
+        }
+        Vector2 cp = Fast.To2(_cam.position);
+        float now = AtlasFrame.Now;
         for (int i = Animated.Count - 1; i >= 0; i--)
         {
             var m = Animated[i];
-            Vector2 mid = (m.Min + m.Max) * 0.5f;
-            bool near = Mathf.Abs(mid.x - cp.x) < NearX && Mathf.Abs(mid.y - cp.y) < NearY;
+            bool near = Mathf.Abs((m.Min.x + m.Max.x) * 0.5f - cp.x) < NearX && Mathf.Abs((m.Min.y + m.Max.y) * 0.5f - cp.y) < NearY;
             if (m.PopAt >= 0f)
             {
                 float k = Mathf.Clamp01((now - m.PopAt) / PopTime);
                 if (!near) k = 1f;
                 float s = Mathf.Lerp(0.3f, 1f, k) + 0.28f * Mathf.Sin(Mathf.PI * k);
-                m.Plaque.transform.localScale = Vector3.one * s;
-                m.Plaque.color = new Color(1f, 1f, 1f, Mathf.Clamp01(k * 2.5f));
+                m.Plaque.transform.localScale = Fast.V3(s, s, s);
+                m.Plaque.color = Fast.Rgba(1f, 1f, 1f, Mathf.Clamp01(k * 2.5f));
                 if (k >= 1f) { m.PopAt = -1f; if (m.S != State.Open) Animated.RemoveAt(i); }
                 continue;
             }
@@ -456,24 +467,28 @@ internal static class AtlasConsoleState
                 // je Stern ein Zyklus von 1,8 s, versetzt; in der ersten Haelfte blinkt er auf und steigt
                 float t = ((now / 1.8f) + m.Phase + j * 0.36f) % 1f;
                 float a = t < 0.5f ? Mathf.Sin(Mathf.PI * t / 0.5f) : 0f;
+                // zweite Haelfte des Zyklus: der Stern ist unsichtbar, einmal schreiben genuegt
+                if (a <= 0f && m.SparkOff[j]) continue;
+                m.SparkOff[j] = a <= 0f;
                 float rise = t * 0.22f;
-                var tr = sp.transform;
+                var tr = m.SparkT[j] ??= sp.transform;
                 Vector2 basePos = SparkBase(m, j);
-                tr.position = new Vector3(basePos.x, basePos.y + rise, tr.position.z);
-                tr.localScale = Vector3.one * (0.55f + 0.45f * a);      // Sprite ist schon SparkSize breit
-                sp.color = new Color(1f, 0.96f, 0.78f, 0.85f * a);
+                float size = 0.55f + 0.45f * a;
+                tr.position = Fast.V3(basePos.x, basePos.y + rise, m.Z);
+                tr.localScale = Fast.V3(size, size, size);      // Sprite ist schon SparkSize breit
+                sp.color = Fast.Rgba(1f, 0.96f, 0.78f, 0.85f * a);
             }
         }
     }
 
     private static Vector2 SparkBase(Mark m, int j)
     {
-        Vector2 size = m.Max - m.Min;
+        float w = m.Max.x - m.Min.x, h = m.Max.y - m.Min.y;
         return j switch
         {
-            0 => new Vector2(m.Min.x - 0.05f, m.Min.y + size.y * 0.62f),
-            1 => new Vector2(m.Max.x + 0.04f, m.Min.y + size.y * 0.42f),
-            _ => new Vector2(m.Min.x + size.x * 0.35f, m.Max.y + 0.04f),
+            0 => Fast.V2(m.Min.x - 0.05f, m.Min.y + h * 0.62f),
+            1 => Fast.V2(m.Max.x + 0.04f, m.Min.y + h * 0.42f),
+            _ => Fast.V2(m.Min.x + w * 0.35f, m.Max.y + 0.04f),
         };
     }
 
@@ -515,12 +530,12 @@ internal static class AtlasConsoleState
                 float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f;
                 px[y * N + x] = draw(u, v);
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.filterMode = FilterMode.Bilinear;
         tex.Apply(false, true);
         tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
-        var sprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N / width);
+        var sprite = Sprite.Create(tex, new Rect(0, 0, N, N), Fast.V2(0.5f, 0.5f), N / width);
         sprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
         return sprite;
     }
@@ -531,9 +546,9 @@ internal static class AtlasConsoleState
     private static Color Over(Color under, Color c, float a)
     {
         float oa = a + under.a * (1f - a);
-        if (oa <= 0f) return new Color(0f, 0f, 0f, 0f);
+        if (oa <= 0f) return Fast.Rgba(0f, 0f, 0f, 0f);
         Color rgb = (c * a + under * under.a * (1f - a)) / oa;
-        return new Color(rgb.r, rgb.g, rgb.b, oa);
+        return Fast.Rgba(rgb.r, rgb.g, rgb.b, oa);
     }
 
     private static Color DrawSpark(float u, float v)
@@ -550,14 +565,14 @@ internal static class AtlasConsoleState
     private static Color DrawBusy(float u, float v)
     {
         float r = Mathf.Sqrt(u * u + v * v);
-        var c = new Color(0f, 0f, 0f, 0f);
-        c = Over(c, new Color(0.16f, 0.12f, 0.04f), Cov(r - 0.86f));                 // Umriss
-        c = Over(c, new Color(1f, 0.80f, 0.16f), Cov(r - 0.70f));                     // gelbe Flaeche
-        c = Over(c, new Color(1f, 0.92f, 0.55f), Cov(Mathf.Sqrt((u + 0.18f) * (u + 0.18f) + (v - 0.28f) * (v - 0.28f)) - 0.22f) * 0.6f);
+        var c = Fast.Rgba(0f, 0f, 0f, 0f);
+        c = Over(c, Fast.Rgba(0.16f, 0.12f, 0.04f), Cov(r - 0.86f));                 // Umriss
+        c = Over(c, Fast.Rgba(1f, 0.80f, 0.16f), Cov(r - 0.70f));                     // gelbe Flaeche
+        c = Over(c, Fast.Rgba(1f, 0.92f, 0.55f), Cov(Mathf.Sqrt((u + 0.18f) * (u + 0.18f) + (v - 0.28f) * (v - 0.28f)) - 0.22f) * 0.6f);
         for (int i = -1; i <= 1; i++)                                                   // drei Punkte: "laeuft"
         {
             float dx = u - i * 0.32f;
-            c = Over(c, new Color(0.36f, 0.24f, 0.04f), Cov(Mathf.Sqrt(dx * dx + v * v) - 0.11f));
+            c = Over(c, Fast.Rgba(0.36f, 0.24f, 0.04f), Cov(Mathf.Sqrt(dx * dx + v * v) - 0.11f));
         }
         return c;
     }
@@ -565,13 +580,13 @@ internal static class AtlasConsoleState
     private static Color DrawDone(float u, float v)
     {
         float r = Mathf.Sqrt(u * u + v * v);
-        var c = new Color(0f, 0f, 0f, 0f);
-        c = Over(c, new Color(0.05f, 0.18f, 0.07f), Cov(r - 0.86f));
-        c = Over(c, new Color(0.24f, 0.76f, 0.30f), Cov(r - 0.70f));
-        c = Over(c, new Color(0.55f, 0.92f, 0.55f), Cov(Mathf.Sqrt((u + 0.18f) * (u + 0.18f) + (v - 0.28f) * (v - 0.28f)) - 0.22f) * 0.45f);
+        var c = Fast.Rgba(0f, 0f, 0f, 0f);
+        c = Over(c, Fast.Rgba(0.05f, 0.18f, 0.07f), Cov(r - 0.86f));
+        c = Over(c, Fast.Rgba(0.24f, 0.76f, 0.30f), Cov(r - 0.70f));
+        c = Over(c, Fast.Rgba(0.55f, 0.92f, 0.55f), Cov(Mathf.Sqrt((u + 0.18f) * (u + 0.18f) + (v - 0.28f) * (v - 0.28f)) - 0.22f) * 0.45f);
         // Haken aus zwei Strichen
         float d = Mathf.Min(Seg(u, v, -0.40f, 0.02f, -0.12f, -0.30f), Seg(u, v, -0.12f, -0.30f, 0.42f, 0.32f));
-        c = Over(c, Color.white, Cov(d - 0.11f));
+        c = Over(c, Fast.White, Cov(d - 0.11f));
         return c;
     }
 

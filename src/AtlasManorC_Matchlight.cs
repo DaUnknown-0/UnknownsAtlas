@@ -94,23 +94,23 @@ internal sealed class WmMatchlightMechanic : IAtlasMechanic
         for (int i = 0; i < Count; i++)
         {
             _hiss[i] = WmcKit.Decay(_hiss[i], dt, 2f);
-            if (_lit[i]) _flame[i].T.localScale = new Vector3(0.9f + 0.1f * Mathf.Sin(_t * 13f + i), 0.9f + 0.15f * Mathf.Sin(_t * 17f + i * 2f), 1f);
+            if (_lit[i]) _flame[i].T.localScale = Fast.V3(0.9f + 0.1f * Mathf.Sin(_t * 13f + i), 0.9f + 0.15f * Mathf.Sin(_t * 17f + i * 2f), 1f);
             _ember[i].enabled = _lit[i];
-            if (_lit[i]) _ember[i].color = new Color(1f, 0.42f + 0.15f * Mathf.Sin(_t * 9f + i), 0.12f);
-            _candle[i].Pos = new Vector2(CandleX[i], CandleBase) + WmcKit.Shake(_hiss[i], _t, 0.05f);
+            if (_lit[i]) _ember[i].color = Fast.Rgba(1f, 0.42f + 0.15f * Mathf.Sin(_t * 9f + i), 0.12f);
+            _candle[i].Pos = Fast.V2(CandleX[i], CandleBase) + WmcKit.Shake(_hiss[i], _t, 0.05f);
         }
         if (Done) { _match.On = false; return; }
 
-        if (pressed && !_holding && MatchKit.In(mouse, Box, new Vector2(0.75f, 0.45f)))
+        if (pressed && !_holding && MatchKit.In(mouse, Box, Fast.V2(0.75f, 0.45f)))
         {
             _holding = true; _burning = false; _spent = false; _byThisMatch = 0; _burn = 0f;
-            _match.On = true; _matchFlame.On = false; _match.Tint(Color.white);
+            _match.On = true; _matchFlame.On = false; _match.Tint(Fast.White);
         }
         if (_holding && !down) Drop();
         if (!_holding) { _prevMouse = mouse; return; }
 
         // Kopf des Streichholzes sitzt am Mauszeiger
-        float speed = dt > 0f ? Vector2.Distance(mouse, _prevMouse) / dt : 0f;
+        float speed = dt > 0f ? Fast.Dist(mouse, _prevMouse) / dt : 0f;
         _mPos = mouse;
         _match.Pos = _mPos;
         _match.Angle = _burning ? 25f : 0f;
@@ -132,13 +132,13 @@ internal sealed class WmMatchlightMechanic : IAtlasMechanic
         {
             _burn += dt;
             float left = 1f - _burn / BurnTime;
-            _matchFlame.T.localScale = new Vector3(0.6f + 0.4f * left, 0.6f + 0.4f * left + 0.1f * Mathf.Sin(_t * 20f), 1f);
-            _match.Tint(Color.Lerp(new Color(0.35f, 0.3f, 0.28f), Color.white, left));
+            _matchFlame.T.localScale = Fast.V3(0.6f + 0.4f * left, 0.6f + 0.4f * left + 0.1f * Mathf.Sin(_t * 20f), 1f);
+            _match.Tint(Color.Lerp(Fast.Rgba(0.35f, 0.3f, 0.28f), Fast.White, left));
             if (_burn >= BurnTime) { BurnOut("THE MATCH WENT OUT"); return; }
             for (int i = 0; i < Count; i++)
             {
                 if (_lit[i]) continue;
-                if (Vector2.Distance(_mPos, WickTop(i)) > WickReach) { _touch[i] = 0f; continue; }
+                if (Fast.Dist(_mPos, WickTop(i)) > WickReach) { _touch[i] = 0f; continue; }
                 if (_touch[i] < 0f) continue;                       // falsche Kerze schon gezaehlt: erst wegziehen (RV2)
                 _touch[i] += dt;
                 if (_touch[i] < LightTime) continue;
@@ -165,7 +165,7 @@ internal sealed class WmMatchlightMechanic : IAtlasMechanic
         _burning = false; _matchFlame.On = false;
         _spent = true;                                             // vorher liess sich das abgebrannte Holz neu anreissen
         _smoke.From = _mPos; _smoke.Rate = 30f; _smoke.Tick(0.1f); _smoke.Rate = 0f;
-        _match.Tint(new Color(0.3f, 0.27f, 0.25f));
+        _match.Tint(Fast.Rgba(0.3f, 0.27f, 0.25f));
         _msg.text = AtlasTaskKit.T(msg); _hint = 1.3f;
     }
 

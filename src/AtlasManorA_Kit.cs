@@ -58,11 +58,11 @@ internal static class ManorKitA
                 float d = Mathf.Sqrt(dx * dx + dy * dy) - r;
                 byte a = (byte)(Mathf.Clamp01(0.5f - d) * 255f);
                 byte v = d > -2.5f ? (byte)150 : (byte)255;
-                px[y * w + x] = new Color32(v, v, v, a);
+                px[y * w + x] = Fast.C32(v, v, v, a);
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.Apply(false, true);
-        s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 50f);
+        s = Sprite.Create(tex, new Rect(0, 0, w, h), Fast.V2(0.5f, 0.5f), 50f);
         s.hideFlags = HideFlags.HideAndDontSave;
         Plains[key] = s;
         return s;
@@ -133,7 +133,7 @@ internal static class ManorKitA
         for (int i = list.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (list[i], list[j]) = (list[j], list[i]); }
     }
 
-    public static void Move(Transform t, Vector2 p) => t.localPosition = new Vector3(p.x, p.y, t.localPosition.z);
+    public static void Move(Transform t, Vector2 p) => t.localPosition = Fast.V3(p.x, p.y, t.localPosition.z);
 
     public static float Dist(Vector2 p, Transform t) => Vector2.Distance(p, t.localPosition);
 
@@ -173,7 +173,7 @@ internal static class ManorKitA
                 float[] s = Make(name);
                 c = AudioClip.Create("atlas_manora_" + name, s.Length, 1, Rate, false);
                 c.hideFlags |= HideFlags.HideAndDontSave;
-                c.SetData(s, 0);
+                ClipFill.SetData(c, s, 1);
                 Clips[name] = c;
             }
             SoundManager.Instance.PlaySound(c, false, vol);

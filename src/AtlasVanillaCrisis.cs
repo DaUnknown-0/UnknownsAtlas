@@ -210,7 +210,10 @@ internal static partial class AtlasVanillaCrisis
     private static Vector2[] St(Def d) => d.StationsByMap != null && d.StationsByMap.TryGetValue(MapId(), out var v) ? v : d.Stations;
     private static Vector2 Btn(Def d) => d.ButtonByMap != null && d.ButtonByMap.TryGetValue(MapId(), out var v) ? v : d.Button;
 
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
     private static bool FreePlay => AmongUsClient.Instance != null && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay;
 
     // ------------------------------------------------------------------ Zustand (alle Clients)
@@ -241,10 +244,10 @@ internal static partial class AtlasVanillaCrisis
     /// <summary>Vanilla-Karte, keine Atlas-Karte gebaut, Runde laeuft (oder Freeplay).</summary>
     private static bool OnVanillaRound()
     {
-        var ship = ShipStatus.Instance;
-        if (ship == null || AtlasMuseumBuilder.Active || AmongUsClient.Instance == null) return false;
-        if (!FreePlay && AmongUsClient.Instance.GameState != InnerNet.InnerNetClient.GameStates.Started) return false;
-        return true;
+        if (AtlasMuseumBuilder.Active || !Fast.Alive(ShipStatus.Instance)) return false;
+        var client = AmongUsClient.Instance;
+        if (!Fast.Alive(client)) return false;
+        return client.GameState == InnerNet.InnerNetClient.GameStates.Started || FreePlay;
     }
 
     /// <summary>Geladene Karte: 0 Skeld, 1 Mira, 2 Polus, 4 Airship, 5 Fungle, 3 Dleks (gespiegelt, keine Krisen).
@@ -540,8 +543,8 @@ internal static partial class AtlasVanillaCrisis
             Send(SubAllow, w => w.Write(m));
         }
         DiagTick();
+        if (!Active) { if (_flash is not null) FlashTick(); return; }
         FlashTick();
-        if (!Active) return;
         if (AmHost) HostTick(dt);
         else if (Current.Critical) TimeLeft = Mathf.Max(0f, TimeLeft - dt);
         if (!Active) return;
@@ -551,21 +554,28 @@ internal static partial class AtlasVanillaCrisis
         bool blink = Mathf.Repeat(Time.time, 1f) < 0.5f;
         if (d.Critical)
             AtlasCrisisHud.Show("vcrisis", $"{d.Title.ToUpperInvariant()}  {Mathf.CeilToInt(TimeLeft)}s   ({d.BarWord.ToLowerInvariant()} {Mathf.RoundToInt(Level)}%   {d.Verbs[0].ToLowerInvariant()} {(On[0] ? "ON" : "off")}   {d.Verbs[1].ToLowerInvariant()} {(On[1] ? "ON" : "off")})",
-                                blink ? new Color(1f, 0.45f, 0.4f) : new Color(1f, 0.29f, 0.25f));
+                                blink ? Fast.Rgba(1f, 0.45f, 0.4f) : Fast.Rgba(1f, 0.29f, 0.25f));
         else
-            AtlasCrisisHud.Show("vcrisis", $"{d.Title.ToUpperInvariant()}   ({d.BarWord.ToLowerInvariant()} {Mathf.RoundToInt(Level)}%)", new Color(1f, 0.75f, 0.35f));
+            AtlasCrisisHud.Show("vcrisis", $"{d.Title.ToUpperInvariant()}   ({d.BarWord.ToLowerInvariant()} {Mathf.RoundToInt(Level)}%)", Fast.Rgba(1f, 0.75f, 0.35f));
         SetShake(MeetingHud.Instance == null ? d.Shake * (0.5f + Level / 100f) * (d.Fx == "turbulence" ? 0.6f + 0.6f * Mathf.PerlinNoise(Time.time * 0.7f, 3.1f) : 1f) : 0f);
         FxTick(d);
         ClickTick(d);
         AtlasUse.Commit();
     }
 
+    private static FollowerCamera _shakeCam;
+
     private static void SetShake(float amount)
     {
         try
         {
-            var cam = Camera.main != null ? Camera.main.GetComponent<FollowerCamera>() : null;
-            if (cam == null) return;
+            if (!Fast.Alive(_shakeCam))
+            {
+                var main = Camera.main;
+                _shakeCam = main != null ? main.GetComponent<FollowerCamera>() : null;
+                if (_shakeCam == null) return;
+            }
+            var cam = _shakeCam;
             cam.shakeAmount = amount;
             cam.shakePeriod = 30f;
         }
@@ -595,8 +605,8 @@ internal static partial class AtlasVanillaCrisis
         {
             sr.sprite = sprite;
             sr.drawMode = tiled ? SpriteDrawMode.Tiled : SpriteDrawMode.Simple;
-            if (tiled) sr.size = new Vector2(40f, 24f);
-            go.transform.localScale = Vector3.one;
+            if (tiled) sr.size = Fast.V2(40f, 24f);
+            go.transform.localScale = Fast.One3;
         }
         sr.enabled = true;
         go.SetActive(true);
@@ -620,17 +630,17 @@ internal static partial class AtlasVanillaCrisis
                     if (_tint != null)
                     {
                         float a = (_burst != null ? 0.22f : 0.45f) * Mathf.Clamp01(kb * 2f - 1f);
-                        _tint.color = new Color(1f, 0.95f, 0.85f, a);
+                        _tint.color = Fast.Rgba(1f, 0.95f, 0.85f, a);
                         _tint.gameObject.SetActive(a > 0.001f);
                     }
                     if (_burst != null)
                     {
                         _burst.gameObject.SetActive(kb > 0.001f);
-                        _burst.color = new Color(1f, 1f, 1f, Mathf.Clamp01(kb * 1.6f));
+                        _burst.color = Fast.Rgba(1f, 1f, 1f, Mathf.Clamp01(kb * 1.6f));
                         float sc = Mathf.Lerp(1.5f, 0.7f, kb);
-                        _burst.transform.localScale = new Vector3(sc, sc, 1f);
+                        _burst.transform.localScale = Fast.V3(sc, sc, 1f);
                         var bp = _burst.transform.localPosition;
-                        _burst.transform.localPosition = new Vector3(_burstAt.x, _burstAt.y, bp.z);
+                        _burst.transform.localPosition = Fast.V3(_burstAt.x, _burstAt.y, bp.z);
                     }
                 }
                 break;
@@ -643,16 +653,16 @@ internal static partial class AtlasVanillaCrisis
                     if (_tint != null)
                     {
                         float a = meeting ? 0f : pulse * strength * (_heat != null ? 0.55f : 1f);
-                        _tint.color = new Color(1f, 0.42f, 0.08f, a);
+                        _tint.color = Fast.Rgba(1f, 0.42f, 0.08f, a);
                         _tint.gameObject.SetActive(a > 0.001f);
                     }
                     if (_heat != null)
                     {
                         float a = meeting ? 0f : Mathf.Clamp01((0.75f + 2f * (pulse - 0.08f)) * strength);
                         _heat.gameObject.SetActive(a > 0.001f);
-                        _heat.color = new Color(1f, 1f, 1f, a);
+                        _heat.color = Fast.Rgba(1f, 1f, 1f, a);
                         var hp = _heat.transform.localPosition;
-                        _heat.transform.localPosition = new Vector3(0.35f * Mathf.Sin(t * 0.9f), Mathf.Repeat(t * 0.45f, HeatTile) - HeatTile / 2f, hp.z);
+                        _heat.transform.localPosition = Fast.V3(0.35f * Mathf.Sin(t * 0.9f), Mathf.Repeat(t * 0.45f, HeatTile) - HeatTile / 2f, hp.z);
                     }
                 }
                 break;
@@ -666,16 +676,17 @@ internal static partial class AtlasVanillaCrisis
                 if (_tint == null) _tint = Overlay("Atlas_VCrisisTint", null);
                 bool outside = BlizzardOutside();
                 float k = meeting ? 0f : outside ? 1f : 0.25f;
-                foreach (var (sr, speed, phase) in new[] { (_snowA, 1.6f, 0f), (_snowB, 2.7f, 5f) })
+                for (int layer = 0; layer < 2; layer++)
                 {
+                    var (sr, speed, phase) = layer == 0 ? (_snowA, 1.6f, 0f) : (_snowB, 2.7f, 5f);
                     if (sr == null) continue;
                     sr.gameObject.SetActive(k > 0f);
-                    sr.color = new Color(1f, 1f, 1f, 0.85f * k);
+                    sr.color = Fast.Rgba(1f, 1f, 1f, 0.85f * k);
                     float tile = sr.sprite != null ? sr.sprite.bounds.size.x : 4f;            // Verschiebung im Kachelmass: nahtlos
                     var p = sr.transform.localPosition;
-                    sr.transform.localPosition = new Vector3(Mathf.Repeat(t * speed * 0.6f + phase, tile) - tile / 2f, tile / 2f - Mathf.Repeat(t * speed + phase, tile), p.z);
+                    sr.transform.localPosition = Fast.V3(Mathf.Repeat(t * speed * 0.6f + phase, tile) - tile / 2f, tile / 2f - Mathf.Repeat(t * speed + phase, tile), p.z);
                 }
-                if (_tint != null) { _tint.color = new Color(0.85f, 0.92f, 1f, 0.22f * k); _tint.gameObject.SetActive(k > 0f); }
+                if (_tint != null) { _tint.color = Fast.Rgba(0.85f, 0.92f, 1f, 0.22f * k); _tint.gameObject.SetActive(k > 0f); }
                 break;
         }
     }
@@ -709,19 +720,19 @@ internal static partial class AtlasVanillaCrisis
             var go = new GameObject("Atlas_VCrisisDark") { layer = lp.gameObject.layer };
             _dark = go.AddComponent<SpriteRenderer>();
             _dark.sprite = ConeSprite();
-            _dark.color = Color.white;
+            _dark.color = Fast.White;
         }
         _dark.gameObject.SetActive(affected);
         if (!affected) return;
         try
         {
-            var v = lp.MyPhysics != null && lp.MyPhysics.body != null ? lp.MyPhysics.body.velocity : Vector2.zero;
+            var v = lp.MyPhysics != null && lp.MyPhysics.body != null ? lp.MyPhysics.body.velocity : Fast.Zero2;
             if (v.sqrMagnitude > 0.02f) _look = Vector2.Lerp(_look, v.normalized, 0.2f).normalized;
         }
         catch { }
         var p = lp.transform.position;
-        _dark.transform.position = new Vector3(p.x, p.y, -1f);
-        _dark.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(_look.y, _look.x) * Mathf.Rad2Deg);
+        _dark.transform.position = Fast.V3(p.x, p.y, -1f);
+        _dark.transform.rotation = Fast.RotZ(Mathf.Atan2(_look.y, _look.x) * Mathf.Rad2Deg);
     }
 
     /// <summary>Schwarz mit Loch: kleiner Kreis um den Spieler (0,7) und Kegel nach +x (+-30 Grad, 4,2 Einheiten).</summary>
@@ -741,11 +752,11 @@ internal static partial class AtlasVanillaCrisis
                 float lightCircle = Mathf.Clamp01((0.9f - r) / 0.25f);
                 float lightCone = wx > 0f ? Mathf.Clamp01((30f - ang) / 6f) * Mathf.Clamp01((4.2f - r) / 1.2f) : 0f;
                 float light = Mathf.Max(lightCircle, lightCone);
-                px[y * N + x] = new Color32(0, 0, 0, (byte)(250f * (1f - light)));
+                px[y * N + x] = Fast.C32(0, 0, 0, (byte)(250f * (1f - light)));
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.Apply();
-        _coneSprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), ppu);
+        _coneSprite = Sprite.Create(tex, new Rect(0, 0, N, N), Fast.V2(0.5f, 0.5f), ppu);
         _coneSprite.hideFlags |= HideFlags.HideAndDontSave;
         return _coneSprite;
     }
@@ -771,7 +782,7 @@ internal static partial class AtlasVanillaCrisis
                 if (nt == null || nt.Arrow == null) continue;
                 var p = lp.transform.position;
                 float a = (float)(rnd.NextDouble() * Mathf.PI * 2f), dist = 6f + (float)rnd.NextDouble() * 10f;
-                FakeTargets[nt.Arrow.Pointer] = new Vector3(p.x + Mathf.Cos(a) * dist, p.y + Mathf.Sin(a) * dist, 0f);
+                FakeTargets[nt.Arrow.Pointer] = Fast.V3(p.x + Mathf.Cos(a) * dist, p.y + Mathf.Sin(a) * dist, 0f);
             }
         }
         // Falsche Ziele jedes Bild selbst setzen (dieser Tick laeuft im HudManager.Update-Postfix). Bis 21.10. tat das ein
@@ -791,17 +802,17 @@ internal static partial class AtlasVanillaCrisis
             if (_noise != null) Object.Destroy(_noise.gameObject);
             var go = new GameObject("Atlas_VCrisisNoise") { layer = map.gameObject.layer };
             go.transform.SetParent(map.transform, false);
-            go.transform.localPosition = new Vector3(0f, 0f, -20f);
+            go.transform.localPosition = Fast.V3(0f, 0f, -20f);
             _noise = go.AddComponent<SpriteRenderer>();
             _noise.sprite = FxSprite("fx_vc_noise.png", NoiseTile) ?? SnowSprite(0);
             _noise.drawMode = SpriteDrawMode.Tiled;
-            _noise.size = new Vector2(14f, 9f);
+            _noise.size = Fast.V2(14f, 9f);
             _noise.sortingOrder = 50;
         }
         _noise.gameObject.SetActive(true);
-        _noise.color = new Color(1f, 1f, 1f, 0.6f + 0.3f * Mathf.PerlinNoise(Time.time * 9f, 0.3f));
+        _noise.color = Fast.Rgba(1f, 1f, 1f, 0.6f + 0.3f * Mathf.PerlinNoise(Time.time * 9f, 0.3f));
         // Rauschbild springt jedes Bild um bis zu eine halbe Kachel: wirkt wie wechselndes Funkrauschen
-        _noise.transform.localPosition = new Vector3(UnityEngine.Random.Range(-NoiseTile / 2f, NoiseTile / 2f), UnityEngine.Random.Range(-NoiseTile / 2f, NoiseTile / 2f), -20f);
+        _noise.transform.localPosition = Fast.V3(UnityEngine.Random.Range(-NoiseTile / 2f, NoiseTile / 2f), UnityEngine.Random.Range(-NoiseTile / 2f, NoiseTile / 2f), -20f);
     }
 
     // Nach dem Funkchaos zeigen die Aufgabenpfeile wieder auf die echten Ziele (dieselbe Methode, die das Spiel beim
@@ -840,18 +851,29 @@ internal static partial class AtlasVanillaCrisis
                     if (r > rad + 1f) continue;
                     int x = (cx + dx + N) % N, y = (cy + dy + N) % N;
                     byte a = (byte)(255f * Mathf.Clamp01(rad + 1f - r));
-                    if (a > px[y * N + x].a) px[y * N + x] = new Color32(255, 255, 255, a);
+                    if (a > px[y * N + x].a) px[y * N + x] = Fast.C32(255, 255, 255, a);
                 }
         }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.Apply();
-        Snow[layer] = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N / 4f, 0, SpriteMeshType.FullRect);
+        Snow[layer] = Sprite.Create(tex, new Rect(0, 0, N, N), Fast.V2(0.5f, 0.5f), N / 4f, 0, SpriteMeshType.FullRect);
         Snow[layer].hideFlags |= HideFlags.HideAndDontSave;
         return Snow[layer];
     }
 
     /// <summary>Polus: steht der lokale Spieler draussen (in keinem Raum ausser "Outside")?</summary>
     private static bool BlizzardOutside()
+    {
+        // Lichtradius und Schleier fragen mehrmals je Frame; alle Raeume zu pruefen reicht zehnmal je Sekunde
+        if (_outsideAt == AtlasFrame.Stamp / 6) return _outside;
+        _outsideAt = AtlasFrame.Stamp / 6;
+        return _outside = ReadOutside();
+    }
+
+    private static int _outsideAt = -1;
+    private static bool _outside;
+
+    private static bool ReadOutside()
     {
         var lp = PlayerControl.LocalPlayer;
         var ship = ShipStatus.Instance;
@@ -873,7 +895,8 @@ internal static partial class AtlasVanillaCrisis
         try
         {
             if (Current == null || Current.Fx != "blizzard" || player == null || player.Role == null || player.Role.IsImpostor) return;
-            if (PlayerControl.LocalPlayer == null || player.PlayerId != PlayerControl.LocalPlayer.PlayerId) return;
+            var me = PlayerControl.LocalPlayer;
+            if (!Fast.Alive(me) || player.PlayerId != me.PlayerId) return;
             if (BlizzardOutside()) __result *= 0.55f;
         }
         catch { }
@@ -899,7 +922,7 @@ internal static partial class AtlasVanillaCrisis
             _flash.enabled = true;
         }
         if (_flash.gameObject.activeSelf != want) _flash.gameObject.SetActive(want);
-        if (want) _flash.color = new Color(1f, 0f, 0f, 0.373f);
+        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, 0.373f);
     }
 
     // ------------------------------------------------------------------ Pfeile, Aufgabenliste
@@ -974,7 +997,7 @@ internal static partial class AtlasVanillaCrisis
     {
         try
         {
-            var panel = HudManager.Instance != null ? HudManager.Instance.TaskPanel : null;
+            var panel = HudManager.InstanceExists ? HudManager.Instance.TaskPanel : null;
             if (panel != null && panel.taskText != null) panel.taskText.text = Strip(panel.taskText.text ?? "", Mark(d));
         }
         catch { }
@@ -1007,7 +1030,7 @@ internal static partial class AtlasVanillaCrisis
         AtlasUse.Offer(d.Verbs[s], "task_button.png", () => OpenStation(d, s));
         if (!Input.GetMouseButtonDown(0) || Camera.main == null) return;
         Vector2 click = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        if (Vector2.Distance(click, sts[s] + new Vector2(0f, 0.4f)) < 1.2f) OpenStation(d, s);
+        if (Fast.Dist(click, sts[s] + Fast.V2(0f, 0.4f)) < 1.2f) OpenStation(d, s);
     }
 
     private static void ShowHint(int station, Vector2 at)
@@ -1021,14 +1044,14 @@ internal static partial class AtlasVanillaCrisis
             var src = HudManager.Instance != null ? HudManager.Instance.GetComponentInChildren<TextMeshPro>(true) : null;
             if (src != null) { _hint.font = src.font; _hint.fontSharedMaterial = src.fontSharedMaterial; }
             _hint.fontSize = 2.2f; _hint.alignment = TextAlignmentOptions.Center; _hint.enableWordWrapping = false;
-            _hint.color = new Color(1f, 0.55f, 0.45f);
-            _hint.rectTransform.sizeDelta = new Vector2(6f, 1f);
+            _hint.color = Fast.Rgba(1f, 0.55f, 0.45f);
+            _hint.rectTransform.sizeDelta = Fast.V2(6f, 1f);
             var mr = go.GetComponent<MeshRenderer>(); if (mr != null) mr.sortingOrder = 200;
         }
         _hint.gameObject.SetActive(true);
         _hint.text = Current.Hints[station];
         // dicht ueber dem Objekt der Station (1,4 lag oft eine Wand weiter, ueber dem Nachbarraum)
-        _hint.transform.position = new Vector3(at.x, at.y + HintRise, -2f);
+        _hint.transform.position = Fast.V3(at.x, at.y + HintRise, -2f);
     }
 
     internal static void OpenStation(Def d, int station)
@@ -1104,9 +1127,9 @@ internal static partial class AtlasVanillaCrisis
             }
             t.gameObject.SetActive(true);
             var b = Btn(d);
-            var local = new Vector3(b.x / ship.MapScale * sx, b.y / ship.MapScale, 0f);
+            var local = Fast.V3(b.x / ship.MapScale * sx, b.y / ship.MapScale, 0f);
             var wp = parent.TransformPoint(local);
-            t.position = new Vector3(wp.x, wp.y, template.transform.position.z);
+            t.position = Fast.V3(wp.x, wp.y, template.transform.position.z);
             var sr = t.GetComponent<SpriteRenderer>();
             if (sr != null && template.sprite != null)
             {
@@ -1139,15 +1162,15 @@ internal static partial class AtlasVanillaCrisis
         const int N = 128;
         var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear };
         var px = new Color32[N * N];
-        var ink = new Color(0.16f, 0.13f, 0.12f);
-        var fill = new Color(0.93f, 0.91f, 0.88f);
-        var accent = new Color(0.95f, 0.45f, 0.12f);
+        var ink = Fast.Rgba(0.16f, 0.13f, 0.12f);
+        var fill = Fast.Rgba(0.93f, 0.91f, 0.88f);
+        var accent = Fast.Rgba(0.95f, 0.45f, 0.12f);
         for (int y = 0; y < N; y++)
             for (int x = 0; x < N; x++)
             {
                 float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f;
                 float r = Mathf.Sqrt(u * u + v * v);
-                Color c = new Color(0, 0, 0, 0);
+                Color c = Fast.Rgba(0, 0, 0, 0);
                 if (r < 0.98f) c = ink;
                 if (r < 0.88f) c = fill;
                 if (r < 0.88f && Glyph(kind, u / 0.88f, v / 0.88f, out bool dark)) c = dark ? ink : accent;
@@ -1155,9 +1178,9 @@ internal static partial class AtlasVanillaCrisis
                 c.a *= a;
                 px[y * N + x] = c;
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.Apply();
-        var sp = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N / Mathf.Max(0.05f, size));
+        var sp = Sprite.Create(tex, new Rect(0, 0, N, N), Fast.V2(0.5f, 0.5f), N / Mathf.Max(0.05f, size));
         sp.hideFlags |= HideFlags.HideAndDontSave;
         Icons[key] = sp;
         return sp;
@@ -1237,7 +1260,7 @@ internal static partial class AtlasVanillaCrisis
         var sab = SabKit.Sys<SabotageSystemType>(SystemTypes.Sabotage);
         bool wait = CriticalActive() || (sab != null && (sab.AnyActive || sab.Timer > 0f));
         foreach (var (r, d) in MapButtons)
-            if (r != null) r.color = Current == d ? new Color(1f, 0.4f, 0.4f) : wait ? new Color(0.5f, 0.5f, 0.5f) : Color.white;
+            if (r != null) r.color = Current == d ? Fast.Rgba(1f, 0.4f, 0.4f) : wait ? Fast.Rgba(0.5f, 0.5f, 0.5f) : Fast.White;
     }
 
     [HarmonyPostfix]

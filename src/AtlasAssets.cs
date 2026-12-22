@@ -294,7 +294,7 @@ internal static class AtlasAssets
         {
             try
             {
-                var px = t.GetPixels32();
+                Color32[] px = t.GetPixels32();                      // verwaltete Kopie: je Pixel kein Interop-Zugriff
                 int w = t.width, h = t.height, bw = (w + 3) / 4, bh = (h + 3) / 4;
                 var m = new AlphaMask { BW = bw, BH = bh, N = new byte[bw * bh] };
                 for (int y = 0; y < h; y++)
@@ -327,12 +327,18 @@ internal static class AtlasAssets
         string res = $"{(string.IsNullOrEmpty(ns) ? "UnknownsAtlas.Resources" : ns)}.{file}";
         string key = $"{res}@{widthUnits:F3}";
         if (MapSprites.TryGetValue(key, out var cached) && cached != null) return cached;
-        var tex = LoadTexture(res, mips: true, asm: asm);
-        if (tex == null) { AtlasPlugin.Logger.LogError($"[Atlas] embedded resource missing: {res}"); return null; }
-        tex.wrapMode = TextureWrapMode.Clamp;
-        tex.filterMode = FilterMode.Trilinear;
+        // Dasselbe Bild in mehreren Breiten (Menue, Banner, Kartenwaehler): eine Textur, mehrere Sprites
+        if (!OwnTextures.TryGetValue(res, out var tex) || tex == null)
+        {
+            tex = LoadTexture(res, mips: true, asm: asm);
+            if (tex == null) { AtlasPlugin.Logger.LogError($"[Atlas] embedded resource missing: {res}"); return null; }
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.Apply(false, true);                                   // nicht lesbar: kein CPU-Abbild
+            OwnTextures[res] = tex;
+        }
         var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f),
-            tex.width / Mathf.Max(0.01f, widthUnits));
+            tex.width / Mathf.Max(0.01f, widthUnits), 0, SpriteMeshType.FullRect);
         sprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
         MapSprites[key] = sprite;
         return sprite;
@@ -376,7 +382,7 @@ internal static class AtlasAssets
             tex.Apply(false, true);                                   // nicht lesbar: kein CPU-Abbild
             MapTextures[res] = tex;
         }
-        var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), pivot, ppu);
+        var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), pivot, ppu, 0, SpriteMeshType.FullRect);
         sprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
         MapSprites[key] = sprite;
         return sprite;
@@ -399,9 +405,9 @@ internal static class AtlasAssets
         {
             // Schnee: durchsichtige Pixel sind schwarz gespeichert, Bilinear-Filter zieht sonst graue Raender um die
             // Flocken. Farbe ueberall weiss, nur Alpha zaehlt.
-            var px = tex.GetPixels32();
-            for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, px[i].a);
-            tex.SetPixels32(px);
+            Color32[] px = tex.GetPixels32();
+            for (int i = 0; i < px.Length; i++) px[i] = Fast.C32(255, 255, 255, px[i].a);
+            Fast.Pixels(tex, px);
         }
         if (compress) Shrink(tex); else tex.Apply(false, true);
         OwnTextures[file] = tex;
@@ -461,20 +467,20 @@ internal static class AtlasAssets
         const int n = 48;
         var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
         var px = new Color32[n * n];
-        var outline = new Color32(13, 15, 18, 255);
-        var body = new Color32(74, 82, 94, 255);
-        var screen = new Color32(207, 144, 54, 255);
+        var outline = Fast.C32(13, 15, 18, 255);
+        var body = Fast.C32(74, 82, 94, 255);
+        var screen = Fast.C32(207, 144, 54, 255);
         for (int y = 0; y < n; y++)
         for (int x = 0; x < n; x++)
         {
             bool inBody = x >= 4 && x < n - 4 && y >= 4 && y < n - 10;
             bool inOutline = x >= 1 && x < n - 1 && y >= 1 && y < n - 7;
             bool inScreen = x >= 11 && x < n - 11 && y >= 16 && y < n - 17;
-            px[y * n + x] = inScreen ? screen : inBody ? body : inOutline ? outline : new Color32(0, 0, 0, 0);
+            px[y * n + x] = inScreen ? screen : inBody ? body : inOutline ? outline : Fast.C32(0, 0, 0, 0);
         }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.filterMode = FilterMode.Point;
-        tex.Apply(false, false);
+        tex.Apply(false, true);
         tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
         _consoleMarker = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.3f), n / 0.6f);
         _consoleMarker.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
@@ -512,7 +518,7 @@ internal static class AtlasAssets
             if (read != data.Length) return null;
 
             var tex = new Texture2D(2, 2, TextureFormat.ARGB32, mips);
-            if (!ImageConversion.LoadImage(tex, data, false)) return null;
+            if (!ImageConversion.LoadImage(tex, data, false)) { UnityEngine.Object.Destroy(tex); return null; }
             tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
             return tex;
         }

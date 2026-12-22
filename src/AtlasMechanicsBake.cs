@@ -121,7 +121,7 @@ internal sealed class BakeMechanic : IAtlasMechanic
         if (_cutter != null)
         {
             _cutter.enabled = !_baking && _switch < 0f && !Done;
-            _cutter.transform.localPosition = new Vector3(mouse.x, mouse.y, _cutter.transform.localPosition.z);
+            _cutter.transform.localPosition = Fast.V3(mouse.x, mouse.y, _cutter.transform.localPosition.z);
         }
 
         // ---- Stuecke fliegen aufs Blech
@@ -132,8 +132,8 @@ internal sealed class BakeMechanic : IAtlasMechanic
             if (c == null || _fly[i] >= 1f) { if (c == null) landed = false; continue; }
             _fly[i] = Mathf.Min(1f, _fly[i] + dt / FlyTime);
             float k = Mathf.SmoothStep(0f, 1f, _fly[i]);
-            var p = Vector2.Lerp(Board + SpotOff[i], TrayStart + SlotOff[i], k) + new Vector2(0f, Mathf.Sin(k * Mathf.PI) * 0.45f);
-            c.transform.localPosition = new Vector3(p.x, p.y, c.transform.localPosition.z);
+            var p = Vector2.Lerp(Board + SpotOff[i], TrayStart + SlotOff[i], k) + Fast.V2(0f, Mathf.Sin(k * Mathf.PI) * 0.45f);
+            c.transform.localPosition = Fast.V3(p.x, p.y, c.transform.localPosition.z);
             if (_fly[i] < 1f) landed = false;
         }
         if (Done) return;
@@ -144,10 +144,10 @@ internal sealed class BakeMechanic : IAtlasMechanic
             if (click)
                 for (int i = 0; i < Count; i++)
                 {
-                    if (_cut[i] || Vector2.Distance(mouse, Board + SpotOff[i]) > CutReach) continue;
+                    if (_cut[i] || Fast.Dist(mouse, Board + SpotOff[i]) > CutReach) continue;
                     _cut[i] = true;
                     _cutCount++;
-                    _marks[i].color = _plain ? new Color(0.62f, 0.5f, 0.32f) : HoleTint;
+                    _marks[i].color = _plain ? Fast.Rgba(0.62f, 0.5f, 0.32f) : HoleTint;
                     _cookies[i] = Piece(_tray.parent, Board + SpotOff[i], 5, i);
                     break;
                 }
@@ -167,9 +167,9 @@ internal sealed class BakeMechanic : IAtlasMechanic
             float k = Mathf.SmoothStep(0f, 1f, _switch);
             foreach (var b in _boardParts) { var col = b.color; col.a = Mathf.Min(col.a, 1f - k); b.color = col; }
             var p = Vector2.Lerp(TrayStart, TrayBake, k);
-            _tray.localPosition = new Vector3(p.x, p.y, 0f);
-            _tray.localScale = Vector3.one * Mathf.Lerp(1f, 1.2f, k);
-            _glow.color = new Color(1f, 0.45f, 0.1f, 0.08f * k);
+            _tray.localPosition = Fast.V3(p.x, p.y, 0f);
+            _tray.localScale = Fast.One3 * Mathf.Lerp(1f, 1.2f, k);
+            _glow.color = Fast.Rgba(1f, 0.45f, 0.1f, 0.08f * k);
             if (_switch >= 1f)
             {
                 _baking = true;
@@ -184,11 +184,11 @@ internal sealed class BakeMechanic : IAtlasMechanic
         if (_burnt > 0f)
         {
             _burnt -= dt;
-            if (_burnt <= 0f) { _heat = 0f; _golden = false; Paint(RawC, Color.white, false); _msg.text = AtlasTaskKit.T("HOLD TO BAKE"); }
+            if (_burnt <= 0f) { _heat = 0f; _golden = false; Paint(RawC, Fast.White, false); _msg.text = AtlasTaskKit.T("HOLD TO BAKE"); }
             ShowHeat();
             return;
         }
-        bool holding = down && MatchKit.In(mouse, TrayBake, new Vector2(1.9f, 1.6f));
+        bool holding = down && MatchKit.In(mouse, TrayBake, Fast.V2(1.9f, 1.6f));
         if (click && holding) _held = true;
         if (!down) { if (released && _held) Release(); _held = false; }
         if (_held && holding)
@@ -200,16 +200,16 @@ internal sealed class BakeMechanic : IAtlasMechanic
                 _errors++;
                 _burnt = BurntPause;
                 _held = false;
-                Paint(BurntC, new Color(BurntC.r + 0.1f, BurntC.g + 0.1f, BurntC.b + 0.1f), true);
+                Paint(BurntC, Fast.Rgba(BurntC.r + 0.1f, BurntC.g + 0.1f, BurntC.b + 0.1f), true);
                 _msg.text = AtlasTaskKit.T("BURNT! NEW BATCH");
                 ShowHeat();
                 return;
             }
             float k = Mathf.Clamp01(_heat / ZoneLo);
-            if (_golden) Paint(GoldC, Color.white, true);
-            else Paint(Color.Lerp(RawC, GoldC, k * 0.7f), Color.Lerp(Color.white, WarmTint, k), false);
+            if (_golden) Paint(GoldC, Fast.White, true);
+            else Paint(Color.Lerp(RawC, GoldC, k * 0.7f), Color.Lerp(Fast.White, WarmTint, k), false);
             _msg.text = AtlasTaskKit.T(_golden ? "GOLDEN! LET GO" : "BAKING");
-            _tray.localPosition = new Vector3(TrayBake.x + Mathf.Sin(_t * 41f) * 0.012f, TrayBake.y, 0f);
+            _tray.localPosition = Fast.V3(TrayBake.x + Mathf.Sin(_t * 41f) * 0.012f, TrayBake.y, 0f);
         }
         else if (_hint > 0f)
         {
@@ -224,9 +224,9 @@ internal sealed class BakeMechanic : IAtlasMechanic
         if (_heat >= ZoneLo && _heat <= ZoneHi)
         {
             Done = true;
-            Paint(GoldC, Color.white, true);
+            Paint(GoldC, Fast.White, true);
             _msg.text = AtlasTaskKit.T("FRESH FROM THE OVEN");
-            _tray.localPosition = new Vector3(TrayBake.x, TrayBake.y, 0f);
+            _tray.localPosition = Fast.V3(TrayBake.x, TrayBake.y, 0f);
             return;
         }
         if (_heat > 0f) { _hint = 1.2f; _msg.text = AtlasTaskKit.T("NOT GOLDEN YET"); }
@@ -236,10 +236,10 @@ internal sealed class BakeMechanic : IAtlasMechanic
     {
         float k = Mathf.Clamp01(_heat);
         float w = Mathf.Max(0.01f, BarW * k);
-        _fill.transform.localPosition = new Vector3(-BarW / 2f + w / 2f, BarY, _fill.transform.localPosition.z);
-        _fill.transform.localScale = new Vector3(w / 0.16f, 0.1f / 0.16f, 1f);
-        _marker.transform.localPosition = new Vector3(-BarW / 2f + BarW * k, BarY, _marker.transform.localPosition.z);
-        _glow.color = new Color(1f, 0.45f, 0.1f, 0.08f + 0.3f * k * (_held ? 1f : 0.5f));
+        _fill.transform.localPosition = Fast.V3(-BarW / 2f + w / 2f, BarY, _fill.transform.localPosition.z);
+        _fill.transform.localScale = Fast.V3(w / 0.16f, 0.1f / 0.16f, 1f);
+        _marker.transform.localPosition = Fast.V3(-BarW / 2f + BarW * k, BarY, _marker.transform.localPosition.z);
+        _glow.color = Fast.Rgba(1f, 0.45f, 0.1f, 0.08f + 0.3f * k * (_held ? 1f : 0.5f));
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)

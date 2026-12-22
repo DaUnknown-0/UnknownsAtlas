@@ -66,11 +66,11 @@ internal sealed class MbSweepMechanic : IAtlasMechanic
 
     private void ShowBrush()
     {
-        _brush.Pos = new Vector2(PoleX + Mathf.Sin(_t * 40f) * 0.03f * _bump, _y);
+        _brush.Pos = Fast.V2(PoleX + Mathf.Sin(_t * 40f) * 0.03f * _bump, _y);
         // Die Buerste wird zur Oeffnung hin kleiner (Blick von unten)
         float k = Mathf.InverseLerp(Rest, Top, _y);
         _brush.Scale = Mathf.Lerp(1f, 0.4f, k);
-        MbKit.Fit(_pole, new Vector2(PoleX, (PoleBottom + _y) / 2f), new Vector2(Mathf.Lerp(0.13f, 0.09f, k), _y - PoleBottom));
+        MbKit.Fit(_pole, Fast.V2(PoleX, (PoleBottom + _y) / 2f), Fast.V2(Mathf.Lerp(0.13f, 0.09f, k), _y - PoleBottom));
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
@@ -94,7 +94,7 @@ internal sealed class MbSweepMechanic : IAtlasMechanic
         if (_grab)
         {
             _y = Mathf.Clamp(_pressBrush + (mouse.y - _pressY) * Gain, Rest, Top);
-            if (Random.value < dt * 10f && _y > Rest + 0.3f) Soot(new Vector2(PoleX + Random.Range(-0.4f, 0.4f), _y + 0.2f), 0.6f);
+            if (Random.value < dt * 10f && _y > Rest + 0.3f) Soot(Fast.V2(PoleX + Random.Range(-0.4f, 0.4f), _y + 0.2f), 0.6f);
             // gehalten wieder unten: der naechste Stoss zaehlt auch ohne Loslassen ("PULL IT BACK DOWN" lud genau dazu ein; RV2)
             if (_counted && _y <= Rest + 0.3f) _counted = false;
             if (!_counted && _y >= Top - 0.02f)
@@ -112,8 +112,8 @@ internal sealed class MbSweepMechanic : IAtlasMechanic
 
     private void Soot(Vector2 p, float life)
     {
-        var b = MatchKit.Box(_root, p, Vector2.one * Random.Range(0.04f, 0.09f), new Color(0.07f, 0.06f, 0.06f, 0.9f), 12);
-        _bits.Add(b, new Vector2(Random.Range(-0.35f, 0.35f), Random.Range(-0.6f, 0.1f)), life + Random.Range(0f, 0.4f));
+        var b = MatchKit.Box(_root, p, Vector2.one * Random.Range(0.04f, 0.09f), Fast.Rgba(0.07f, 0.06f, 0.06f, 0.9f), 12);
+        _bits.Add(b, Fast.V2(Random.Range(-0.35f, 0.35f), Random.Range(-0.6f, 0.1f)), life + Random.Range(0f, 0.4f));
     }
 
     private void Stroke()
@@ -123,7 +123,7 @@ internal sealed class MbSweepMechanic : IAtlasMechanic
         for (int k = 0; k < 22; k++)
         {
             float a = Random.Range(0f, Mathf.PI * 2f);
-            Soot(ShaftAt + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r * Random.Range(0.8f, 1.05f), 0.9f);
+            Soot(ShaftAt + Fast.V2(Mathf.Cos(a), Mathf.Sin(a)) * r * Random.Range(0.8f, 1.05f), 0.9f);
         }
         if (_done < Strokes) return;
         Done = true;
@@ -138,19 +138,19 @@ internal sealed class MbSweepMechanic : IAtlasMechanic
         _fall = Mathf.Min(1f, _fall + dt / FallTime);
         float k = _fall * _fall;
         // aus der Oeffnung auf den Betrachter zu: wachsen beim Fallen
-        _boot.Pos = Vector2.Lerp(ShaftAt + new Vector2(-0.1f, 0.05f), BootTo, k);
+        _boot.Pos = Vector2.Lerp(ShaftAt + Fast.V2(-0.1f, 0.05f), BootTo, k);
         _boot.Scale = Mathf.Lerp(0.3f, 1f, k);
         _boot.Rot = Mathf.Lerp(-30f, 12f, _fall);
         float kl = Mathf.Clamp01(_fall * 0.95f);
-        _list.Pos = Vector2.Lerp(ShaftAt + new Vector2(0.1f, 0.05f), ListTo, kl * kl) + new Vector2(Mathf.Sin(_fall * 9f) * 0.25f * (1f - _fall), 0f);
+        _list.Pos = Vector2.Lerp(ShaftAt + Fast.V2(0.1f, 0.05f), ListTo, kl * kl) + Fast.V2(Mathf.Sin(_fall * 9f) * 0.25f * (1f - _fall), 0f);
         _list.Scale = Mathf.Lerp(0.3f, 1f, kl);
         _list.Rot = Mathf.Sin(_fall * 9f) * 25f * (1f - _fall) - 8f;
         if (_fall >= 1f)
         {
             for (int k2 = 0; k2 < 8; k2++)
             {
-                var g = MbKit.Glow(_root, BootTo + new Vector2(Random.Range(-0.3f, 0.3f), 0f), 0.3f, new Color(0.6f, 0.58f, 0.56f, 0.6f), 12);
-                _bits.Add(g, new Vector2(Random.Range(-0.6f, 0.6f), Random.Range(0.2f, 0.6f)), 0.45f);
+                var g = MbKit.Glow(_root, BootTo + Fast.V2(Random.Range(-0.3f, 0.3f), 0f), 0.3f, Fast.Rgba(0.6f, 0.58f, 0.56f, 0.6f), 12);
+                _bits.Add(g, Fast.V2(Random.Range(-0.6f, 0.6f), Random.Range(0.2f, 0.6f)), 0.45f);
             }
             _fall = -1f;
         }

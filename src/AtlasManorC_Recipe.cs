@@ -144,7 +144,7 @@ internal sealed class WmRecipeMechanic : IAtlasMechanic
         _msg.text = AtlasTaskKit.T("POUR AS THE CARD SAYS");
     }
 
-    private static Vector2 RowPos(int i) => Card + new Vector2(0f, RowTop - i * RowStep);
+    private static Vector2 RowPos(int i) => Card + Fast.V2(0f, RowTop - i * RowStep);
 
     /// <summary>Untersetzer und Kanne (Mitte bei at).</summary>
     private WmcPic PotOn(Transform root, Vector2 at)
@@ -202,8 +202,8 @@ internal sealed class WmRecipeMechanic : IAtlasMechanic
         if (!on) return;
         _rowGlow.Pos = RowPos(_poured);
         float y = LiqBottom + Target * LiqH;
-        _line.Pos = new Vector2(Pot.x, y);
-        _lineIcon.Pos = new Vector2(Pot.x - LiqW / 2f - 0.32f, y);
+        _line.Pos = Fast.V2(Pot.x, y);
+        _lineIcon.Pos = Fast.V2(Pot.x - LiqW / 2f - 0.32f, y);
         _lineIcon.R.color = IngC[_order[_poured]];
     }
 
@@ -212,7 +212,7 @@ internal sealed class WmRecipeMechanic : IAtlasMechanic
         _t += dt;
         _red = WmcKit.Decay(_red, dt, 2.5f);
         _steam?.Tick(dt);
-        if (_ptr != null && _poured < 3) _ptr.Pos = RowPos(_poured) + new Vector2(1.0f + 0.06f * Mathf.Sin(_t * 6f), 0f);
+        if (_ptr != null && _poured < 3) _ptr.Pos = RowPos(_poured) + Fast.V2(1.0f + 0.06f * Mathf.Sin(_t * 6f), 0f);
         var t = _ctx.Task;
         if (_state == 1)
         {
@@ -251,9 +251,9 @@ internal sealed class WmRecipeMechanic : IAtlasMechanic
         {
             var mouth = MouthPos();
             float bottom = LiqBottom + _level * LiqH;
-            _stream.Arc(mouth, new Vector2(mouth.x + 0.04f, bottom), 0.08f, 0.015f, _t);
+            _stream.Arc(mouth, Fast.V2(mouth.x + 0.04f, bottom), 0.08f, 0.015f, _t);
         }
-        for (int i = 0; i < 3; i++) _layer[i].P.T.localPosition = new Vector3(Pot.x + WmcKit.Shake(i == _poured ? _red : 0f, _t, 0.04f).x, _layer[i].P.T.localPosition.y, 0f);
+        for (int i = 0; i < 3; i++) _layer[i].P.T.localPosition = Fast.V3(Pot.x + WmcKit.Shake(i == _poured ? _red : 0f, _t, 0.04f).x, _layer[i].P.T.localPosition.y, 0f);
     }
 
     private int _wrongBottle = -1;
@@ -262,7 +262,7 @@ internal sealed class WmRecipeMechanic : IAtlasMechanic
     {
         // Flaschenhals: 0,8 ueber dem Drehpunkt, mit der Flasche gedreht
         float a = (Mathf.Lerp(0f, 118f, _tilt) + 90f) * Mathf.Deg2Rad;
-        return (Vector2)_bottle[_active].Pos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.8f;
+        return (Vector2)_bottle[_active].Pos + Fast.V2(Mathf.Cos(a), Mathf.Sin(a)) * 0.8f;
     }
 
     private void TickPour(float dt, Vector2 mouse, bool down, bool pressed)
@@ -272,7 +272,7 @@ internal sealed class WmRecipeMechanic : IAtlasMechanic
         {
             for (int i = 0; i < 3; i++)
             {
-                if (!MatchKit.In(mouse, Shelf[i] + new Vector2(0f, 0.35f), new Vector2(0.3f, 0.6f))) continue;
+                if (!MatchKit.In(mouse, Shelf[i] + Fast.V2(0f, 0.35f), Fast.V2(0.3f, 0.6f))) continue;
                 if (i == need) _active = i;
                 else { _errors++; _red = 1f; _wrongBottle = i; _msg.text = AtlasTaskKit.T("NOT THAT ONE YET"); _hintT = 1.2f; }
                 break;
@@ -328,8 +328,8 @@ internal sealed class WmRecipeMechanic : IAtlasMechanic
         float k = Mathf.Clamp01(_stir / StirNeed);
         // Kelle folgt der Maus auf dem Kreis, Schichten mischen sich zur Endfarbe
         var c = _rot.C;
-        var dir = _stirring ? (mouse - c).normalized : new Vector2(Mathf.Cos(_t), Mathf.Sin(_t) * 0.3f);
-        _ladle.Pos = c + new Vector2(dir.x * 0.55f, dir.y * 0.18f - 0.1f);
+        var dir = _stirring ? (mouse - c).normalized : Fast.V2(Mathf.Cos(_t), Mathf.Sin(_t) * 0.3f);
+        _ladle.Pos = c + Fast.V2(dir.x * 0.55f, dir.y * 0.18f - 0.1f);
         _ladle.Angle = -dir.x * 12f;
         var mixC = SampleC[0];
         for (int i = 0; i < 3; i++) _layer[i].Tint(Color.Lerp(IngC[i], mixC, k));
@@ -351,25 +351,25 @@ internal sealed class WmRecipeMechanic : IAtlasMechanic
 
     private void TickCompare(float dt, Vector2 mouse, bool pressed)
     {
-        if (_sample != null) _sample.Pos = new Vector2(-1.17f, 1.06f + Mathf.Sin(_t * 2f) * 0.02f);
-        if (_spoon != null) _spoon.Pos = new Vector2(-0.55f, 1.05f + Mathf.Sin(_t * 2f) * 0.02f);
+        if (_sample != null) _sample.Pos = Fast.V2(-1.17f, 1.06f + Mathf.Sin(_t * 2f) * 0.02f);
+        if (_spoon != null) _spoon.Pos = Fast.V2(-0.55f, 1.05f + Mathf.Sin(_t * 2f) * 0.02f);
         for (int i = 0; i < 3; i++)
         {
             if (_swatch[i] == null) continue;
             var p = SwatchPos(i);
-            _swatch[i].Pos = p + (i == _wrongBottle ? WmcKit.Shake(_red, _t) : Vector2.zero);
+            _swatch[i].Pos = p + (i == _wrongBottle ? WmcKit.Shake(_red, _t) : Fast.Zero2);
             if (Done && i == _answer) _swatch[i].Scale = 1f + 0.1f * Mathf.Sin(Mathf.Min(_t - _doneAt, 0.5f) * Mathf.PI * 2f);
         }
         if (Done || !pressed) return;
         for (int i = 0; i < 3; i++)
         {
-            if (_crossed[i] || !MatchKit.In(mouse, SwatchPos(i), new Vector2(0.48f, 0.42f))) continue;
+            if (_crossed[i] || !MatchKit.In(mouse, SwatchPos(i), Fast.V2(0.48f, 0.42f))) continue;
             if (i == _answer) { Done = true; _doneAt = _t; _msg.text = AtlasTaskKit.T("PERFECT BATCH"); }
             else
             {
                 _errors++; _red = 1f; _wrongBottle = i; _crossed[i] = true;
                 var c = _swatch[i].R.color;
-                _swatch[i].R.color = new Color(c.r, c.g, c.b, 0.3f);
+                _swatch[i].R.color = Fast.Rgba(c.r, c.g, c.b, 0.3f);
                 _msg.text = AtlasTaskKit.T("NOT QUITE");
             }
             break;

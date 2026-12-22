@@ -26,10 +26,13 @@ internal static class AtlasPlanetarium
     private static Transform _root;
     private static SpriteRenderer _shade, _sky;
     private static readonly SpriteRenderer[] Planets = new SpriteRenderer[3];
+    private static readonly Color[] PlanetTint = new Color[3];
     private static Bounds _room;
+    private static Vector2 _dome;                 // Mitte der Kuppel, _domeR = Bahnradius des innersten Planeten
+    private static float _domeR;
     private static bool _hasRoom;
 
-    public static bool Running => Time.time - _t0 < Announce + ShowTime;
+    public static bool Running => _t0 > -100f && Time.time - _t0 < Announce + ShowTime;
 
     public static void Reset()
     {
@@ -52,6 +55,7 @@ internal static class AtlasPlanetarium
         _root = go.transform;
 
         var c = (Vector2)_room.center;
+        _dome = c; _domeR = Mathf.Min(_room.size.x, _room.size.y) * 0.18f;
         // Abdunklung ueber dem Boden, darunter liegen nur der Boden selbst (z 9) und die Laternenscheine
         _shade = Spr("Shade", Px, c, 8.4f);
         _shade.transform.localScale = new Vector3(_room.size.x / Px.bounds.size.x, _room.size.y / Px.bounds.size.y, 1f);
@@ -70,6 +74,7 @@ internal static class AtlasPlanetarium
             Planets[i] = Spr($"Planet_{i}", ps, c, 8.3f);
             Planets[i].transform.localScale = Vector3.one * (0.35f + 0.18f * i) * (drawn != null ? 1.5f : 1f) / ps.bounds.size.x;
             var col = drawn != null ? Color.white : cols[i];                       // gezeichnete Planeten nicht toenen
+            PlanetTint[i] = col;
             Planets[i].color = new Color(col.r, col.g, col.b, 0f);
         }
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} ready: dome {_room.size.x:F1} x {_room.size.y:F1} m at {c.x:F1}/{c.y:F1}");
@@ -122,12 +127,13 @@ internal static class AtlasPlanetarium
         // Ein im Meeting faelliger Start wartet noch ein paar Sekunden (wie beim Feuerwerk im Park): bei den Gaesten
         // steht der Rauswurf-Bildschirm etwas laenger als beim Host, sie braechen eine sofort gestartete Vorfuehrung
         // gleich wieder ab. Vor der _root-Abfrage, sonst gilt das bei der ersten Vorfuehrung der Runde nicht.
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
-        if (meeting && _next >= 0f) _next = Mathf.Max(_next, Time.time + AfterMeeting);
-        if (!Museum || _root == null) return;
+        if (_next < 0f && _root is null) return;                       // andere Karte
+        bool meeting = AtlasFrame.Meeting;
+        if (meeting && _next >= 0f) _next = Mathf.Max(_next, AtlasFrame.Now + AfterMeeting);
+        if (!Museum || !Fast.Alive(_root)) return;
         try
         {
-            float el = Time.time - _t0;
+            float el = AtlasFrame.Now - _t0;
             if (meeting && Running) _t0 = -100f;                       // Meeting bricht die Vorfuehrung ab
             float target = 0f;
             if (Running && el >= Announce)
@@ -145,23 +151,22 @@ internal static class AtlasPlanetarium
                 _idleWritten = true;
             }
             else _idleWritten = false;
-            float t = Time.time;
-            if (_shade != null) _shade.color = new Color(0.02f, 0.03f, 0.08f, 0.72f * _level);
-            if (_sky != null)
+            float t = AtlasFrame.Now;
+            if (Fast.Alive(_shade)) _shade.color = Fast.Rgba(0.02f, 0.03f, 0.08f, 0.72f * _level);
+            if (Fast.Alive(_sky))
             {
-                _sky.color = new Color(0.75f, 0.85f, 1f, _level);
-                _sky.transform.localEulerAngles = new Vector3(0f, 0f, t * 4f);     // der Himmel kreist langsam
+                _sky.color = Fast.Rgba(0.75f, 0.85f, 1f, _level);
+                _sky.transform.localEulerAngles = Fast.V3(0f, 0f, t * 4f);     // der Himmel kreist langsam
             }
-            var c = (Vector2)_room.center;
-            float r0 = Mathf.Min(_room.size.x, _room.size.y) * 0.18f;
+            var c = _dome;
+            float r0 = _domeR;
             for (int i = 0; i < Planets.Length; i++)
             {
                 var p = Planets[i];
-                if (p == null) continue;
+                if (!Fast.Alive(p)) continue;
                 float ang = t * (0.35f - i * 0.09f) + i * 2.1f, r = r0 * (1f + i * 0.75f);
-                p.transform.position = new Vector3(c.x + Mathf.Cos(ang) * r, c.y + Mathf.Sin(ang) * r * 0.8f, 8.3f);
-                var col = p.color;
-                p.color = new Color(col.r, col.g, col.b, _level);
+                p.transform.position = Fast.V3(c.x + Mathf.Cos(ang) * r, c.y + Mathf.Sin(ang) * r * 0.8f, 8.3f);
+                p.color = Fast.Fade(PlanetTint[i], _level);
             }
         }
         catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} tick: {e.Message}"); }
@@ -182,7 +187,7 @@ internal static class AtlasPlanetarium
     // ------------------------------------------------------------------ prozedurale Sprites
 
     private static Sprite _px, _stars, _disc;
-    private static Sprite Px => _px ??= Make(4, 4, (x, y, _) => new Color32(255, 255, 255, 255));
+    private static Sprite Px => _px ??= Make(4, 4, (x, y, _) => Fast.C32(255, 255, 255, 255));
     private static Sprite Disc => _disc ??= Make(48, 48, (x, y, _) =>
     {
         float dx = x - 23.5f, dy = y - 23.5f, r = Mathf.Sqrt(dx * dx + dy * dy);
@@ -199,7 +204,7 @@ internal static class AtlasPlanetarium
     private static Color32 StarPixel(int x, int y, System.Random rnd)
     {
         float dx = (x - 255.5f) / 256f, dy = (y - 255.5f) / 256f, r = Mathf.Sqrt(dx * dx + dy * dy);
-        if (r > 1f) return new Color32(0, 0, 0, 0);
+        if (r > 1f) return Fast.C32(0, 0, 0, 0);
         float edge = Mathf.Clamp01((1f - r) * 12f);
         // Milchstrasse: weiches Band schraeg ueber die Kuppel
         float band = Mathf.Exp(-Mathf.Pow((dx * 0.6f + dy * 0.8f) * 4.5f, 2f)) * 0.35f;
@@ -208,7 +213,7 @@ internal static class AtlasPlanetarium
         double v = rnd.NextDouble();
         if (v < 0.006) star = 1f; else if (v < 0.02) star = 0.45f;
         a = Mathf.Max(a, star);
-        return new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01(a) * edge));
+        return Fast.C32(255, 255, 255, (byte)(255 * Mathf.Clamp01(a) * edge));
     }
 
     private static Sprite Make(int w, int h, Func<int, int, System.Random, Color32> f)
@@ -219,12 +224,12 @@ internal static class AtlasPlanetarium
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 px[y * w + x] = f(x, y, rnd);
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.filterMode = FilterMode.Bilinear;
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.Apply(false, true);                                                  // nicht lesbar: 32-Bit-Prozess
         tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-        var s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        var s = Sprite.Create(tex, new Rect(0, 0, w, h), Fast.V2(0.5f, 0.5f), 100f);
         s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
         return s;
     }

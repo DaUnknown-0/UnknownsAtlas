@@ -24,7 +24,7 @@ internal sealed class MbDarkSearchMechanic : IAtlasMechanic
     static readonly Vector2 BoxAt = new(-0.55f, -0.05f);
     static readonly Vector2 SpareAt = new(-2.6f, -1.45f), PlateAt = new(2.35f, -0.15f);
     static readonly Vector2 CandleOff = new(0.32f, -0.08f);
-    static Vector2 SocketPos(int i) => BoxAt + new Vector2(-1.0f + (i % 3) * 1.0f, i < 3 ? 0.6f : -0.65f);
+    static Vector2 SocketPos(int i) => BoxAt + Fast.V2(-1.0f + (i % 3) * 1.0f, i < 3 ? 0.6f : -0.65f);
 
     private Transform _root;
     private bool _live;
@@ -113,7 +113,7 @@ internal sealed class MbDarkSearchMechanic : IAtlasMechanic
         var flameAt = c + CandleOff;
         _flame.Pos = flameAt;
         _flame.Scale2(1f + 0.12f * Mathf.Sin(_t * 19f), 1f + 0.18f * Mathf.Sin(_t * 23f + 0.5f));
-        _candle.Pos = flameAt + new Vector2(0f, 0.01f);
+        _candle.Pos = flameAt + Fast.V2(0f, 0.01f);
     }
 
     private void ShowLever() => _lever.Rot = Mathf.Lerp(165f, 15f, MbKit.Ease(_lever01));
@@ -133,7 +133,7 @@ internal sealed class MbDarkSearchMechanic : IAtlasMechanic
             _candle.Alpha(c);
             _flame.Alpha(c);
             if (c <= 0f) { _candle.Shown = false; _flame.Shown = false; }
-            _warm.color = new Color(1f, 0.85f, 0.55f, 0.35f * _fade);
+            _warm.color = Fast.Rgba(1f, 0.85f, 0.55f, 0.35f * _fade);
             return;
         }
         MoveLight(mouse);
@@ -186,7 +186,7 @@ internal sealed class MbDarkSearchMechanic : IAtlasMechanic
             _grab = -1;
             _wrongThisPress = false;
             for (int i = 0; i < Fuses; i++)
-                if (MatchKit.In(mouse, SocketPos(i), new Vector2(0.28f, 0.45f))) { _grab = i; _pressAt = mouse; }
+                if (MatchKit.In(mouse, SocketPos(i), Fast.V2(0.28f, 0.45f))) { _grab = i; _pressAt = mouse; }
         }
         if (_grab < 0) return;
         if (!down)
@@ -198,7 +198,7 @@ internal sealed class MbDarkSearchMechanic : IAtlasMechanic
                 f.R.sortingOrder = 16;
                 f.R.transform.SetParent(_root, true);
                 f.Shown = false;
-                _bits.Add(f.R, new Vector2(Random.Range(-0.6f, 0.6f), 0.8f), 0.9f, Random.Range(-200f, 200f));
+                _bits.Add(f.R, Fast.V2(Random.Range(-0.6f, 0.6f), 0.8f), 0.9f, Random.Range(-200f, 200f));
                 _stage = 1;
             }
             _grab = -1;
@@ -208,7 +208,7 @@ internal sealed class MbDarkSearchMechanic : IAtlasMechanic
         if (_grab != _sooty)
         {
             // eine gute Sicherung sitzt fest: wackelt nur
-            if (!_wrongThisPress && Vector2.Distance(mouse, _pressAt) > 0.25f)
+            if (!_wrongThisPress && Fast.Dist(mouse, _pressAt) > 0.25f)
             {
                 _wrongThisPress = true;
                 Errors++;
@@ -218,28 +218,28 @@ internal sealed class MbDarkSearchMechanic : IAtlasMechanic
             return;
         }
         var bad = _fuse[_sooty];
-        if (!_pulled && Vector2.Distance(mouse, _pressAt) > PullDist) _pulled = true;
+        if (!_pulled && Fast.Dist(mouse, _pressAt) > PullDist) _pulled = true;
         if (_pulled) { bad.Pos = mouse; bad.R.sortingOrder = 16; }
         else bad.Pos = SocketPos(_sooty) + (mouse - _pressAt) * 0.35f;
     }
 
     private void TickInsert(Vector2 mouse, bool down, bool pressed)
     {
-        if (pressed && Vector2.Distance(mouse, _spare.Pos) < 0.5f) _dragSpare = true;
+        if (pressed && Fast.Dist(mouse, _spare.Pos) < 0.5f) _dragSpare = true;
         if (!_dragSpare) return;
         _spare.Pos = mouse;
         _spare.Rot = 0f;
         _spare.R.sortingOrder = 16;
         if (down) return;
         _dragSpare = false;
-        if (MatchKit.In(mouse, SocketPos(_sooty), new Vector2(0.45f, 0.55f)))
+        if (MatchKit.In(mouse, SocketPos(_sooty), Fast.V2(0.45f, 0.55f)))
         {
             _spare.Pos = SocketPos(_sooty);
             _spare.R.sortingOrder = 4;
             for (int k = 0; k < 5; k++)
             {
-                var b = MatchKit.Box(_root, SocketPos(_sooty) + new Vector2(0f, 0.4f), new Vector2(0.04f, 0.04f), new Color(1f, 0.85f, 0.4f), 17);
-                _bits.Add(b, new Vector2(Random.Range(-1.2f, 1.2f), Random.Range(0.3f, 1.5f)), 0.35f);
+                var b = MatchKit.Box(_root, SocketPos(_sooty) + Fast.V2(0f, 0.4f), Fast.V2(0.04f, 0.04f), Fast.Rgba(1f, 0.85f, 0.4f), 17);
+                _bits.Add(b, Fast.V2(Random.Range(-1.2f, 1.2f), Random.Range(0.3f, 1.5f)), 0.35f);
             }
             _stage = 2;
             return;
@@ -251,7 +251,7 @@ internal sealed class MbDarkSearchMechanic : IAtlasMechanic
 
     private void TickLever(float dt, Vector2 mouse, bool down, bool pressed)
     {
-        if (pressed && MatchKit.In(mouse, PlateAt + new Vector2(0f, -0.2f), new Vector2(0.6f, 1.05f))) { _leverHeld = true; _pressAt = mouse; }
+        if (pressed && MatchKit.In(mouse, PlateAt + Fast.V2(0f, -0.2f), Fast.V2(0.6f, 1.05f))) { _leverHeld = true; _pressAt = mouse; }
         if (!down) _leverHeld = false;
         _lever01 = _leverHeld ? Mathf.Clamp01((mouse.y - _pressAt.y) / LeverReach) : Mathf.MoveTowards(_lever01, 0f, dt * 4f);
         ShowLever();

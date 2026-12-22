@@ -80,7 +80,7 @@ internal sealed class WmPullstartMechanic : IAtlasMechanic
         WmcShapes.Pill(root, c, slot, new Color(0.14f, 0.13f, 0.14f), 3, 0.055f);
     }
 
-    private static Vector2 LeverPos(float k) => LeverC + new Vector2(0f, (k - 0.5f) * LeverH);
+    private static Vector2 LeverPos(float k) => LeverC + Fast.V2(0f, (k - 0.5f) * LeverH);
     private Vector2 ChokePos => ChokeHome + new Vector2(-_chokeK * ChokeOut, 0f);
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
@@ -93,8 +93,8 @@ internal sealed class WmPullstartMechanic : IAtlasMechanic
 
         if (!_running && !Done)
         {
-            if (pressed && Vector2.Distance(mouse, ChokePos) < 0.4f) _dragChoke = true;
-            else if (pressed && Vector2.Distance(mouse, _grip.Pos) < 0.5f) { _dragGrip = true; _pullT = 0f; _pullX0 = mouse.x; }
+            if (pressed && Fast.Dist(mouse, ChokePos) < 0.4f) _dragChoke = true;
+            else if (pressed && Fast.Dist(mouse, _grip.Pos) < 0.5f) { _dragGrip = true; _pullT = 0f; _pullX0 = mouse.x; }
             if (_dragChoke)
             {
                 _chokeK = Mathf.Clamp01((ChokeHome.x - mouse.x) / ChokeOut);
@@ -107,7 +107,7 @@ internal sealed class WmPullstartMechanic : IAtlasMechanic
                 // Uhr erst, wenn der Griff sich vom Ruhepunkt loest: wer fasst, kurz zielt und dann reisst, bekam sonst immer
                 // "FASTER" (RV2)
                 if (x - GripHome.x > 0.1f) _pullT += dt;
-                gp = new Vector2(x, GripHome.y + (mouse.y - GripHome.y) * 0.2f);
+                gp = Fast.V2(x, GripHome.y + (mouse.y - GripHome.y) * 0.2f);
                 if (x - GripHome.x >= PullDist)
                 {
                     _dragGrip = false;
@@ -119,7 +119,7 @@ internal sealed class WmPullstartMechanic : IAtlasMechanic
         else if (!Done)
         {
             // Gashebel: hoch = mehr Gas; die Nadel folgt traege und zittert
-            if (pressed && Vector2.Distance(mouse, LeverPos(_throttle)) < 0.45f) _dragLever = true;
+            if (pressed && Fast.Dist(mouse, LeverPos(_throttle)) < 0.45f) _dragLever = true;
             if (_dragLever) _throttle = Mathf.Clamp01((mouse.y - LeverC.y) / LeverH + 0.5f);
             float wobble = 0.035f * Mathf.Sin(_t * 7.3f) + 0.02f * Mathf.Sin(_t * 15.1f);
             _rpm = Mathf.MoveTowards(_rpm, Mathf.Clamp01(_throttle * 0.95f + 0.05f + wobble), dt * 0.9f);
@@ -133,16 +133,16 @@ internal sealed class WmPullstartMechanic : IAtlasMechanic
         _lever.Pos = LeverPos(_throttle);
         _needle.Angle = 200f - _rpm * 220f - 90f;
         _cord.Arc(CordOut, _grip.Pos, 0f);
-        var s = _running || Done ? new Vector2(Mathf.Sin(_t * 47f), Mathf.Cos(_t * 39f)) * 0.025f * (0.4f + _rpm) : WmcKit.Shake(_shake, _t, 0.07f);
+        var s = _running || Done ? Fast.V2(Mathf.Sin(_t * 47f), Mathf.Cos(_t * 39f)) * 0.025f * (0.4f + _rpm) : WmcKit.Shake(_shake, _t, 0.07f);
         _engine.Pos = Engine + s;
         _smoke.Rate = _running ? 3f + _rpm * 5f : 0f;
     }
 
     private void Pull(bool fast)
     {
-        _grip.Pos = GripHome + new Vector2(PullDist, 0f);
+        _grip.Pos = GripHome + Fast.V2(PullDist, 0f);
         _shake = 1f;
-        _smoke.From = Engine + new Vector2(0.7f, 0.85f);
+        _smoke.From = Engine + Fast.V2(0.7f, 0.85f);
         if (!fast) { _msg.text = AtlasTaskKit.T("FASTER! YANK IT"); _hint = 1.2f; return; }
         if (_chokeK < 0.9f)
         {

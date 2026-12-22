@@ -66,6 +66,7 @@ internal static class AtlasScanner
     private static Vector2 _a, _b, _mid;
     private static string _label;
     private static SpriteRenderer _beam, _field, _lampA, _lampB;
+    private static Color _shown;
     private static float _redUntil, _greenUntil, _nextBeep;
     internal static int Scans { get; private set; }
     internal static int Alarms { get; private set; }
@@ -77,6 +78,7 @@ internal static class AtlasScanner
     public static void Reset()
     {
         KillAt.Clear(); LastPos.Clear();
+        _shown = default;
         _root = null; _beam = _field = _lampA = _lampB = null;
         _redUntil = _greenUntil = _nextBeep = 0f;
         Scans = Alarms = 0; LastResult = "none";
@@ -160,32 +162,40 @@ internal static class AtlasScanner
 
     public static void Tick(float dt)
     {
-        if (!Museum || _root == null) return;
-        float now = Time.time;
-        bool power = !AtlasWorld.LightsOut();
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
-        foreach (var pc in PlayerControl.AllPlayerControls)
+        if (!Museum || !Fast.Alive(_root)) return;
+        float now = AtlasFrame.Now;
+        bool power = !AtlasFrame.LightsOut;
+        bool meeting = AtlasFrame.Meeting;
+        var players = AtlasFrame.Players;
+        int n = AtlasFrame.PlayerCount;
+        for (int i = 0; i < n; i++)
         {
-            if (pc == null || pc.Data == null || pc.Data.IsDead || pc.inVent) { if (pc != null) LastPos.Remove(pc.PlayerId); continue; }
-            var p = pc.GetTruePosition();
-            if (!meeting && power && LastPos.TryGetValue(pc.PlayerId, out var prev) && Vector2.Distance(prev, p) < 3f && Cross(prev, p, _a, _b))
-                Scan(pc, now);
-            LastPos[pc.PlayerId] = p;
+            ref var pl = ref players[i];
+            if (pl.Dead || pl.InVent) { LastPos.Remove(pl.Id); continue; }
+            var p = pl.Pos;
+            if (LastPos.TryGetValue(pl.Id, out var prev))
+            {
+                if (prev.x == p.x && prev.y == p.y) continue;
+                if (!meeting && power && Fast.Within(prev, p, 3f) && Fast.Cross(prev, p, _a, _b)) Scan(pl.Pc, now);
+            }
+            LastPos[pl.Id] = p;
         }
         // Anzeige: aus (kein Strom), Ruhe (blau), gruen, rot blinkend
         Color c;
-        if (!power) { c = new Color(0.1f, 0.1f, 0.12f, 0.35f); _redUntil = _greenUntil = 0f; }
+        if (!power) { c = Fast.Rgba(0.1f, 0.1f, 0.12f, 0.35f); _redUntil = _greenUntil = 0f; }
         else if (now < _redUntil)
         {
             bool on = Mathf.Repeat(now * 6f, 1f) < 0.55f;
-            c = on ? new Color(1f, 0.12f, 0.1f, 0.95f) : new Color(0.45f, 0.05f, 0.05f, 0.6f);
+            c = on ? Fast.Rgba(1f, 0.12f, 0.1f, 0.95f) : Fast.Rgba(0.45f, 0.05f, 0.05f, 0.6f);
             if (now >= _nextBeep && Visible()) { AtlasWeatherFx.Sfx("zap", 0.3f); _nextBeep = now + 0.5f; }
         }
-        else if (now < _greenUntil) c = new Color(0.25f, 1f, 0.35f, 0.9f);
-        else c = new Color(0.35f, 0.75f, 1f, 0.35f + 0.08f * Mathf.Sin(now * 2.5f));
+        else if (now < _greenUntil) c = Fast.Rgba(0.25f, 1f, 0.35f, 0.9f);
+        else c = Fast.Rgba(0.35f, 0.75f, 1f, 0.35f + 0.08f * Mathf.Sin(now * 2.5f));
+        if (Mathf.Abs(c.a - _shown.a) < 0.004f && c.r == _shown.r && c.g == _shown.g && c.b == _shown.b) return;   // nichts Sichtbares neu
+        _shown = c;
         if (_beam != null) _beam.color = c;
-        if (_field != null) _field.color = new Color(c.r, c.g, c.b, c.a * 0.3f);
-        var lamp = new Color(c.r, c.g, c.b, 1f);
+        if (_field != null) _field.color = Fast.Rgba(c.r, c.g, c.b, c.a * 0.3f);
+        var lamp = Fast.Rgba(c.r, c.g, c.b, 1f);
         if (_lampA != null) _lampA.color = lamp;
         if (_lampB != null) _lampB.color = lamp;
     }
@@ -204,12 +214,6 @@ internal static class AtlasScanner
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} scan {pc.PlayerId}: {LastResult}");
     }
 
-    private static bool Cross(Vector2 p1, Vector2 p2, Vector2 a, Vector2 b)
-    {
-        float D(Vector2 u, Vector2 v, Vector2 w) => (v.x - u.x) * (w.y - u.y) - (v.y - u.y) * (w.x - u.x);
-        return D(a, b, p1) * D(a, b, p2) < 0f && D(p1, p2, a) * D(p1, p2, b) < 0f;
-    }
-
     /// <summary>Bogen in der Sicht des lokalen Spielers (gleiche Regel wie die Laserschranken)?</summary>
     private static bool Visible()
     {
@@ -221,7 +225,7 @@ internal static class AtlasScanner
         try { r = ShipStatus.Instance != null ? ShipStatus.Instance.CalculateLightRadius(lp.Data) : 3f; } catch { r = 3f; }
         foreach (var p in new[] { _a, _mid, _b })
         {
-            if (Vector2.Distance(me, p) > r) continue;
+            if (Fast.Dist(me, p) > r) continue;
             if (!PhysicsHelpers.AnythingBetween(me, p, Constants.ShadowMask, false)) return true;
         }
         return false;
@@ -263,7 +267,7 @@ internal static class AtlasScanner
         {
             if (pc == null || pc == lp) continue;
             if (dummy == null && pc.Data != null && !pc.Data.IsDead) dummy = pc;
-            try { pc.NetTransform.SnapTo(new Vector2(-200f, -200f)); } catch { }
+            try { pc.NetTransform.SnapTo(Fast.V2(-200f, -200f)); } catch { }
         }
         var n = Normal;
         Vector2 sideA = _mid - n * 1.2f, sideB = _mid + n * 1.2f;
@@ -295,7 +299,7 @@ internal static class AtlasScanner
         {
             try
             {
-                dummy.NetTransform.SnapTo(sideB + new Vector2(0.9f, 0.3f));
+                dummy.NetTransform.SnapTo(sideB + Fast.V2(0.9f, 0.3f));
                 lp.MurderPlayer(dummy, MurderResultFlags.Succeeded);
                 killed = dummy.Data != null && dummy.Data.IsDead;
             }
@@ -361,21 +365,21 @@ internal static class AtlasScanner
         bool pole = x >= 6 && x <= 17 && y >= 6 && y <= 108;
         bool head = x >= 3 && x <= 20 && y >= 96 && y <= 112;
         bool inner = (foot && x >= 2 && x <= 21 && y >= 1 && y <= 6) || (pole && x >= 7 && x <= 16) || (head && x >= 4 && x <= 19 && y >= 97 && y <= 111);
-        if (!(foot || pole || head)) return new Color32(0, 0, 0, 0);
-        if (!inner) return new Color32(28, 30, 38, 255);
+        if (!(foot || pole || head)) return Fast.C32(0, 0, 0, 0);
+        if (!inner) return Fast.C32(28, 30, 38, 255);
         float shade = 0.55f + 0.45f * Mathf.Sin((x - 4) / 16f * Mathf.PI);
-        if (head) return new Color32((byte)(70 * shade + 40), (byte)(78 * shade + 40), (byte)(96 * shade + 45), 255);
-        return new Color32((byte)(120 * shade + 60), (byte)(128 * shade + 60), (byte)(140 * shade + 65), 255);
+        if (head) return Fast.C32((byte)(70 * shade + 40), (byte)(78 * shade + 40), (byte)(96 * shade + 45), 255);
+        return Fast.C32((byte)(120 * shade + 60), (byte)(128 * shade + 60), (byte)(140 * shade + 65), 255);
     }
 
     // Lampe: weisser Kreis mit weichem Rand (wird eingefaerbt)
     private static Color32 LampPixel(int x, int y)
     {
-        float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(10f, 10f));
-        if (d > 9.5f) return new Color32(0, 0, 0, 0);
-        if (d > 7.5f) return new Color32(30, 30, 36, 255);
+        float d = Fast.Dist(Fast.V2(x + 0.5f, y + 0.5f), Fast.V2(10f, 10f));
+        if (d > 9.5f) return Fast.C32(0, 0, 0, 0);
+        if (d > 7.5f) return Fast.C32(30, 30, 36, 255);
         byte v = (byte)Mathf.Lerp(255f, 190f, d / 7.5f);
-        return new Color32(v, v, v, 255);
+        return Fast.C32(v, v, v, 255);
     }
 
     private static Sprite Make(int w, int h, Func<int, int, Color32> f, Vector2 pivot, float ppu)
@@ -385,7 +389,7 @@ internal static class AtlasScanner
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 px[y * w + x] = f(x, y);
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.filterMode = FilterMode.Bilinear;
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.Apply(false, true);

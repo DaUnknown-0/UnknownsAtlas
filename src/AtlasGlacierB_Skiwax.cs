@@ -71,9 +71,9 @@ internal sealed class GbSkiwaxMechanic : IAtlasMechanic
         {
             float e = _t - _doneAt;
             _shine.On = e < 1.2f;
-            _shine.Pos = new Vector2(Mathf.Lerp(StartX - 0.3f, EndX + 0.3f, Mathf.Clamp01(e / 0.8f)), SkiY);
-            _ski.Tint(Color.Lerp(Color.white, new Color(1.15f, 1.15f, 1.2f), Mathf.Clamp01(e * 3f)));
-            _scraperPos = Vector2.Lerp(_scraperPos, new Vector2(EndX + 0.2f, 1.1f), dt * 4f);
+            _shine.Pos = Fast.V2(Mathf.Lerp(StartX - 0.3f, EndX + 0.3f, Mathf.Clamp01(e / 0.8f)), SkiY);
+            _ski.Tint(Color.Lerp(Fast.White, Fast.Rgba(1.15f, 1.15f, 1.2f), Mathf.Clamp01(e * 3f)));
+            _scraperPos = Vector2.Lerp(_scraperPos, Fast.V2(EndX + 0.2f, 1.1f), dt * 4f);
             _scraper.Pos = _scraperPos;
             return;
         }
@@ -83,7 +83,7 @@ internal sealed class GbSkiwaxMechanic : IAtlasMechanic
 
     private void TickWax(float dt, Vector2 mouse, bool down, bool pressed)
     {
-        if (pressed && Vector2.Distance(mouse, _waxPos) < 0.7f) _holdWax = true;
+        if (pressed && Fast.Dist(mouse, _waxPos) < 0.7f) _holdWax = true;
         if (!down) _holdWax = false;
         if (_holdWax)
         {
@@ -124,18 +124,18 @@ internal sealed class GbSkiwaxMechanic : IAtlasMechanic
 
     private void TickScrape(float dt, Vector2 mouse, bool down, bool pressed)
     {
-        if (pressed && Vector2.Distance(mouse, _scraperPos) < 0.7f) _holdScraper = true;
+        if (pressed && Fast.Dist(mouse, _scraperPos) < 0.7f) _holdScraper = true;
         if (_holdScraper && down)
         {
             float x = Mathf.Clamp(mouse.x, StartX - 0.4f, EndX + 0.2f);
             float prevX = _scraperPos.x;
-            _scraperPos = Vector2.Lerp(_scraperPos, new Vector2(x, SkiY + 0.05f), Mathf.Min(1f, dt * 22f));
+            _scraperPos = Vector2.Lerp(_scraperPos, Fast.V2(x, SkiY + 0.05f), Mathf.Min(1f, dt * 22f));
             // gegen die Lage des Vorframes pruefen: ein schneller Zug ueberspringt das Fenster sonst und zaehlt als Fehler (Pruefung 11.12.)
             if (_scraperPos.x > _scrape && prevX <= _scrape + Reach)
             {
                 float old = _scrape;
                 _scrape = Mathf.Min(EndX, _scraperPos.x);
-                if (_scrape - old > 0.01f) { _shavings.From = new Vector2(_scrape, SkiY + Random.Range(-0.25f, 0.25f)); _shavings.Rate = 60f; _shavings.Tick(0.03f); _shavings.Rate = 0f; }
+                if (_scrape - old > 0.01f) { _shavings.From = Fast.V2(_scrape, SkiY + Random.Range(-0.25f, 0.25f)); _shavings.Rate = 60f; _shavings.Tick(0.03f); _shavings.Rate = 0f; }
             }
             _scraper.Angle = -12f;
         }

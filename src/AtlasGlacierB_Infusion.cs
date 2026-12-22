@@ -82,14 +82,14 @@ internal sealed class GbInfusionMechanic : IAtlasMechanic
         // Dampfwolke zwischen Steinen und Baenken, nach Dampfstand
         _shownLv = Mathf.MoveTowards(_shownLv, Mathf.Clamp01(_steamLv), dt * 1.5f);
         float k = _poured < Pours ? _poured / (float)Pours * 0.15f : 0.15f + _shownLv * 0.85f;
-        _cloud.Pos = Vector2.Lerp(CloudFrom, CloudTo, k) + new Vector2(Mathf.Sin(_t * 1.7f) * 0.06f, Mathf.Sin(_t * 2.3f) * 0.04f);
+        _cloud.Pos = Vector2.Lerp(CloudFrom, CloudTo, k) + Fast.V2(Mathf.Sin(_t * 1.7f) * 0.06f, Mathf.Sin(_t * 2.3f) * 0.04f);
         _cloud.Scale = 0.35f + k * 0.75f;
-        _cloud.Tint(new Color(1f, 1f, 1f, Mathf.Clamp01(0.15f + k * 1.2f) * (_poured == 0 ? 0f : 1f)));
+        _cloud.Tint(Fast.Rgba(1f, 1f, 1f, Mathf.Clamp01(0.15f + k * 1.2f) * (_poured == 0 ? 0f : 1f)));
         _steam.Rate = 1.5f + _poured * 2f;
         if (Done)
         {
             float e = _t - _doneAt;
-            _bench.Tint(Color.Lerp(Color.white, new Color(1f, 0.93f, 0.85f), Mathf.Clamp01(e * 2f)));
+            _bench.Tint(Color.Lerp(Fast.White, Fast.Rgba(1f, 0.93f, 0.85f), Mathf.Clamp01(e * 2f)));
             _towel.Pos = Vector2.Lerp(_towel.Pos, TowelHome, dt * 4f);
         }
     }
@@ -101,7 +101,7 @@ internal sealed class GbInfusionMechanic : IAtlasMechanic
             // Giessen: Kelle kippt, Tropfen fallen, dann zurueck in den Eimer
             _pourT += dt;
             _ladle.Angle = -Mathf.Min(1f, _pourT / 0.2f) * 70f;
-            _drips.From = _ladlePos + new Vector2(0.05f, -0.1f);
+            _drips.From = _ladlePos + Fast.V2(0.05f, -0.1f);
             _drips.Rate = _pourT < 0.35f ? 30f : 0f;
             if (_pourT > 0.55f)
             {
@@ -111,7 +111,7 @@ internal sealed class GbInfusionMechanic : IAtlasMechanic
             }
             return;
         }
-        if (pressed && (Vector2.Distance(mouse, _ladlePos) < 0.8f || GbKit.InRect(mouse, BucketC, BucketZone)))
+        if (pressed && (Fast.Dist(mouse, _ladlePos) < 0.8f || GbKit.InRect(mouse, BucketC, BucketZone)))
         {
             _holdLadle = true;
             if (GbKit.InRect(mouse, BucketC, BucketZone) && !_full) { _full = true; GbKit.Sfx("click", 0.35f); }
@@ -165,7 +165,7 @@ internal sealed class GbInfusionMechanic : IAtlasMechanic
         _steamLv = WmcKit.Decay(_steamLv, dt, _holdTowel ? SteamDecay * 0.4f : SteamDecay);
         if (pressed) { _holdTowel = true; _lastX = mouse.x; _dir = 0; _dirDist = 0f; _strokeT = 0f; }
         if (!down) _holdTowel = false;
-        var want = _holdTowel ? new Vector2(Mathf.Clamp(mouse.x, -2.6f, 2.4f), Mathf.Clamp(mouse.y, -0.6f, 1.2f)) : TowelHome;
+        var want = _holdTowel ? Fast.V2(Mathf.Clamp(mouse.x, -2.6f, 2.4f), Mathf.Clamp(mouse.y, -0.6f, 1.2f)) : TowelHome;
         var p = Vector2.Lerp(_towel.Pos, want, Mathf.Min(1f, dt * 20f));
         float vx = (p.x - _towel.Pos.x) / Mathf.Max(dt, 1e-4f);
         _towel.Pos = p;

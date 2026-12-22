@@ -31,7 +31,7 @@ internal sealed class AtlasAmberhiveSound : IDisposable
         internal readonly float Near, Far, Gain;
         internal AudioClip Clip;
         internal AudioSource Source;
-        internal float Level, Target;
+        internal float Level, Target, Written = -1f;
         internal bool Failed;
 
         internal Voice(string name, Vector2[] points, float near, float far, float gain)
@@ -103,19 +103,24 @@ internal sealed class AtlasAmberhiveSound : IDisposable
     {
         if (_disposed || _ended || _faulted || _enabled?.Value != true || (_volume?.Value ?? 0) <= 0) return false;
         if (!AtlasMuseumBuilder.Active || AtlasMuseumBuilder.D?.Key != AtlasAmberhive.Key) return false;
-        if (MeetingHud.Instance != null || ExileController.Instance != null) return false;
+        if (AtlasFrame.Meeting) return false;
         var client = AmongUsClient.Instance;
-        if (client == null || PlayerControl.LocalPlayer == null || PlayerControl.LocalPlayer.Data == null) return false;
-        if (client.GameState == InnerNet.InnerNetClient.GameStates.Ended) return false;
-        return client.NetworkMode == NetworkModes.FreePlay || client.GameState == InnerNet.InnerNetClient.GameStates.Started;
+        var lp = AtlasFrame.Me;
+        if (!Fast.Alive(client) || lp == null || lp.Data == null) return false;
+        var state = client.GameState;
+        if (state == InnerNet.InnerNetClient.GameStates.Ended) return false;
+        return state == InnerNet.InnerNetClient.GameStates.Started || client.NetworkMode == NetworkModes.FreePlay;
     }
 
     internal void Tick(float dt, bool bridgeTurning, int floodZone, float floodLevel, bool sliding)
     {
-        if (!CanPlay() || SoundManager.Instance == null) { Silence(); return; }
+        _judged = AtlasFrame.Stamp;                       // der Waechter unten muss in diesem Frame nicht noch einmal fragen
+        if (!CanPlay()) { Silence(); return; }
+        if (_silent && SoundManager.Instance == null) return;
+        _silent = false;
         try
         {
-            var listener = PlayerControl.LocalPlayer.GetTruePosition();
+            var listener = AtlasFrame.MePos;
             // Fuer Weltmechaniken nur ihren bestehenden Zustand lesen. Keine neuen RPCs.
             for (int i = 0; i < _voices.Length; i++)
             {
@@ -129,7 +134,7 @@ internal sealed class AtlasAmberhiveSound : IDisposable
                 else if (i == 9) attenuation = _twoFloors && _hive.HasChute && sliding ? 1f : 0f;
                 else if (i != 7 || bridgeTurning)
                     foreach (var p in v.Points)
-                        attenuation = Mathf.Max(attenuation, Falloff(Vector2.Distance(listener, p), v.Near, v.Far));
+                        attenuation = Mathf.Max(attenuation, Falloff(Fast.Dist(listener, p), v.Near, v.Far));
                 v.Target = v.Gain * attenuation;
                 // Kurze Fahrtgeraeusche beginnen schneller als der Raumton.
                 float rate = i >= 7 ? .6f : .18f;
@@ -166,7 +171,7 @@ internal sealed class AtlasAmberhiveSound : IDisposable
         {
             Vector2 a = polygon[j], b = polygon[i], edge = b - a;
             float u = edge.sqrMagnitude > .00001f ? Mathf.Clamp01(Vector2.Dot(p - a, edge) / edge.sqrMagnitude) : 0f;
-            nearest = Mathf.Min(nearest, Vector2.Distance(p, a + edge * u));
+            nearest = Mathf.Min(nearest, Fast.Dist(p, a + edge * u));
             if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
         }
         return inside ? 0f : nearest;
@@ -187,16 +192,22 @@ internal sealed class AtlasAmberhiveSound : IDisposable
             }
         }
         // Eine Stimme pro eindeutigem Clip. StopSound stoppt im Spiel clip-basiert.
-        if (v.Source != null && !v.Source.isPlaying) Stop(v);
+        // Endlosschleifen: ob eine von aussen gestoppt wurde, reicht alle 15 Frames.
+        if (v.Source != null && (!Fast.Alive(v.Source) || (AtlasFrame.Stamp % 15 == 0 && !v.Source.isPlaying))) Stop(v);
         if (v.Source == null)
         {
-            v.Source = SoundManager.Instance.PlaySound(v.Clip, true, 0f, SoundManager.Instance.SfxChannel);
+            var sound = SoundManager.Instance;
+            if (sound == null) return;
+            v.Source = sound.PlaySound(v.Clip, true, 0f, sound.SfxChannel);
             if (v.Source == null) return;
+            v.Written = 0f;
             v.Source.spatialBlend = 0f;
             v.Source.panStereo = 0f;
             v.Source.dopplerLevel = 0f;
             v.Source.priority = 220;
         }
+        if (Mathf.Abs(volume - v.Written) < .0002f) return;
+        v.Written = volume;
         v.Source.volume = volume;
     }
 
@@ -235,6 +246,7 @@ internal sealed class AtlasAmberhiveSound : IDisposable
     private static void Stop(Voice v)
     {
         var source = v.Source;
+        if (ReferenceEquals(source, null)) return;
         if (source == null) { v.Source = null; return; }
         // Den SoundManager-eigenen AudioSource nicht zerstoeren.
         try { source.volume = 0f; source.Stop(); } catch { }
@@ -244,9 +256,13 @@ internal sealed class AtlasAmberhiveSound : IDisposable
 
     private void Silence()
     {
-        if (_voices == null) return;
+        if (_voices == null || _silent) return;
+        _silent = true;
         foreach (var v in _voices) { Stop(v); v.Level = v.Target = 0f; }
     }
+
+    private bool _silent;          // alles gestoppt, nichts zu tun
+    private int _judged = -1;      // Frame, in dem Tick zuletzt lief
 
     public void Dispose()
     {
@@ -279,7 +295,9 @@ internal sealed class AtlasAmberhiveSound : IDisposable
         [HarmonyPostfix, HarmonyPriority(Priority.Last), HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
         private static void Watchdog()
         {
-            if (_current != null && !_current.CanPlay()) _current.Silence();
+            var c = _current;
+            if (c == null || c._silent || c._judged == AtlasFrame.Stamp) return;
+            if (!c.CanPlay()) c.Silence();
         }
     }
 }

@@ -50,6 +50,7 @@ internal static class AtlasParkWorld
         public readonly List<SpriteRenderer> Lamps = new();
         public Vector2 Center;
         public bool Closed;
+        public int LampState = -1;          // zuletzt geschriebener Zustand
     }
 
     private static Transform _root;
@@ -61,7 +62,8 @@ internal static class AtlasParkWorld
     private static TextMeshPro _monitorText;
 
     private static Ev _ev;
-    private static float _t0, _nextEvent = -1f;
+    private static float _t0, _nextEvent = -1f, _flashA;
+    private static bool? _carouselOn;
     private static int _cues;                   // bereits gespielte Geraeusche/Schritte des laufenden Ereignisses
 
     // ------------------------------------------------------------------ Aufbau
@@ -71,6 +73,7 @@ internal static class AtlasParkWorld
         _root = null; _bridge = null;
         Crossings.Clear(); CarouselGates.Clear(); Turnstiles.Clear(); TurnInward.Clear(); MonitorFigures.Clear();
         _train = _boat = _ghostCar = _carousel = _flash = _monitor = null; _monitorText = null;
+        _flashA = 0f; _carouselOn = null; _exitArea = null; _exitShip = IntPtr.Zero;
         _ev = Ev.None; _nextEvent = -1f; _diagOneWay = 0; _diagCaptureAt = -1f; _diagGuard = 0;
     }
 
@@ -142,7 +145,7 @@ internal static class AtlasParkWorld
     }
 
     private static Vector2 RoomCenter(SystemTypes t) =>
-        AtlasMuseumBuilder.RoomCenters.TryGetValue(t, out var c) ? c : Vector2.zero;
+        AtlasMuseumBuilder.RoomCenters.TryGetValue(t, out var c) ? c : Fast.Zero2;
 
     private static Gate MakeGate(Vector2 min, Vector2 max, Sprite barSprite, bool vertical, bool lamps, Color tint)
     {
@@ -239,10 +242,10 @@ internal static class AtlasParkWorld
 
     public static void Tick(float dt)
     {
-        if (!IsPark || _root == null) return;
+        if (!IsPark || !Fast.Alive(_root)) return;
         try
         {
-            float el = Time.time - _t0;
+            float el = AtlasFrame.Now - _t0;
             bool coaster = false, carousel = false, bridge = false, jam = false;
             if (_ev != Ev.None)
             {
@@ -292,16 +295,20 @@ internal static class AtlasParkWorld
             }
             foreach (var g in CarouselGates) SetGate(g, carousel, false);
             LampTick(dt);
-            if (_carousel != null)
+            if (_carouselOn != carousel && Fast.Alive(_carousel))
             {
+                _carouselOn = carousel;
                 // Das Karussell selbst ist ein Kartenobjekt (park_art.py); die Scheibe zeigt nur die Fahrt als Wirbel
                 _carousel.enabled = carousel;
-                _carousel.color = new Color(1f, 0.92f, 0.85f, 0.35f);
+                _carousel.color = Fast.Rgba(1f, 0.92f, 0.85f, 0.35f);
             }
             if (_bridge != null) SetGate(_bridge, bridge, blink && _ev == Ev.Flume);
             TurnstileTick(jam, blink && _ev == Ev.TurnstileJam);
-            if (_flash != null && _flash.color.a > 0f)
-                _flash.color = new Color(1f, 1f, 1f, Mathf.Max(0f, _flash.color.a - dt * 2.5f));
+            if (_flashA > 0f && Fast.Alive(_flash))
+            {
+                _flashA = Mathf.Max(0f, _flashA - dt * 2.5f);
+                _flash.color = Fast.Rgba(1f, 1f, 1f, _flashA);
+            }
             DiagOneWayTick();
             DiagGuardTick();
             DiagCaptureTick();
@@ -323,7 +330,7 @@ internal static class AtlasParkWorld
         if (!cond || (_cues & (1 << k)) != 0) return false;
         _cues |= 1 << k;
         var lp = PlayerControl.LocalPlayer;
-        float dist = lp != null ? Vector2.Distance(lp.GetTruePosition(), at) : 20f;
+        float dist = lp != null ? Fast.Dist(lp.GetTruePosition(), at) : 20f;
         AtlasWeatherFx.Sfx(sound, vol * Mathf.Lerp(1f, 0.15f, Mathf.Clamp01(dist / 35f)));
         return true;
     }
@@ -348,8 +355,11 @@ internal static class AtlasParkWorld
             if (g.Blocker != null) g.Blocker.SetActive(closed);
             if (g.Bar != null) g.Bar.gameObject.SetActive(closed);
         }
+        int lamp = blink || closed ? 1 : 0;
+        if (g.LampState == lamp) return;
+        g.LampState = lamp;
         foreach (var l in g.Lamps)
-            if (l != null) l.color = blink || closed ? new Color(1f, 0.15f, 0.12f) : new Color(0.35f, 0.08f, 0.08f);
+            if (l != null) l.color = lamp == 1 ? Fast.Rgba(1f, 0.15f, 0.12f) : Fast.Rgba(0.35f, 0.08f, 0.08f);
     }
 
     /// <summary>Sprite entlang eines Polygonzugs; u in [0,1], u &lt; 0 = ausblenden.</summary>
@@ -365,14 +375,14 @@ internal static class AtlasParkWorld
     /// <summary>Punkt und Richtung bei Anteil u (0..1) der Strecke; false ausserhalb.</summary>
     private static bool PathPoint(Vector2[] path, float u, out Vector2 at, out Vector2 dir)
     {
-        at = dir = Vector2.zero;
+        at = dir = Fast.Zero2;
         if (u < 0f || u > 1f || path == null || path.Length < 2) return false;
         float total = 0f;
-        for (int i = 1; i < path.Length; i++) total += Vector2.Distance(path[i - 1], path[i]);
+        for (int i = 1; i < path.Length; i++) total += Fast.Dist(path[i - 1], path[i]);
         float want = u * total;
         for (int i = 1; i < path.Length; i++)
         {
-            float seg = Vector2.Distance(path[i - 1], path[i]);
+            float seg = Fast.Dist(path[i - 1], path[i]);
             if (want <= seg || i == path.Length - 1)
             {
                 at = Vector2.Lerp(path[i - 1], path[i], seg > 0f ? Mathf.Clamp01(want / seg) : 0f);
@@ -389,8 +399,8 @@ internal static class AtlasParkWorld
         if (sr == null) return;
         if (!PathPoint(path, u, out var p, out var d)) { sr.gameObject.SetActive(false); return; }
         if (!sr.gameObject.activeSelf) sr.gameObject.SetActive(true);
-        sr.transform.position = new Vector3(p.x, p.y, AtlasMuseumBuilder.SortZ(p.y - 0.4f));
-        sr.transform.eulerAngles = new Vector3(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+        sr.transform.position = Fast.V3(p.x, p.y, AtlasMuseumBuilder.SortZ(p.y - 0.4f));
+        sr.transform.eulerAngles = Fast.V3(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
     }
 
     // ------------------------------------------------------------------ Geisterbahn
@@ -402,7 +412,8 @@ internal static class AtlasParkWorld
 
     private static void TakePhoto()
     {
-        if (_flash != null) _flash.color = new Color(1f, 1f, 1f, 0.85f);
+        _flashA = 0.85f;
+        if (_flash != null) _flash.color = Fast.Rgba(1f, 1f, 1f, 0.85f);
         if (!AmongUsClient.Instance || !AmongUsClient.Instance.AmHost) return;
         var ship = ShipStatus.Instance;
         if (ship == null || !ship.FastRooms.ContainsKey(SystemTypes.Laboratory)) return;
@@ -453,29 +464,35 @@ internal static class AtlasParkWorld
             if (!on) continue;
             int c = ids[i];
             // the suit: a neutral cream figure
-            body.color = c == MascotColor ? new Color(0.95f, 0.9f, 0.8f)
+            body.color = c == MascotColor ? Fast.Rgba(0.95f, 0.9f, 0.8f)
                 : c < Palette.PlayerColors.Length ? (Color)Palette.PlayerColors[c] : Color.gray;
         }
         if (_monitorText != null) _monitorText.text = ids.Count == 0 ? "RIDE PHOTO: empty" : $"RIDE PHOTO: {ids.Count}";
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} ghost train photo: {ids.Count} rider(s)");
     }
 
+    private static Collider2D _exitArea;          // Flaeche der Geisterbahn, einmal je Schiff nachgeschlagen
+    private static IntPtr _exitShip;
+
     /// <summary>Sichtfaktor: die Geisterbahn ist dunkel.</summary>
     public static float VisionFactor(Vector2 pos)
     {
         var ship = ShipStatus.Instance;
-        if (ship == null || !ship.FastRooms.ContainsKey(SystemTypes.Laboratory)) return 1f;
-        var area = ship.FastRooms[SystemTypes.Laboratory].roomArea;
-        return area != null && area.OverlapPoint(pos) ? 0.35f : 1f;
+        if (!Fast.Alive(ship)) return 1f;
+        if (ship.Pointer != _exitShip)
+        {
+            _exitShip = ship.Pointer;
+            _exitArea = ship.FastRooms.ContainsKey(SystemTypes.Laboratory) ? ship.FastRooms[SystemTypes.Laboratory].roomArea : null;
+        }
+        return Fast.Alive(_exitArea) && _exitArea.OverlapPoint(pos) ? 0.35f : 1f;
     }
 
     // ------------------------------------------------------------------ Drehkreuze (Einbahn, je Client)
 
     private static void TurnstileTick(bool jam, bool blink)
     {
-        var lp = PlayerControl.LocalPlayer;
-        bool alive = lp != null && lp.Data != null && !lp.Data.IsDead;
-        var pos = lp != null ? lp.GetTruePosition() : Vector2.zero;
+        bool alive = !AtlasFrame.MeDead;
+        var pos = AtlasFrame.Me != null ? AtlasFrame.MePos : Fast.Zero2;
         for (int i = 0; i < Turnstiles.Count; i++)
         {
             var (min, max, inward) = AtlasParkWorldData.Turnstiles[i];
@@ -486,14 +503,17 @@ internal static class AtlasParkWorld
             var g = Turnstiles[i];
             // Stau: wer im Drehkreuz steht, zurueck auf seine Seite. Die Einbahn-Sperre schaltet dagegen erst, wenn
             // man schon auf der Ausgangsseite ist; dort darf die Physik weiter nach vorn schieben.
+            int state = (closed ? 1 : 0) | (jam ? 2 : 0) | (blink ? 4 : 0) | (exitSide && alive ? 8 : 0) | 16;
+            if (g.LampState == state) continue;                             // nichts hat sich geaendert
+            g.LampState = state;
             if (jam && closed && g.Blocker != null && !g.Blocker.activeSelf)
                 AtlasBlockGuard.ClearLocal(g.Blocker.GetComponent<BoxCollider2D>(), "turnstile jam");
             if (g.Blocker != null && g.Blocker.activeSelf != closed) g.Blocker.SetActive(closed);
             if (g.Bar != null && g.Bar.gameObject.activeSelf != jam) g.Bar.gameObject.SetActive(jam);
             g.Closed = closed;
             foreach (var l in g.Lamps)
-                if (l != null) l.color = jam ? (blink ? new Color(1f, 0.15f, 0.12f) : new Color(0.5f, 0.1f, 0.1f))
-                                             : (exitSide && alive ? new Color(0.8f, 0.25f, 0.2f) : new Color(0.25f, 0.85f, 0.35f));
+                if (l != null) l.color = jam ? (blink ? Fast.Rgba(1f, 0.15f, 0.12f) : Fast.Rgba(0.5f, 0.1f, 0.1f))
+                                             : (exitSide && alive ? Fast.Rgba(0.8f, 0.25f, 0.2f) : Fast.Rgba(0.25f, 0.85f, 0.35f));
         }
     }
 
@@ -604,7 +624,7 @@ internal static class AtlasParkWorld
     // ------------------------------------------------------------------ Graybox-Sprites (prozedural)
 
     private static Sprite _px, _stripe, _rope, _circle, _disc, _cart, _boatS, _crewBody, _crewVisor;
-    private static Sprite Px => _px ??= Make(4, 4, (x, y) => new Color32(255, 255, 255, 255));
+    private static Sprite Px => _px ??= Make(4, 4, (x, y) => Fast.C32(255, 255, 255, 255));
     private static Sprite Stripe => _stripe ??= Make(64, 10, (x, y) =>
         y == 0 || y == 9 ? new Color32(20, 16, 24, 255) : ((x + y) / 6) % 2 == 0 ? new Color32(220, 40, 44, 255) : new Color32(245, 242, 236, 255));
     private static Sprite Rope => _rope ??= Make(64, 8, (x, y) =>
@@ -678,32 +698,20 @@ internal static class AtlasParkWorld
     }
 
     /// <summary>Park Blackout (Licht-Sabotage): Laternen flackern und gehen aus; Leuchtreklamen bleiben an.</summary>
-    private static bool Blackout()
-    {
-        try
-        {
-            var ship = ShipStatus.Instance;
-            if (ship == null || !ship.Systems.ContainsKey(SystemTypes.Electrical)) return false;
-            var s = ship.Systems[SystemTypes.Electrical].TryCast<SwitchSystem>();
-            return s != null && s.ActualSwitches != s.ExpectedSwitches;
-        }
-        catch { return false; }
-    }
-
     private static void LampTick(float dt)
     {
         if (Lamps.Count == 0) return;
-        float target = Blackout() ? 0f : 1f;
+        float target = AtlasFrame.LightsOut ? 0f : 1f;
         float prev = _lampLevel;
         _lampLevel = Mathf.MoveTowards(_lampLevel, target, dt * (target < prev ? 1.6f : 0.8f));
         if (Mathf.Approximately(prev, _lampLevel) && (_lampLevel == 0f || _lampLevel == 1f)) return;
         for (int i = 0; i < Lamps.Count; i++)
         {
             var (post, glow) = Lamps[i];
-            if (post == null || glow == null) continue;
+            if (!Fast.Alive(post) || !Fast.Alive(glow)) continue;
             // beim Ausgehen flackern die Laternen einzeln
-            float f = _lampLevel > 0f && _lampLevel < 1f ? Mathf.Clamp01(_lampLevel + (Mathf.PerlinNoise(i * 3.1f, Time.time * 9f) - 0.5f) * 0.8f) : _lampLevel;
-            glow.color = new Color(1f, 0.78f, 0.48f, 0.3f * f);
+            float f = _lampLevel > 0f && _lampLevel < 1f ? Mathf.Clamp01(_lampLevel + (Fast.Noise(i * 3.1f, AtlasFrame.Now * 9f) - 0.5f) * 0.8f) : _lampLevel;
+            glow.color = Fast.Rgba(1f, 0.78f, 0.48f, 0.3f * f);
             post.sprite = f > 0.5f ? _lampOn : _lampOff;
         }
     }
@@ -715,12 +723,12 @@ internal static class AtlasParkWorld
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 px[y * w + x] = f(x, y);
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.filterMode = FilterMode.Bilinear;
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.Apply(false, false);
         tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-        var s = UnityEngine.Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        var s = UnityEngine.Sprite.Create(tex, new Rect(0, 0, w, h), Fast.V2(0.5f, 0.5f), 100f);
         s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
         return s;
     }

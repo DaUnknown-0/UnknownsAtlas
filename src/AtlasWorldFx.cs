@@ -150,7 +150,7 @@ internal static class AtlasWorldFx
             if (step < 0) continue;
             if (_actor.HasValue)
             {
-                float dist = Vector2.Distance(_actor.Value, c.transform.position);
+                float dist = Fast.Dist(_actor.Value, c.transform.position);
                 if (dist < bestDist) { bestDist = dist; best = c; }
                 continue;
             }
@@ -199,7 +199,7 @@ internal static class AtlasWorldFx
         Sprite sprite = null;
         if (!string.IsNullOrEmpty(fx.Art))
         {
-            try { sprite = AtlasAssets.TaskSprite(fx.Art, 100f, new Vector2(0.5f, 0.5f)); }
+            try { sprite = AtlasAssets.TaskSprite(fx.Art, 100f, Fast.V2(0.5f, 0.5f)); }
             catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} {map}: art '{fx.Art}': {e.Message}"); }
         }
         if (sprite == null)
@@ -214,7 +214,7 @@ internal static class AtlasWorldFx
 
         int n = Mathf.Clamp(fx.Count, 1, 32);
         float time = Mathf.Max(0.05f, fx.Time), scale = fx.Scale > 0f ? fx.Scale : 1f;
-        Vector2 at = con + new Vector2(fx.Dx, fx.Dy);
+        Vector2 at = con + Fast.V2(fx.Dx, fx.Dy);
         r.At = at;
         switch (kind)
         {
@@ -231,9 +231,9 @@ internal static class AtlasWorldFx
                 var delays = new float[n];
                 for (int i = 0; i < n; i++)
                 {
-                    var off = i == 0 ? Vector2.zero
-                        : new Vector2(UnityEngine.Random.Range(-0.3f, 0.3f) * fx.Spread, UnityEngine.Random.Range(-0.1f, 0.15f));
-                    var sr = WorldSprite(sprite, at + off, scale, new Color(fx.Color.r, fx.Color.g, fx.Color.b, 0f));
+                    var off = i == 0 ? Fast.Zero2
+                        : Fast.V2(UnityEngine.Random.Range(-0.3f, 0.3f) * fx.Spread, UnityEngine.Random.Range(-0.1f, 0.15f));
+                    var sr = WorldSprite(sprite, at + off, scale, Fast.Rgba(fx.Color.r, fx.Color.g, fx.Color.b, 0f));
                     srs.Add(sr);
                     delays[i] = i * 0.15f;
                 }
@@ -252,7 +252,7 @@ internal static class AtlasWorldFx
                     float deg = n == 1 ? 90f : Mathf.Lerp(30f, 150f, i / (float)(n - 1));
                     deg += UnityEngine.Random.Range(-8f, 8f);
                     float rad = deg * Mathf.Deg2Rad;
-                    dirs[i] = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * UnityEngine.Random.Range(0.8f, 1.1f);
+                    dirs[i] = Fast.V2(Mathf.Cos(rad), Mathf.Sin(rad)) * UnityEngine.Random.Range(0.8f, 1.1f);
                     phase[i] = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
                     var sr = WorldSprite(sprite, at, scale, fx.Color);
                     sr.flipX = dirs[i].x < 0f;                         // die Grafik schaut nach rechts
@@ -275,8 +275,8 @@ internal static class AtlasWorldFx
                 run = new LampRun { Start = now };
                 for (int i = 0; i < n; i++)
                 {
-                    var p = at + new Vector2((i - (n - 1) * 0.5f) * fx.Spread, 0f);
-                    run.Srs.Add(WorldSprite(sprite, p, scale, new Color(fx.Color.r, fx.Color.g, fx.Color.b, 0f)));
+                    var p = at + Fast.V2((i - (n - 1) * 0.5f) * fx.Spread, 0f);
+                    run.Srs.Add(WorldSprite(sprite, p, scale, Fast.Rgba(fx.Color.r, fx.Color.g, fx.Color.b, 0f)));
                 }
                 run.End = now + (n - 1) * LampStagger + LampFadeIn + time;
                 LampRuns[type] = run;
@@ -307,8 +307,8 @@ internal static class AtlasWorldFx
                 if (k >= 1f) { Object.Destroy(sr.gameObject); srs[i] = null; continue; }
                 any = true;
                 if (k < 0f) continue;
-                sr.color = new Color(c.r, c.g, c.b, c.a * (1f - k));
-                sr.transform.position = p0[i] + new Vector3(Mathf.Sin(lt * 30f + i) * 0.05f, k * 0.6f, 0f);
+                sr.color = Fast.Rgba(c.r, c.g, c.b, c.a * (1f - k));
+                sr.transform.position = p0[i] + Fast.V3(Mathf.Sin(lt * 30f + i) * 0.05f, k * 0.6f, 0f);
             }
             if (!any) yield break;
             yield return null;
@@ -334,10 +334,10 @@ internal static class AtlasWorldFx
                 if (sr == null) continue;
                 any = true;
                 var d = dirs[i];
-                var perp = new Vector2(-d.y, d.x).normalized;
+                var perp = Fast.V2(-d.y, d.x).normalized;
                 Vector2 off = d * (reach * ease) + perp * (Mathf.Sin(t * 16f + phase[i]) * 0.08f);
-                sr.transform.position = p0[i] + new Vector3(off.x, off.y, 0f);
-                sr.color = new Color(c.r, c.g, c.b, a);
+                sr.transform.position = p0[i] + Fast.V3(off.x, off.y, 0f);
+                sr.color = Fast.Rgba(c.r, c.g, c.b, a);
             }
             if (!any) yield break;
             yield return null;
@@ -359,7 +359,7 @@ internal static class AtlasWorldFx
                 if (sr == null) continue;
                 float fadeIn = Mathf.Clamp01((now - run.Start - i * LampStagger) / LampFadeIn);
                 float flicker = 0.82f + 0.18f * Mathf.PerlinNoise(now * 7f, i * 3.1f);
-                sr.color = new Color(c.r, c.g, c.b, c.a * fadeIn * fadeOut * flicker);
+                sr.color = Fast.Rgba(c.r, c.g, c.b, c.a * fadeIn * fadeOut * flicker);
             }
             yield return null;
         }
@@ -380,8 +380,8 @@ internal static class AtlasWorldFx
                 // Schiessbude: ein Treffer-Stern ueber dem Stand
                 if (Find(SystemTypes.Weapons, type, out var wp))
                 {
-                    r.At = wp + new Vector2(UnityEngine.Random.Range(-0.4f, 0.4f), 0.9f);
-                    Flash(r.At, "task_park_pop.png", Color.white, 0.8f, 0.45f);
+                    r.At = wp + Fast.V2(UnityEngine.Random.Range(-0.4f, 0.4f), 0.9f);
+                    Flash(r.At, "task_park_pop.png", Fast.White, 0.8f, 0.45f);
                     r.Ok = true; r.Sprites = 1; r.Duration = 0.45f;
                 }
                 break;
@@ -395,17 +395,17 @@ internal static class AtlasWorldFx
             case TaskTypes.EmptyGarbage when park:
                 if (Find(SystemTypes.Storage, type, out var gp))
                 {
-                    r.At = gp + new Vector2(0f, 0.7f);
-                    Flash(r.At, "task_park_puff.png", Color.white, 1.1f, 1.4f, rise: true);
+                    r.At = gp + Fast.V2(0f, 0.7f);
+                    Flash(r.At, "task_park_puff.png", Fast.White, 1.1f, 1.4f, rise: true);
                     r.Ok = true; r.Sprites = 1; r.Duration = 1.4f;
                 }
                 break;
             case TaskTypes.ClearAsteroids:
                 if (Find(SystemTypes.Weapons, type, out var w))
                 {
-                    r.At = w + new Vector2(0f, 0.9f);
+                    r.At = w + Fast.V2(0f, 0.9f);
                     Flash(r.At, wald ? "task_lamp_on.png" : "task_torch.png",
-                          wald ? new Color(1f, 0.3f, 0.3f) : new Color(1f, 0.95f, 0.8f), wald ? 0.6f : 1.4f, 0.35f);
+                          wald ? Fast.Rgba(1f, 0.3f, 0.3f) : Fast.Rgba(1f, 0.95f, 0.8f), wald ? 0.6f : 1.4f, 0.35f);
                     r.Ok = true; r.Sprites = 1; r.Duration = 0.35f;
                 }
                 break;
@@ -418,8 +418,8 @@ internal static class AtlasWorldFx
             case TaskTypes.EmptyGarbage:
                 if (Find(SystemTypes.Storage, type, out var g))
                 {
-                    r.At = g + new Vector2(0f, 0.7f);
-                    Flash(r.At, "task_steam.png", wald ? new Color(0.55f, 0.42f, 0.28f) : new Color(0.75f, 0.72f, 0.66f), 1.2f, 1.4f, rise: true);
+                    r.At = g + Fast.V2(0f, 0.7f);
+                    Flash(r.At, "task_steam.png", wald ? Fast.Rgba(0.55f, 0.42f, 0.28f) : Fast.Rgba(0.75f, 0.72f, 0.66f), 1.2f, 1.4f, rise: true);
                     r.Ok = true; r.Sprites = 1; r.Duration = 1.4f;
                 }
                 break;
@@ -445,8 +445,8 @@ internal static class AtlasWorldFx
         {
             t += Time.deltaTime;
             float k = t / time;
-            sr.color = new Color(c.r, c.g, c.b, c.a * (1f - k));
-            if (rise) sr.transform.position = p0 + new Vector3(Mathf.Sin(t * 30f) * 0.05f, k * 0.6f, 0f);
+            sr.color = Fast.Rgba(c.r, c.g, c.b, c.a * (1f - k));
+            if (rise) sr.transform.position = p0 + Fast.V3(Mathf.Sin(t * 30f) * 0.05f, k * 0.6f, 0f);
             yield return null;
         }
         if (sr != null) Object.Destroy(sr.gameObject);
@@ -458,11 +458,11 @@ internal static class AtlasWorldFx
         var bars = new List<SpriteRenderer>();
         for (int i = 0; i < 4; i++)
         {
-            var b = WorldSprite("task_white.png", p + new Vector2(-0.6f + i * 0.4f, 0.7f), 1f, new Color(1f, 0.15f, 0.15f, 0.8f));
-            b.transform.localScale = new Vector3(0.04f / 0.16f, 1.2f / 0.16f, 1f);
+            var b = WorldSprite("task_white.png", p + Fast.V2(-0.6f + i * 0.4f, 0.7f), 1f, Fast.Rgba(1f, 0.15f, 0.15f, 0.8f));
+            b.transform.localScale = Fast.V3(0.04f / 0.16f, 1.2f / 0.16f, 1f);
             bars.Add(b);
-            var h = WorldSprite("task_white.png", p + new Vector2(0f, 0.2f + i * 0.3f), 1f, new Color(1f, 0.15f, 0.15f, 0.8f));
-            h.transform.localScale = new Vector3(1.4f / 0.16f, 0.04f / 0.16f, 1f);
+            var h = WorldSprite("task_white.png", p + Fast.V2(0f, 0.2f + i * 0.3f), 1f, Fast.Rgba(1f, 0.15f, 0.15f, 0.8f));
+            h.transform.localScale = Fast.V3(1.4f / 0.16f, 0.04f / 0.16f, 1f);
             bars.Add(h);
         }
         float t = 0f;
@@ -470,7 +470,7 @@ internal static class AtlasWorldFx
         {
             t += Time.deltaTime;
             float a = 0.5f + 0.4f * Mathf.Sin(t * 14f);
-            foreach (var b in bars) if (b != null) b.color = new Color(1f, 0.15f, 0.15f, a * (1f - t / 2.5f));
+            foreach (var b in bars) if (b != null) b.color = Fast.Rgba(1f, 0.15f, 0.15f, a * (1f - t / 2.5f));
             yield return null;
         }
         foreach (var b in bars) if (b != null) Object.Destroy(b.gameObject);
@@ -482,13 +482,13 @@ internal static class AtlasWorldFx
         var beams = new List<SpriteRenderer>();
         for (int i = 0; i < 2; i++)
         {
-            var b = WorldSprite("task_park_beam.png", p + new Vector2(i == 0 ? -0.35f : 0.35f, 0.4f), 1f, new Color(1f, 0.95f, 0.75f, 0f));
+            var b = WorldSprite("task_park_beam.png", p + Fast.V2(i == 0 ? -0.35f : 0.35f, 0.4f), 1f, Fast.Rgba(1f, 0.95f, 0.75f, 0f));
             // Sprite-Pivot ist die Mitte: den Kegel um seinen Fuss drehen, deshalb ein Halter
             var holder = new GameObject("Atlas_FxBeam") { layer = 11 };
             holder.transform.SetParent(ShipStatus.Instance.transform, true);
             holder.transform.position = b.transform.position;
             b.transform.SetParent(holder.transform, true);
-            b.transform.localPosition = new Vector3(0f, 1.1f, 0f);
+            b.transform.localPosition = Fast.V3(0f, 1.1f, 0f);
             beams.Add(b);
         }
         float t = 0f;
@@ -499,8 +499,8 @@ internal static class AtlasWorldFx
             for (int i = 0; i < beams.Count; i++)
             {
                 if (beams[i] == null) continue;
-                beams[i].color = new Color(1f, 0.95f, 0.75f, a);
-                beams[i].transform.parent.localEulerAngles = new Vector3(0, 0, (i == 0 ? 1f : -1f) * (18f + 22f * Mathf.Sin(t * 2.2f + i)));
+                beams[i].color = Fast.Rgba(1f, 0.95f, 0.75f, a);
+                beams[i].transform.parent.localEulerAngles = Fast.V3(0, 0, (i == 0 ? 1f : -1f) * (18f + 22f * Mathf.Sin(t * 2.2f + i)));
             }
             yield return null;
         }
@@ -513,7 +513,7 @@ internal static class AtlasWorldFx
         if (_lanterns > 0) return _lanterns;
         for (int i = 0; i < 3; i++)
         {
-            var sr = WorldSprite("task_lantern_on.png", p + new Vector2(-0.9f + i * 0.9f, 0.9f), 0.45f, Color.white);
+            var sr = WorldSprite("task_lantern_on.png", p + Fast.V2(-0.9f + i * 0.9f, 0.9f), 0.45f, Fast.White);
             Persistent.Add(sr.gameObject);
         }
         _lanterns = 3;

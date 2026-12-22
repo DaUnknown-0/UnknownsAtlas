@@ -77,24 +77,24 @@ internal sealed class WmHandpumpMechanic : IAtlasMechanic
         _breath.Tick(dt);
         _shown = Mathf.MoveTowards(_shown, _level, dt * 1.2f);
         _fill.On = _shown > 0.01f;
-        _fill.SetSize(new Vector2(0.3f, Mathf.Max(0.02f, _shown * GaugeH - 0.02f)));
+        _fill.SetSize(Fast.V2(0.3f, Mathf.Max(0.02f, _shown * GaugeH - 0.02f)));
         _gush.On = _gushT > 0f;
         if (_gushT > 0f)
         {
             _gush.Width(0.06f + _gushT * 0.08f);
-            _gush.Arc(Spout, Spout + new Vector2(0.06f, -0.34f), 0.05f, 0.01f, _t);
+            _gush.Arc(Spout, Spout + Fast.V2(0.06f, -0.34f), 0.05f, 0.01f, _t);
         }
         _breath.Rate = _gushT > 0f ? 6f : 0f;
         if (Done)
         {
-            _can.Pos = CanC + new Vector2(0f, Mathf.Abs(Mathf.Sin(_t * 9f)) * 0.05f * Mathf.Clamp01(1.2f - (_t - _doneAt)));
+            _can.Pos = CanC + Fast.V2(0f, Mathf.Abs(Mathf.Sin(_t * 9f)) * 0.05f * Mathf.Clamp01(1.2f - (_t - _doneAt)));
             _y = Mathf.MoveTowards(_y, Top, dt * 4f);
             ApplyHandle();
             return;
         }
 
-        var grip = new Vector2(HandleX, _y);
-        if (pressed && Vector2.Distance(mouse, grip) < 0.6f)
+        var grip = Fast.V2(HandleX, _y);
+        if (pressed && Fast.Dist(mouse, grip) < 0.6f)
         {
             _grab = true;
             if (_frozen == 1)
@@ -141,8 +141,8 @@ internal sealed class WmHandpumpMechanic : IAtlasMechanic
     private void ApplyHandle()
     {
         var s = WmcKit.Shake(_shake, _t, 0.06f);
-        _handle.Pos = new Vector2(HandleX + s.x, _y);
-        if (_ice.T.gameObject.activeSelf) _ice.Pos = PumpC + new Vector2(s.x * 0.5f, 0.72f);
+        _handle.Pos = Fast.V2(HandleX + s.x, _y);
+        if (_ice.T.gameObject.activeSelf) _ice.Pos = PumpC + Fast.V2(s.x * 0.5f, 0.72f);
     }
 
     // Selbstlauf: Griff fassen, nach unten ziehen, loslassen; der erste Zug haengt, der zweite bricht das Eis

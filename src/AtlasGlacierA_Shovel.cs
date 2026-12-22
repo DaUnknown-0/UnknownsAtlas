@@ -76,7 +76,7 @@ internal sealed class GaShovelMechanic : IAtlasMechanic
     {
         float k = _left[i] / (float)Scoops;
         _pile[i].gameObject.SetActive(_left[i] > 0);
-        _pile[i].transform.localScale = new Vector3(Mathf.Lerp(0.5f, 1f, k), Mathf.Lerp(0.45f, 1f, k), 1f);
+        _pile[i].transform.localScale = UnknownsAtlas.Fast.V3(Mathf.Lerp(0.5f, 1f, k), Mathf.Lerp(0.45f, 1f, k), 1f);
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
@@ -97,10 +97,10 @@ internal sealed class GaShovelMechanic : IAtlasMechanic
                 if (_steamIn <= 0f)
                 {
                     _steamIn = 0.12f;
-                    var p = GrateAt + new Vector2(Random.Range(-1.8f, 1.8f), Random.Range(-0.6f, 0.5f));
-                    var s = GaKit.Pic(_root, "task_shovel_steam.png", p, 12, new Vector2(0.8f, 0.8f), new Color(1f, 1f, 1f, 0.7f));
-                    s.transform.localScale = Vector3.one * 0.6f;
-                    _bits.Add(s, new Vector2(Random.Range(-0.2f, 0.2f), 0.9f), 0.9f, 0f, 0f, 0.6f);
+                    var p = GrateAt + UnknownsAtlas.Fast.V2(Random.Range(-1.8f, 1.8f), Random.Range(-0.6f, 0.5f));
+                    var s = GaKit.Pic(_root, "task_shovel_steam.png", p, 12, UnknownsAtlas.Fast.V2(0.8f, 0.8f), UnknownsAtlas.Fast.Rgba(1f, 1f, 1f, 0.7f));
+                    s.transform.localScale = UnknownsAtlas.Fast.One3 * 0.6f;
+                    _bits.Add(s, UnknownsAtlas.Fast.V2(Random.Range(-0.2f, 0.2f), 0.9f), 0.9f, 0f, 0f, 0.6f);
                 }
             }
             return;
@@ -109,7 +109,7 @@ internal sealed class GaShovelMechanic : IAtlasMechanic
         {
             for (int i = 0; i < N; i++)
             {
-                if (_left[i] <= 0 || Vector2.Distance(mouse, _at[i]) > GrabR) continue;
+                if (_left[i] <= 0 || UnknownsAtlas.Fast.Dist(mouse, _at[i]) > GrabR) continue;
                 _from = i;
                 _grab = mouse;
                 _load.gameObject.SetActive(true);
@@ -125,7 +125,7 @@ internal sealed class GaShovelMechanic : IAtlasMechanic
             Drop(false);
             return;
         }
-        if (Vector2.Distance(mouse, _grab) < Away) return;
+        if (UnknownsAtlas.Fast.Dist(mouse, _grab) < Away) return;
         if (_vel.magnitude >= Fast) Fling();
         else Drop(true);
     }
@@ -135,10 +135,10 @@ internal sealed class GaShovelMechanic : IAtlasMechanic
         int i = _from;
         _from = -1;
         _load.gameObject.SetActive(false);
-        var chunk = GaKit.Pic(_root, "task_shovel_pile.png", _shovel.localPosition, 12, new Vector2(1.3f, 0.95f), GaKit.Ice);
-        chunk.transform.localScale = Vector3.one * 0.45f;
-        _bits.Add(chunk, _vel * 0.6f + new Vector2(0f, 2.2f), 0.7f, 7f, _vel.x > 0f ? -500f : 500f);
-        _bits.Burst(_root, _shovel.localPosition, 6, Color.white, 1.8f, 12, 0.07f, 4f);
+        var chunk = GaKit.Pic(_root, "task_shovel_pile.png", _shovel.localPosition, 12, UnknownsAtlas.Fast.V2(1.3f, 0.95f), GaKit.Ice);
+        chunk.transform.localScale = UnknownsAtlas.Fast.One3 * 0.45f;
+        _bits.Add(chunk, _vel * 0.6f + UnknownsAtlas.Fast.V2(0f, 2.2f), 0.7f, 7f, _vel.x > 0f ? -500f : 500f);
+        _bits.Burst(_root, _shovel.localPosition, 6, UnknownsAtlas.Fast.White, 1.8f, 12, 0.07f, 4f);
         _left[i]--;
         ShowPile(i);
         GaKit.Sfx("pop", 0.45f);

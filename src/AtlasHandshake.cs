@@ -64,8 +64,12 @@ internal static class AtlasHandshake
     private static bool _sent, _boardDirty = true, _boardListed;
     private static float _resendAt, _nextCheck;
     private static List<string> _warn = new();
+    private static string _warnText;
 
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
     private static bool Online => AmongUsClient.Instance != null && AmongUsClient.Instance.NetworkMode != NetworkModes.FreePlay;
     private static bool LocalEnabled => AtlasPlugin.CfgEnabled is { Value: true } && AtlasPlugin.CfgBuildPocMap is { Value: true };
     // Only a Skeld lobby builds an Atlas map; on any other map the choice does nothing (Opus audit 2026-10-02).
@@ -267,24 +271,31 @@ internal static class AtlasHandshake
     {
         try
         {
-            if (PlayerControl.LocalPlayer != null)
+            float now = Time.unscaledTime;
+            bool chosen = AtlasMapChosen;
+            if ((!_sent || (chosen && now >= _resendAt)) && PlayerControl.LocalPlayer != null)
             {
-                if (!_sent) { _sent = true; _resendAt = Time.unscaledTime + 5f; SendHello(); }
-                else if (AtlasMapChosen && Time.unscaledTime >= _resendAt) { _resendAt = Time.unscaledTime + 5f; SendHello(); }
+                _sent = true; _resendAt = now + 5f; SendHello();
             }
-            PublishBoard();
-            if (!AmHost || !Online || __instance == null || !AtlasMapChosen) { BlockStartButton(__instance, false); RestoreText(__instance); return; }
+            PublishBoard(chosen);
+            if (!chosen || !AmHost || !Online || __instance == null) { BlockStartButton(__instance, false); RestoreText(__instance); return; }
             if (__instance.startState == GameStartManager.StartingStates.Countdown) { RestoreText(__instance); return; }
-            if (Time.unscaledTime >= _nextCheck) { _nextCheck = Time.unscaledTime + 0.25f; _warn = Mismatches(); }
+            if (now >= _nextCheck) { _nextCheck = now + 0.25f; _warn = Mismatches(); _warnText = null; }
             BlockStartButton(__instance, _warn.Count > 0);
             if (_warn.Count == 0) { RestoreText(__instance); return; }
             var text = __instance.GameStartText;
-            if (text == null || (text.text != null && text.text.Contains(Marker))) return;
+            if (!Fast.Alive(text)) return;
+            string had = text.text;
+            if (had != null && had.Contains(Marker)) return;
 
-            var def = AtlasPlugin.SelectedMap();
-            string msg = $"<color=#FFA500FF>{Marker}: {(def != null ? def.DisplayName : "Atlas map")} selected, start blocked until everyone has Atlas v{Fmt(Local)}</color>\n" +
+            // TOR setzt den Text jeden Frame zurueck: zusammengebaut wird nur nach einer neuen Pruefung
+            if (_warnText == null)
+            {
+                var def = AtlasPlugin.SelectedMap();
+                _warnText = $"<color=#FFA500FF>{Marker}: {(def != null ? def.DisplayName : "Atlas map")} selected, start blocked until everyone has Atlas v{Fmt(Local)}</color>\n" +
                          $"<color=#FF0000FF>{string.Join("\n", _warn)}</color>";
-            text.text = string.IsNullOrEmpty(text.text) ? msg : text.text + "\n" + msg;
+            }
+            text.text = string.IsNullOrEmpty(had) ? _warnText : had + "\n" + _warnText;
             var cam = Camera.main;
             if (cam != null)
             {
@@ -330,8 +341,8 @@ internal static class AtlasHandshake
     {
         try
         {
-            if (g == null || g.StartButton == null) return;
             if (!block && !_startBlockedByUs) return;
+            if (g == null || g.StartButton == null) return;
             var col = g.StartButton.GetComponent<Collider2D>();
             if (col == null) return;
             if (col.enabled == block) col.enabled = !block;
@@ -360,11 +371,11 @@ internal static class AtlasHandshake
 
     // ------------------------------------------------------------ Mod-Check-Spalte (Forgotten Fixes)
 
-    private static void PublishBoard()
+    private static void PublishBoard(bool chosen)
     {
         try
         {
-            if (!AtlasMapChosen) { if (_boardListed) Unlist(); return; }
+            if (!chosen) { if (_boardListed) Unlist(); return; }
             if (_boardListed && !_boardDirty) return;
             var status = new Dictionary<int, string>();
             var local = Local;
@@ -406,11 +417,13 @@ internal static class AtlasHandshake
     {
         try
         {
-            DiagFinish();
+            if (_diagDoneAt >= 0f) DiagFinish();
             var ship = ShipStatus.Instance;
-            if (ship == null) { _seenShip = _checkedShip = null; return; }
-            if (ship != _seenShip) { _seenShip = ship; _seenAt = Time.time; }
-            if (_checkedShip == ship || Time.time - _seenAt < 3f) return;
+            if (!Fast.Alive(ship)) { _seenShip = _checkedShip = null; return; }
+            if (_checkedShip is not null && _checkedShip.Pointer == ship.Pointer) return;   // in dieser Runde schon geprueft
+            float now = AtlasFrame.Now;
+            if (_seenShip is null || _seenShip.Pointer != ship.Pointer) { _seenShip = ship; _seenAt = now; }
+            if (now - _seenAt < 3f) return;
             _checkedShip = ship;
             var def = AtlasPlugin.SelectedMap();
             if (def != null && AtlasMuseumBuilder.Active) { TaskConsoleCheck(ship, def.DisplayName); return; }
@@ -457,7 +470,8 @@ internal static class AtlasHandshake
     {
         try
         {
-            var hud = HudManager.Instance;
+            // kommt auch aus Nachrichten: HudManager.Instance baut ohne HUD (Menue, Szenenwechsel) ein leeres Phantom
+            var hud = HudManager.InstanceExists ? HudManager.Instance : null;
             if (hud != null && hud.Notifier != null) hud.Notifier.AddDisconnectMessage(msg);
         }
         catch { }

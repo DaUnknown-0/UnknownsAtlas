@@ -169,7 +169,8 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
     internal static float SlowFactor = 1f;
 
     // animierte Objekte: Renderer + Bilder
-    private readonly List<(SpriteRenderer Sr, Sprite[] Frames, float Fps, float Phase)> _anims = new();
+    private readonly List<Anim> _anims = new();
+    private sealed class Anim { public SpriteRenderer Sr; public Sprite[] Frames; public float Fps, Phase; public int Shown = -1; }
 
     // Rutsche
     private float _chuteT0 = -1f;
@@ -183,7 +184,10 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
 
     public AmberhiveWorld(bool two, HiveData h, AtlasMapDef def) { _two = two; _h = h; _def = def; }
 
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
 
     public void OnBuilt(Transform worldRoot)
     {
@@ -192,8 +196,8 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
         var go = new GameObject("Atlas_Amberhive");
         go.transform.SetParent(worldRoot, false);
         var scale = worldRoot.lossyScale;
-        go.transform.localScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
-        go.transform.position = Vector3.zero;
+        go.transform.localScale = Fast.V3(1f / scale.x, 1f / scale.y, 1f / scale.z);
+        go.transform.position = Fast.Zero3;
         _root = go.transform;
         _clock = 0f; _phase = 0; _phaseT0 = 0f; _hostNext = _h.OpenSeconds;
         _hostFloodAt = _h.FloodFirst;
@@ -232,19 +236,20 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
     public void Tick(float dt)
     {
         if (_root == null) return;
-        if (MeetingHud.Instance == null && ExileController.Instance == null) _clock += Mathf.Max(0f, dt);
-        if (AmHost) HostTick();
-        if (MeetingHud.Instance != null || ExileController.Instance != null)
+        bool meeting = AtlasFrame.Meeting, host = AtlasFrame.AmHost;
+        if (!meeting) _clock += Mathf.Max(0f, dt);
+        if (host) HostTick();
+        if (meeting)
             _pendingBodies.Clear();
-        else if (Time.time >= _nextBodyCheck && (_pendingBodies.Count > 0 || (AmHost && _phase % 2 == 1)))
+        else if (AtlasFrame.Now >= _nextBodyCheck && (_pendingBodies.Count > 0 || (host && _phase % 2 == 1)))
         {
-            _nextBodyCheck = Time.time + 0.25f;
-            if (AmHost) ClearBridgeBodies();
+            _nextBodyCheck = AtlasFrame.Now + 0.25f;
+            if (host) ClearBridgeBodies();
             else ApplyPendingBodies();
         }
         TickBridge();
         TickFlood();
-        if (_animFrames != null && _anims.Count == 0 && Time.frameCount % 30 == 0) BindAnims();
+        if (_animFrames != null && _anims.Count == 0 && AtlasFrame.Stamp % 30 == 0) BindAnims();
         TickAnims();
         _life?.Tick(dt); // AMBERHIVE LIFE: vor den Bienen, nach den uebrigen Animationen.
         TickBees(dt);
@@ -497,11 +502,13 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
     }
 
     // Diagnose bewegt mit dem echten Physikkoerper. Kein Teleport durch die zu pruefende Wand.
+    internal bool Diag => _diag;
+
     internal void ProbePhysics(PlayerPhysics physics)
     {
         if (!_diag || Time.time >= _probeUntil || !AtlasMapShot.AutotestRun || !physics.AmOwner || physics.body == null) return;
         Vector2 delta = _probeTarget - Me;
-        physics.body.velocity = delta.magnitude < .05f ? Vector2.zero : delta.normalized * Mathf.Min(2.2f, delta.magnitude / Time.fixedDeltaTime);
+        physics.body.velocity = delta.magnitude < .05f ? Fast.Zero2 : delta.normalized * Mathf.Min(2.2f, delta.magnitude / Time.fixedDeltaTime);
     }
 
     // ------------------------------------------------------------------ Host-Takt
@@ -524,9 +531,9 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
             _hostFloodAt = now + Random.Range(_h.FloodGapMin, _h.FloodGapMax);
             Broadcast(1, (byte)zone);
         }
-        if (Time.time >= _nextSync)
+        if (AtlasFrame.Now >= _nextSync)
         {
-            _nextSync = Time.time + 2f;
+            _nextSync = AtlasFrame.Now + 2f;
             AtlasWorld.Send(AtlasAmberhive.OpHive, w =>
             {
                 w.Write((byte)2); w.Write((byte)_phase); w.Write(_clock - _phaseT0);
@@ -633,29 +640,32 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
         SetPitShape(90f, open: true);
     }
 
-    private float _shapeAngle = -999f;
-    private bool _shapeOpen;
+    private float _shapeAngle = -999f, _drawnAngle = -999f;
+    private bool _shapeOpen, _bridgeLit;
 
     private void TickBridge()
     {
-        if (_bridge == null) return;
+        if (!Fast.Alive(_bridge)) return;
         float a = BridgeAngle();
-        _bridge.rotation = Quaternion.Euler(0f, 0f, a);
+        if (a != _drawnAngle) { _drawnAngle = a; _bridge.rotation = Fast.RotZ(a); }
         bool open = _phase % 2 == 0;
-        var lp = PlayerControl.LocalPlayer;
-        if (open && lp != null && lp.Data != null && !lp.Data.IsDead)
+        if (open && !AtlasFrame.MeDead)
         {
-            var d = lp.GetTruePosition() - _h.PitCenter;
-            var axis = _phase == 0 ? Vector2.up : Vector2.right;
-            float along = Vector2.Dot(d, axis);
-            float across = Mathf.Abs(d.x * axis.y - d.y * axis.x);
+            var me = AtlasFrame.MePos;
+            float dx = me.x - _h.PitCenter.x, dy = me.y - _h.PitCenter.y;
+            float along = _phase == 0 ? dy : dx;
+            float across = Mathf.Abs(_phase == 0 ? dx : dy);
             if (Mathf.Abs(along) >= _h.PitRadius + 0.35f && across < _h.BridgeWidth / 2f + 0.4f)
             { _entrySign = along >= 0f ? 1 : -1; _entryPhase = _phase; }
         }
         float remaining = _h.OpenSeconds - (_clock - _phaseT0);
         bool warn = open && remaining <= _h.BridgeWarning;
-        if (_bridgeSr != null)
-            _bridgeSr.color = warn && Mathf.Sin(_clock * 10f) > 0f ? new Color(1f, 0.65f, 0.3f) : Color.white;
+        bool lit = warn && Mathf.Sin(_clock * 10f) > 0f;
+        if (lit != _bridgeLit && Fast.Alive(_bridgeSr))
+        {
+            _bridgeLit = lit;
+            _bridgeSr.color = lit ? Fast.Rgba(1f, 0.65f, 0.3f) : Fast.White;
+        }
         if (open != _shapeOpen || Mathf.Abs(a - _shapeAngle) > 0.5f) SetPitShape(a, open);
     }
 
@@ -669,7 +679,7 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
         if (!open)
         {
             var pts = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector2>(n);
-            for (int i = 0; i < n; i++) { float t = 2f * Mathf.PI * i / n; pts[i] = new Vector2(r * Mathf.Cos(t), r * Mathf.Sin(t)); }
+            for (int i = 0; i < n; i++) { float t = 2f * Mathf.PI * i / n; pts[i] = Fast.V2(r * Mathf.Cos(t), r * Mathf.Sin(t)); }
             _pitCol.pathCount = 1;
             _pitCol.SetPath(0, pts);
             return;
@@ -689,7 +699,7 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
             for (int i = 0; i <= m; i++)
             {
                 float t = baseAng - half + 2f * half * i / m;
-                list.Add(new Vector2(r * Mathf.Cos(t), r * Mathf.Sin(t)));
+                list.Add(Fast.V2(r * Mathf.Cos(t), r * Mathf.Sin(t)));
             }
             var pts = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector2>(list.Count);
             for (int i = 0; i < list.Count; i++) pts[i] = list[i];
@@ -747,11 +757,11 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
         float margin = lp.Collider != null ? lp.Collider.bounds.extents.x + 0.06f : 0.3f;
         if (d.magnitude >= _h.PitRadius + margin) return;
         float a = (_phase == 1 ? 90f : 0f) * Mathf.Deg2Rad;
-        var axis = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+        var axis = Fast.V2(Mathf.Cos(a), Mathf.Sin(a));
         int oldPhase = (_phase + 3) % 4;
         float s = _entryPhase == oldPhase ? _entrySign : (Vector2.Dot(d, axis) >= 0f ? 1f : -1f);
         var dest = _h.PitCenter + axis * s * (_h.PitRadius + margin + 0.15f);
-        try { lp.NetTransform.RpcSnapTo(dest + new Vector2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
+        try { lp.NetTransform.RpcSnapTo(dest + Fast.V2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} bridge turns: moved off the bridge to ({dest.x:F1}|{dest.y:F1})");
     }
 
@@ -783,7 +793,10 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
             sr.color = new Color(1f, 1f, 1f, 0f);
             _floodSr.Add(sr);
         }
+        _floodStep = new int[_floodSr.Count];
     }
+
+    private int[] _floodStep = Array.Empty<int>();   // zuletzt geschriebene Deckkraft in 255steln
 
     private float FloodLevel()
     {
@@ -807,15 +820,18 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
             float a = i == _floodZone ? lv : 0f;
             bool warn = i == _floodZone && _clock - _floodT0 < _h.FloodWarning;
             if (warn) a = 0.15f + 0.15f * (0.5f + 0.5f * Mathf.Sin(_clock * 8f));
+            int step = (int)(0.82f * a * 255f + 0.5f);
+            if (step == _floodStep[i]) continue;
             var sr = _floodSr[i];
-            if (sr == null) continue;
-            sr.color = new Color(1f, 1f, 1f, 0.82f * a);
+            if (!Fast.Alive(sr)) continue;
+            _floodStep[i] = step;
+            sr.color = Fast.Rgba(1f, 1f, 1f, 0.82f * a);
         }
         SlowFactor = 1f;
         if (_floodZone < 0 || lv < 0.4f) return;
-        var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.Data == null || lp.Data.IsDead || lp.inVent || !lp.CanMove || _chuteT0 >= 0f) return;
-        if (Inside(_h.FloodZones[_floodZone], lp.GetTruePosition())) SlowFactor = Mathf.Lerp(1f, _h.FloodSlow, lv);
+        if (_chuteT0 >= 0f || AtlasFrame.MeDead || !Inside(_h.FloodZones[_floodZone], AtlasFrame.MePos)) return;
+        var lp = AtlasFrame.Me;
+        if (!lp.inVent && lp.CanMove) SlowFactor = Mathf.Lerp(1f, _h.FloodSlow, lv);
     }
 
     private static bool Inside(Vector2[] poly, Vector2 p)
@@ -833,8 +849,8 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
 
     private void TickChute()
     {
-        var lp = PlayerControl.LocalPlayer;
-        if (_chuteT0 >= 0f) { RunChute(lp); return; }
+        if (_chuteT0 >= 0f) { RunChute(PlayerControl.LocalPlayer); return; }
+        var lp = AtlasFrame.Me;
         if (lp == null || !AtlasUse.CanReach(lp, _h.ChuteTop, 1.0f)) return;
         AtlasUse.Offer("SLIDE", "task_hive_slide_button.png", () =>
         {
@@ -881,19 +897,19 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
         if (!_chuteMoved && el >= ChuteFade)
         {
             _chuteMoved = true;
-            try { lp.NetTransform.RpcSnapTo(_h.ChuteBottom + new Vector2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
+            try { lp.NetTransform.RpcSnapTo(_h.ChuteBottom + Fast.V2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
         }
         // Rauslutschen: nach der Blende rutscht man vom Rutschenende bis zum Ausstieg
         float s0 = ChuteFade + ChuteHold;
         if (_chuteMoved && el >= s0 && lp.MyPhysics != null && lp.MyPhysics.body != null)
         {
             float k = Mathf.Clamp01((el - s0) / ChuteSlide);
-            AtlasFigure.SetPos(lp, Vector2.Lerp(_h.ChuteBottom, _h.ChuteExit, k) + new Vector2(0f, AtlasMuseumBuilder.FeetOffset()));
+            AtlasFigure.SetPos(lp, Vector2.Lerp(_h.ChuteBottom, _h.ChuteExit, k) + Fast.V2(0f, AtlasMuseumBuilder.FeetOffset()));
             AtlasFigure.StopBody(lp);
         }
         if (el >= s0 + Mathf.Max(ChuteFade, ChuteSlide))
         {
-            try { lp.NetTransform.RpcSnapTo(_h.ChuteExit + new Vector2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
+            try { lp.NetTransform.RpcSnapTo(_h.ChuteExit + Fast.V2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
             EndChute(lp);
         }
     }
@@ -905,7 +921,7 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
         if (lp != null && lp.Data != null && MeetingHud.Instance == null && ExileController.Instance == null)
         {
             lp.moveable = true;
-            try { lp.MyPhysics.body.velocity = Vector2.zero; } catch { }
+            try { lp.MyPhysics.body.velocity = Fast.Zero2; } catch { }
         }
     }
 
@@ -924,7 +940,7 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
         }
         bool on = alpha > 0.001f;
         if (_veil.gameObject.activeSelf != on) _veil.gameObject.SetActive(on);
-        if (on) _veil.color = new Color(0.55f, 0.33f, 0.05f, alpha);
+        if (on) _veil.color = Fast.Rgba(0.55f, 0.33f, 0.05f, alpha);
     }
 
     // ------------------------------------------------------------------ animierte Objekte
@@ -967,7 +983,7 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
             int cut = name.LastIndexOf('_');
             string kind = cut > 5 ? name.Substring(5, cut - 5) : null;
             if (kind == null || !_animFrames.TryGetValue(kind, out var fr)) continue;
-            _anims.Add((sr, fr, AnimFps.TryGetValue(kind, out var f) ? f : 5f, Random.value * fr.Length));
+            _anims.Add(new Anim { Sr = sr, Frames = fr, Fps = AnimFps.TryGetValue(kind, out var f) ? f : 5f, Phase = Random.value * fr.Length });
         }
         if (_anims.Count > 0)
             AtlasPlugin.Logger.LogInfo($"{LogPrefix} {_anims.Count} animated object(s) ({string.Join(", ", _animFrames.Keys)})");
@@ -975,12 +991,13 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
 
     private void TickAnims()
     {
-        float t = Time.time;
+        float t = AtlasFrame.Now;
         foreach (var a in _anims)
         {
-            if (a.Sr == null) continue;
             int k = (int)(t * a.Fps + a.Phase) % a.Frames.Length;
-            if (a.Sr.sprite != a.Frames[k]) a.Sr.sprite = a.Frames[k];
+            if (k == a.Shown || !Fast.Alive(a.Sr)) continue;
+            a.Shown = k;
+            a.Sr.sprite = a.Frames[k];
         }
     }
 
@@ -988,7 +1005,8 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
 
     private sealed class Bee
     {
-        public SpriteRenderer Sr; public Vector2 Pos, Target; public Vector2[] Area; public float Speed, Phase, Wait;
+        public SpriteRenderer Sr; public Transform Tr; public Vector2 Pos, Target; public Vector2[] Area; public float Speed, Phase, Wait;
+        public int Wing; public bool Flip;
     }
 
     private readonly List<Bee> _bees = new();
@@ -1010,7 +1028,7 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = f0;
             AtlasMuseumBuilder.Mask(sr);
-            var b = new Bee { Sr = sr, Area = r.Area, Speed = 0.8f + (float)rnd.NextDouble() * 0.6f, Phase = (float)rnd.NextDouble() * 10f };
+            var b = new Bee { Sr = sr, Tr = go.transform, Area = r.Area, Speed = 0.8f + (float)rnd.NextDouble() * 0.6f, Phase = (float)rnd.NextDouble() * 10f };
             b.Pos = RandomIn(r.Area, rnd); b.Target = RandomIn(r.Area, rnd);
             _bees.Add(b);
         }
@@ -1021,10 +1039,10 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
         float x0 = poly.Min(p => p.x), x1 = poly.Max(p => p.x), y0 = poly.Min(p => p.y), y1 = poly.Max(p => p.y);
         for (int i = 0; i < 30; i++)
         {
-            var p = new Vector2(x0 + (float)rnd.NextDouble() * (x1 - x0), y0 + (float)rnd.NextDouble() * (y1 - y0));
+            var p = Fast.V2(x0 + (float)rnd.NextDouble() * (x1 - x0), y0 + (float)rnd.NextDouble() * (y1 - y0));
             if (Inside(poly, p)) return p;
         }
-        return new Vector2((x0 + x1) / 2f, (y0 + y1) / 2f);
+        return Fast.V2((x0 + x1) / 2f, (y0 + y1) / 2f);
     }
 
     private readonly System.Random _beeRnd = new();
@@ -1032,17 +1050,17 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
     private void TickBees(float dt)
     {
         if (_bees.Count == 0) return;
-        float t = Time.time;
+        float t = AtlasFrame.Now;
         foreach (var b in _bees)
         {
-            if (b.Sr == null) continue;
+            if (!Fast.Alive(b.Sr)) continue;
             b.Pos = _life?.BeeAvoid(b.Pos, b.Area, dt) ?? b.Pos; // AMBERHIVE LIFE: nur sichtbare Laeufer.
             if (b.Wait > 0f) b.Wait -= dt;
             else
             {
-                var d = b.Target - b.Pos;
-                float step = b.Speed * dt;
-                if (d.magnitude <= step)
+                float dx = b.Target.x - b.Pos.x, dy = b.Target.y - b.Pos.y;
+                float step = b.Speed * dt, len = MathF.Sqrt(dx * dx + dy * dy);
+                if (len <= step)
                 {
                     b.Pos = b.Target;
                     b.Target = RandomIn(b.Area, _beeRnd);
@@ -1050,14 +1068,14 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
                 }
                 else
                 {
-                    b.Pos += d.normalized * step;
-                    b.Sr.flipX = d.x > 0f;
+                    b.Pos.x += dx / len * step; b.Pos.y += dy / len * step;
+                    if (dx > 0f != b.Flip) { b.Flip = !b.Flip; b.Sr.flipX = b.Flip; }
                 }
             }
             float bob = Mathf.Sin(t * 3.1f + b.Phase) * 0.12f;
-            var p = b.Pos + new Vector2(Mathf.Sin(t * 1.7f + b.Phase) * 0.15f, 1.1f + bob);
-            b.Sr.transform.position = new Vector3(p.x, p.y, AtlasMuseumBuilder.SortZ(b.Pos.y - 1.5f));
-            b.Sr.sprite = _beeFrames[(int)((t + b.Phase) * 16f) % 2];
+            b.Tr.position = Fast.V3(b.Pos.x + Mathf.Sin(t * 1.7f + b.Phase) * 0.15f, b.Pos.y + 1.1f + bob, AtlasMuseumBuilder.SortZ(b.Pos.y - 1.5f));
+            int wing = (int)((t + b.Phase) * 16f) % 2;
+            if (wing != b.Wing) { b.Wing = wing; b.Sr.sprite = _beeFrames[wing]; }
         }
     }
 
@@ -1068,9 +1086,9 @@ internal sealed class AmberhiveWorld : IAtlasMapWorld
         var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
         var px = new Color32[16];
         for (int i = 0; i < 16; i++) px[i] = c;
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.Apply(false, true);
-        var s = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+        var s = Sprite.Create(tex, new Rect(0, 0, 4, 4), Fast.V2(0.5f, 0.5f), 4f);
         s.hideFlags |= HideFlags.HideAndDontSave;
         return s;
     }
@@ -1089,8 +1107,11 @@ internal static class AmberhiveSlowPatch
     {
         try
         {
-            if (__instance == null || !__instance.AmOwner || __instance.body == null) return;
-            AmberhiveWorld.Current?.ProbePhysics(__instance);
+            // laeuft fuer jeden Spieler auf jeder Karte: ohne Amberhive nur ein Feldvergleich
+            var world = AmberhiveWorld.Current;
+            if (world == null || (AmberhiveWorld.SlowFactor >= 0.999f && !world.Diag)) return;
+            if (!__instance.AmOwner || __instance.body == null) return;
+            world.ProbePhysics(__instance);
             if (AmberhiveWorld.SlowFactor >= 0.999f) return;
             __instance.body.velocity *= AmberhiveWorld.SlowFactor;
         }

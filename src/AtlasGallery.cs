@@ -20,13 +20,15 @@ internal static class AtlasGallery
     private static bool Museum => AtlasMuseumBuilder.Active && AtlasMuseumBuilder.D.Key == "museum";
     private static readonly SpriteRenderer[] Pupils = new SpriteRenderer[2];
     private static SpriteRenderer _easel;
-    private static Vector2 _look;
+    private static Vector2 _look, _shown;
+    private static float _shownA = -1f, _z;
 
     public static void Reset()
     {
         Pupils[0] = Pupils[1] = null;
         _easel = null;
-        _look = Vector2.zero;
+        _look = _shown = Fast.Zero2;
+        _shownA = -1f;
     }
 
     public static void Build(ShipStatus ship, Transform worldRoot)
@@ -39,6 +41,7 @@ internal static class AtlasGallery
         foreach (var sr in ship.GetComponentsInChildren<SpriteRenderer>(true))
             if (sr != null && sr.name.StartsWith("Prop_staffelei_", StringComparison.Ordinal)) { _easel = sr; break; }
         float z = (_easel != null ? _easel.transform.position.z : AtlasMuseumBuilder.SortZ(AtlasMuseumData.PortraitBaseY)) - 0.0001f;
+        _z = z;
         var ls = worldRoot.lossyScale;
         for (int i = 0; i < 2; i++)
         {
@@ -55,27 +58,31 @@ internal static class AtlasGallery
 
     public static void Tick(float dt)
     {
-        if (!Museum || Pupils[0] == null) return;
+        if (!Museum || !Fast.Alive(Pupils[0]) || !Fast.Alive(Pupils[1])) return;
         try
         {
             var eyes = AtlasMuseumData.PortraitEyes;
-            var lp = PlayerControl.LocalPlayer;
-            Vector2 want = Vector2.zero;
-            if (lp != null)
+            float wx = 0f, wy = 0f;
+            if (AtlasFrame.Me != null)
             {
-                var head = lp.GetTruePosition() + new Vector2(0f, 0.5f);
-                var d = head - (eyes[0] + eyes[1]) / 2f;
-                if (d.magnitude < Range) want = d.normalized * Mathf.Clamp01(d.magnitude / 1.5f);
+                var me = AtlasFrame.MePos;
+                float dx = me.x - (eyes[0].x + eyes[1].x) / 2f, dy = me.y + 0.5f - (eyes[0].y + eyes[1].y) / 2f;
+                float len = Mathf.Sqrt(dx * dx + dy * dy);
+                if (len < Range && len > 1e-5f) { float k = Mathf.Clamp01(len / 1.5f) / len; wx = dx * k; wy = dy * k; }
             }
-            _look = Vector2.Lerp(_look, want, Mathf.Clamp01(dt * Follow));
+            float follow = Mathf.Clamp01(dt * Follow);
+            _look = Fast.V2(_look.x + (wx - _look.x) * follow, _look.y + (wy - _look.y) * follow);
             // Pupille innerhalb des Augenweiss: Halbachse minus Pupillenradius (Pupille = 45 % des Weiss)
             float rx = AtlasMuseumData.PortraitEyeRx * 0.55f, ry = AtlasMuseumData.PortraitEyeRy * 0.55f;
-            float a = _easel != null ? _easel.color.a : 1f;                   // Durchsicht-Blende mitmachen
+            float a = Fast.Alive(_easel) ? _easel.color.a : 1f;               // Durchsicht-Blende mitmachen
+            // Blick und Blende unveraendert (Unterschied unter einem Fuenfzigstel Pixel): nichts zu schreiben
+            if (a == _shownA && Mathf.Abs(_look.x - _shown.x) < 0.002f && Mathf.Abs(_look.y - _shown.y) < 0.002f) return;
+            _shown = _look; _shownA = a;
             for (int i = 0; i < 2; i++)
             {
                 var t = Pupils[i].transform;
-                t.position = new Vector3(eyes[i].x + _look.x * rx, eyes[i].y + _look.y * ry, t.position.z);
-                Pupils[i].color = new Color(1f, 1f, 1f, a);
+                t.position = Fast.V3(eyes[i].x + _look.x * rx, eyes[i].y + _look.y * ry, _z);
+                Pupils[i].color = Fast.Rgba(1f, 1f, 1f, a);
             }
         }
         catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} tick: {e.Message}"); }

@@ -79,12 +79,12 @@ internal sealed class HoldTargetsMechanic : IAtlasMechanic
         _t += dt;
         int hover = -1;
         for (int i = 0; i < 4; i++)
-            if (!_on[i] && Vector2.Distance(mouse, _targets[i].P) < Reach) { hover = i; break; }
+            if (!_on[i] && Fast.Dist(mouse, _targets[i].P) < Reach) { hover = i; break; }
         if (_tool != null)
         {
             _tool.enabled = down;
-            _tool.transform.localPosition = new Vector3(mouse.x, mouse.y, _tool.transform.localPosition.z);
-            _tool.transform.localEulerAngles = new Vector3(0f, 0f, down && hover >= 0 ? Mathf.Sin(_t * 9f) * 6f : 0f);
+            _tool.transform.localPosition = Fast.V3(mouse.x, mouse.y, _tool.transform.localPosition.z);
+            _tool.transform.localEulerAngles = Fast.V3(0f, 0f, down && hover >= 0 ? Mathf.Sin(_t * 9f) * 6f : 0f);
         }
         for (int i = 0; i < 4; i++)
         {
@@ -95,12 +95,12 @@ internal sealed class HoldTargetsMechanic : IAtlasMechanic
             // waehrend des Haltens wackelt das Ziel leicht und wird heller
             float wob = down && hover == i ? 1f + 0.05f * Mathf.Sin(_t * 18f) : 1f;
             r.transform.localScale = sc * wob;
-            r.color = _plain ? Color.Lerp(_offC, _onC, k * 0.6f) : Color.Lerp(new Color(0.8f, 0.8f, 0.8f), Color.white, k);
+            r.color = _plain ? Color.Lerp(_offC, _onC, k * 0.6f) : Color.Lerp(Fast.Rgba(0.8f, 0.8f, 0.8f), Fast.White, k);
             if (k >= 1f)
             {
                 _on[i] = true;
                 if (!_plain) r.sprite = _onSprite;
-                r.color = _plain ? _onC : Color.white;
+                r.color = _plain ? _onC : Fast.White;
                 r.transform.localScale = sc * 1.08f;
             }
         }

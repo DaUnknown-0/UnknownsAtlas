@@ -81,7 +81,7 @@ internal sealed class GbTaproomMechanic : IAtlasMechanic
         _state = 0; _stateT = 0f;
     }
 
-    private Vector2 MugWorld(Mug m, float y) => m.Body.Pos + new Vector2(InC.x, InC.y + y);
+    private Vector2 MugWorld(Mug m, float y) => m.Body.Pos + Fast.V2(InC.x, InC.y + y);
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
@@ -147,7 +147,7 @@ internal sealed class GbTaproomMechanic : IAtlasMechanic
                 // uebergelaufener Krug kippt nach links weg und kommt leer zurueck
                 float k = Mathf.Clamp01(_stateT / 0.6f);
                 cur.Body.Angle = Mathf.Sin(k * Mathf.PI) * 40f;
-                cur.Body.Pos = MugC + new Vector2(-Mathf.Sin(k * Mathf.PI) * 0.6f, Mathf.Sin(k * Mathf.PI) * 0.15f);
+                cur.Body.Pos = MugC + Fast.V2(-Mathf.Sin(k * Mathf.PI) * 0.6f, Mathf.Sin(k * Mathf.PI) * 0.15f);
                 if (k > 0.5f) cur.Level = 0f;
                 if (k >= 1f) { cur.Body.Angle = 0f; cur.Body.Pos = MugC; _state = 1; _stateT = 0f; }
                 break;
@@ -157,7 +157,7 @@ internal sealed class GbTaproomMechanic : IAtlasMechanic
 
         // Griff, Strahl, Fuellung, Strich
         _tilt = Mathf.MoveTowards(_tilt, _open ? -38f : 0f, dt * 260f);
-        _handle.localEulerAngles = new Vector3(0f, 0f, _tilt);
+        _handle.localEulerAngles = Fast.V3(0f, 0f, _tilt);
         var s = WmcKit.Shake(_shake, _t, 0.07f);
         foreach (var m in _mug)
         {
@@ -166,13 +166,13 @@ internal sealed class GbTaproomMechanic : IAtlasMechanic
             m.Fill.Range(0f, lv - foam);
             m.Head.Range(lv - foam, lv);
         }
-        if (_state == 1 || _state == 3) cur.Body.Pos = (_state == 1 ? MugC : cur.Body.Pos) + (_state == 1 ? s : Vector2.zero);
+        if (_state == 1 || _state == 3) cur.Body.Pos = (_state == 1 ? MugC : cur.Body.Pos) + (_state == 1 ? s : Fast.Zero2);
         _stream.On = _open;
         if (_open)
         {
             float top = MugWorld(cur, cur.Level * InSize.y).y;
-            var a = Spout + new Vector2(0f, -0.02f);
-            _stream.Arc(a, new Vector2(a.x + 0.01f, Mathf.Min(a.y - 0.05f, top)), 0f, 0.012f, _t);
+            var a = Spout + Fast.V2(0f, -0.02f);
+            _stream.Arc(a, Fast.V2(a.x + 0.01f, Mathf.Min(a.y - 0.05f, top)), 0f, 0.012f, _t);
             _stream.Width(0.085f + Mathf.Sin(_t * 40f) * 0.01f);
         }
         _line.On = !Done && (_state == 1 || _state == 3);
