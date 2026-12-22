@@ -100,18 +100,33 @@ internal sealed class AtlasAmberhiveLife : IDisposable
         internal float Angle, Born;
         internal byte Owner;
         internal SpriteRenderer Sr;
+        internal bool Shown;
+        internal int Step = -1;
+
+        internal void Show(bool on) { if (on != Shown) { Shown = on; Sr.enabled = on; } }
+        /// <summary>Deckkraft nur schreiben, wenn sich die 8-Bit-Stufe aendert und man den Abdruck sieht.</summary>
+        internal void Tint(float r, float g, float b, float a)
+        {
+            if (!Shown) return;
+            int step = (int)(a * 255f + .5f);
+            if (step == Step) return;
+            Step = step; Sr.color = Fast.Rgba(r, g, b, a);
+        }
     }
 
     private sealed class Lamp
     {
         internal SpriteRenderer Glow, Jar;
         internal Vector2 Pos;
-        internal float From = 1f;
+        internal float From = 1f, Shown = -1f;
     }
 
     private sealed class Candle
     {
         internal SpriteRenderer Flame, Halo;
+        internal Transform FlameT;
+        internal float ShownDraft = -1f, ShownDirection = 99f;
+        internal int HaloStep = -1;
         internal Vector2 Feet;
         internal Vector3 Scale;
         internal float Phase, Draft, Direction;
@@ -140,8 +155,9 @@ internal sealed class AtlasAmberhiveLife : IDisposable
         if (_disposed || _root == null) return;
         if (!float.IsFinite(dt)) return;
         dt = Mathf.Clamp(dt, 0f, .2f);
-        bool paused = Paused;
-        bool authority = Host;
+        bool paused = AtlasFrame.Meeting;
+        bool authority = AtlasFrame.AmHost || Freeplay;
+        float now = AtlasFrame.Now;
         if (authority != _wasHost)
         {
             _wasHost = authority;
@@ -155,18 +171,19 @@ internal sealed class AtlasAmberhiveLife : IDisposable
         }
         // Nach Meeting/Rauswurf einmal voll abgleichen: Gaeste, die den Rauswurf spaeter beenden, haben
         // die ersten Deltas verworfen.
-        if (!paused && _wasPaused && authority) _nextFull = Time.time + 1.5f;
+        if (!paused && _wasPaused && authority) _nextFull = now + 1.5f;
         _wasPaused = paused;
-        if (Time.time >= _nextProps) { _nextProps = Time.time + 1f; BindProps(); }
+        if (now >= _nextProps) { _nextProps = now + 1f; BindProps(); }
         if (authority)
         {
-            bool enabled = HostOption();
+            if (now >= _nextOption) { _nextOption = now + .25f; _option = HostOption(); }
+            bool enabled = _option;
             if (_enabled != enabled)
             {
                 _enabled = enabled; ClearTrails(); _generation++; _nextState = 0f; _fullCursor = -1;
             }
             bool dark = AtlasWorld.LightsOut();
-            if (Freeplay && (_glowTest?.Value ?? false)) dark = (int)(_clock / 8f) % 2 == 1;
+            if ((_glowTest?.Value ?? false) && Freeplay) dark = (int)(_clock / 8f) % 2 == 1;
             if (_dark != dark)
             {
                 for (int i = 0; i < _lamps.Count; i++) _lamps[i].From = LampLevel(i);
@@ -177,16 +194,16 @@ internal sealed class AtlasAmberhiveLife : IDisposable
                 _nextSample = _clock + .08f;
                 HostSteps();
             }
-            if (Time.time >= _nextState)
+            if (now >= _nextState)
             {
-                _nextState = Time.time + 1f;
+                _nextState = now + 1f;
                 SendState();
             }
             // Deltas reichen im Normalfall (zuverlaessige RPCs). Die volle Liste nur selten als Abgleich und
             // hoechstens ein Paket je Frame: der Server trennt Spieler bei Datenschueben.
-            if (_fullCursor < 0 && Time.time >= _nextFull)
+            if (_fullCursor < 0 && now >= _nextFull)
             {
-                _nextFull = Time.time + Lifetime;
+                _nextFull = now + Lifetime;
                 if (_prints.Count > 0) _fullCursor = 0;
             }
             if (_fullCursor >= 0)
@@ -194,16 +211,17 @@ internal sealed class AtlasAmberhiveLife : IDisposable
                 if (_fullCursor >= _prints.Count) _fullCursor = -1;
                 else { SendPrints(_prints, _fullCursor, PacketPrints); _fullCursor += PacketPrints; }
             }
-            if (_pending.Count > 0 && Time.time >= _nextPrintSend)
+            if (_pending.Count > 0 && now >= _nextPrintSend)
             {
-                _nextPrintSend = Time.time + .1f; SendPrints(_pending); _pending.Clear();
+                _nextPrintSend = now + .1f; SendPrints(_pending); _pending.Clear();
             }
         }
-        _refresh = Time.frameCount % 3 == 0;
+        _refresh = AtlasFrame.Stamp % 3 == 0;
         if (paused) { _visibleMoving.Clear(); _visibleOwners.Clear(); }
         else if (_refresh) LocalWalkers();
-        TickPrints(); TickSun(); TickLamps(); TickCandles();
-        _pollenMat.enabled = _hasPollen && _enabled && _synced && !paused;
+        TickPrints(paused, now); TickSun(); TickLamps(); TickCandles(now);
+        bool mat = _hasPollen && _enabled && _synced && !paused;
+        if (mat != _matShown) { _matShown = mat; _pollenMat.enabled = mat; }
         if ((_logTest?.Value ?? false) && Time.time >= _nextLog)
         {
             _nextLog = Time.time + 2f;
@@ -212,23 +230,27 @@ internal sealed class AtlasAmberhiveLife : IDisposable
         }
     }
 
+    private float _nextOption;
+    private bool _option, _matShown;
+
     // Nur der Host entscheidet ueber Schritte. Clients berechnen keine fremden Laufwege nach.
     private void HostSteps()
     {
-        foreach (var p in PlayerControl.AllPlayerControls)
+        var all = AtlasFrame.Players;
+        int count = AtlasFrame.PlayerCount;
+        for (int i = 0; i < count; i++)
         {
-            if (p == null) continue;
-            byte id = p.PlayerId;
-            if (!PublicWalker(p) || InTransit(id)) { _walkers.Remove(id); continue; }
-            Vector2 pos = p.GetTruePosition();
+            byte id = all[i].Id;
+            if (all[i].Dead || all[i].InVent || InTransit(id) || !PublicWalker(all[i].Pc)) { _walkers.Remove(id); continue; }
+            Vector2 pos = all[i].Pos;
             if (!_walkers.TryGetValue(id, out var w))
             {
                 _walkers[id] = new AmberhivePollenWalker(pos.x, pos.y, _clock); continue;
             }
-            if (!w.Sample(pos.x, pos.y, _clock, InPollen(pos), ClearLine(new Vector2(w.X, w.Y), pos), out var step)) continue;
-            var print = new Print { Id = ++_serial, Pos = new Vector2(step.X, step.Y), Angle = step.Angle, Born = _clock };
+            if (!w.Sample(pos.x, pos.y, _clock, InPollen(pos), ClearLine(Fast.V2(w.X, w.Y), pos), out var step)) continue;
+            var print = new Print { Id = ++_serial, Pos = Fast.V2(step.X, step.Y), Angle = step.Angle, Born = _clock };
             // Auf dem Host dieselbe Zentimeter-/Winkelquantisierung wie auf allen Gaesten.
-            print.Pos = new Vector2(Mathf.Round(print.Pos.x * 100f) / 100f, Mathf.Round(print.Pos.y * 100f) / 100f);
+            print.Pos = Fast.V2(Mathf.Round(print.Pos.x * 100f) / 100f, Mathf.Round(print.Pos.y * 100f) / 100f);
             print.Angle = PackAngle(print.Angle) * (360f / 256f);
             AddPrint(print); _pending.Add(print);
         }
@@ -308,17 +330,17 @@ internal sealed class AtlasAmberhiveLife : IDisposable
         try
         {
             // Die komplette Sichtweiten-Patchkette nur einmal je Frame auswerten.
-            if (_sightFrame != Time.frameCount)
+            if (_sightFrame != AtlasFrame.Stamp)
             {
-                _sightFrame = Time.frameCount; _sightReady = false;
-                var local = PlayerControl.LocalPlayer;
+                _sightFrame = AtlasFrame.Stamp; _sightReady = false;
+                var local = AtlasFrame.Me;
                 var ship = ShipStatus.Instance;
                 if (local == null || local.Data == null || ship == null) return false;
-                _sightAt = local.GetTruePosition();
+                _sightAt = AtlasFrame.MePos;
                 float radius = ship.CalculateLightRadius(local.Data);
                 _sightRadiusSquared = radius * radius; _sightReady = true;
             }
-            return _sightReady && (p - _sightAt).sqrMagnitude < _sightRadiusSquared && ClearLine(_sightAt, p);
+            return _sightReady && Fast.Sq(p, _sightAt) < _sightRadiusSquared && ClearLine(_sightAt, p);
         }
         catch { return false; }
     }
@@ -327,30 +349,35 @@ internal sealed class AtlasAmberhiveLife : IDisposable
     {
         _visibleMoving.Clear();
         _visibleOwners.Clear();
-        foreach (var p in PlayerControl.AllPlayerControls)
+        float now = AtlasFrame.Now;
+        var all = AtlasFrame.Players;
+        int count = AtlasFrame.PlayerCount;
+        for (int i = 0; i < count; i++)
         {
-            if (p == null) continue;
-            byte id = p.PlayerId;
-            Vector2 pos = p.GetTruePosition();
+            var p = all[i].Pc;
+            byte id = all[i].Id;
+            Vector2 pos = all[i].Pos;
             // Billige Pruefungen zuerst; PublicWalker (Reflection, Farb-Getter) nur fuer sichtbare Spieler.
-            if (InTransit(id) || !InSight(pos) || !PublicWalker(p)) { _localWalkers.Remove(id); continue; }
+            if (all[i].Dead || all[i].InVent || InTransit(id) || !InSight(pos) || !PublicWalker(p)) { _localWalkers.Remove(id); continue; }
             _visibleOwners.Add(id);
-            if (!_localWalkers.TryGetValue(id, out var w)) { _localWalkers[id] = NewWalker(pos, Time.time); continue; }
-            Vector2 delta = pos - w.Pos;
-            float elapsed = Mathf.Max(.01f, Time.time - w.At);
-            w.At = Time.time; w.Pos = pos;
-            if (delta.magnitude > Mathf.Min(1.4f, .45f + elapsed * 8f) || !ClearLine(pos - delta, pos))
-            { w.Step = pos; w.MovingUntil = 0f; w.BlockUntil = Time.time + .5f; continue; }
-            if (Time.time < w.BlockUntil) continue;
-            if (delta.sqrMagnitude > .0001f) w.MovingUntil = Time.time + .16f;
-            if (w.MovingUntil > Time.time) _visibleMoving.Add((p, pos));
-            if (!_wet(pos) || Time.time - w.StepAt < .24f || (pos - w.Step).sqrMagnitude < .12f) continue;
+            if (!_localWalkers.TryGetValue(id, out var w)) { _localWalkers[id] = NewWalker(pos, now); continue; }
+            Vector2 before = w.Pos;
+            float moved = Fast.Sq(pos, before);
+            float elapsed = Mathf.Max(.01f, now - w.At);
+            w.At = now; w.Pos = pos;
+            // wer steht, kann keine Wand gequert haben: Strahl nur bei Bewegung
+            if (moved > 0f && (MathF.Sqrt(moved) > Mathf.Min(1.4f, .45f + elapsed * 8f) || !ClearLine(before, pos)))
+            { w.Step = pos; w.MovingUntil = 0f; w.BlockUntil = now + .5f; continue; }
+            if (now < w.BlockUntil) continue;
+            if (moved > .0001f) w.MovingUntil = now + .16f;
+            if (w.MovingUntil > now) _visibleMoving.Add((p, pos));
+            if (now - w.StepAt < .24f || Fast.Sq(pos, w.Step) < .12f || !_wet(pos)) continue;
             Vector2 d = pos - w.Step;
             var print = new Print { Pos = pos, Angle = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90f,
-                Born = Time.time, Owner = id, Sr = Renderer("HoneyStep", _foot, pos, AtlasMuseumBuilder.FloorZ - .95f) };
-            print.Sr.transform.localScale = new Vector3(.19f, .32f, 1f);
-            print.Sr.transform.localRotation = Quaternion.Euler(0f, 0f, print.Angle);
-            _honey.Add(print); w.Step = pos; w.StepAt = Time.time;
+                Born = now, Owner = id, Shown = true, Sr = Renderer("HoneyStep", _foot, pos, AtlasMuseumBuilder.FloorZ - .95f) };
+            print.Sr.transform.localScale = Fast.V3(.19f, .32f, 1f);
+            print.Sr.transform.localRotation = Fast.RotZ(print.Angle);
+            _honey.Add(print); w.Step = pos; w.StepAt = now;
             if (_honey.Count > 96) { DestroyPrint(_honey[0]); _honey.RemoveAt(0); }
         }
     }
@@ -358,39 +385,46 @@ internal sealed class AtlasAmberhiveLife : IDisposable
     // Bienen werden nur durch im eigenen Licht sichtbare Laeufer verdraengt.
     internal Vector2 BeeAvoid(Vector2 pos, Vector2[] area, float dt)
     {
-        if (!InSight(pos)) return pos;
-        Vector2 push = Vector2.zero;
+        float px = 0f, py = 0f;
+        bool seen = false;
         foreach (var w in _visibleMoving)
         {
-            Vector2 d = pos - w.Pos;
-            float distance = d.magnitude;
-            if (distance >= 1.65f || !ClearLine(w.Pos, pos)) continue;
-            if (distance < .02f) d = Vector2.right;
-            push += d.normalized * (1f - distance / 1.65f) * 3.2f;
+            float dx = pos.x - w.Pos.x, dy = pos.y - w.Pos.y;
+            float distance = MathF.Sqrt(dx * dx + dy * dy);
+            if (distance >= 1.65f) continue;
+            // Sichtstrahl erst, wenn ueberhaupt ein Laeufer nah genug ist
+            if (!seen) { if (!InSight(pos)) return pos; seen = true; }
+            if (!ClearLine(w.Pos, pos)) continue;
+            if (distance < .02f) { dx = 1f; dy = 0f; } else { dx /= distance; dy /= distance; }
+            float force = (1f - distance / 1.65f) * 3.2f;
+            px += dx * force; py += dy * force;
         }
-        Vector2 candidate = pos + Vector2.ClampMagnitude(push, 3.2f) * Mathf.Min(dt, .1f);
+        float push = MathF.Sqrt(px * px + py * py);
+        if (push <= 0f) return pos;
+        float scale = (push > 3.2f ? 3.2f / push : 1f) * Mathf.Min(dt, .1f);
+        Vector2 candidate = Fast.V2(pos.x + px * scale, pos.y + py * scale);
         return Inside(area, candidate) && ClearLine(pos, candidate) ? candidate : pos;
     }
 
-    private void TickPrints()
+    private void TickPrints(bool paused, float now)
     {
         for (int i = _prints.Count - 1; i >= 0; i--)
         {
             var p = _prints[i]; float age = _clock - p.Born;
             if (age >= Lifetime || !_enabled) { DestroyPrint(p); _prints.RemoveAt(i); continue; }
-            if (!_synced || Paused) p.Sr.enabled = false;
-            else if (_refresh) p.Sr.enabled = InSight(p.Pos);
-            p.Sr.color = new Color(1f, .7f, .12f, .82f * Mathf.Clamp01((Lifetime - age) / 1.2f));
+            if (!_synced || paused) p.Show(false);
+            else if (_refresh) p.Show(InSight(p.Pos));
+            p.Tint(1f, .7f, .12f, .82f * Mathf.Clamp01((Lifetime - age) / 1.2f));
         }
         for (int i = _honey.Count - 1; i >= 0; i--)
         {
-            var p = _honey[i]; float age = Time.time - p.Born;
+            var p = _honey[i]; float age = now - p.Born;
             if (age >= 1.25f) { DestroyPrint(p); _honey.RemoveAt(i); continue; }
             bool ownerVisible = _visibleOwners.Contains(p.Owner);
             // Nach Sichtverlust verwerfen: keine spaetere Rekonstruktion fremder Bewegung.
             if (_refresh && (!ownerVisible || !InSight(p.Pos))) { DestroyPrint(p); _honey.RemoveAt(i); continue; }
-            p.Sr.enabled = !Paused;
-            p.Sr.color = new Color(.85f, .48f, .1f, .45f * (1f - age / 1.25f));
+            p.Show(!paused);
+            p.Tint(.85f, .48f, .1f, .45f * (1f - age / 1.25f));
         }
     }
 
@@ -467,29 +501,40 @@ internal sealed class AtlasAmberhiveLife : IDisposable
         for (int i = 0; i < _lamps.Count; i++)
         {
             var l = _lamps[i]; float level = LampLevel(i);
-            l.Glow.color = new Color(1f, .64f, .13f, level * .3f);
-            l.Jar.color = Color.Lerp(new Color(.18f, .12f, .08f), new Color(1f, .81f, .31f), level);
+            if (level == l.Shown) continue;
+            l.Shown = level;
+            l.Glow.color = Fast.Rgba(1f, .64f, .13f, level * .3f);
+            l.Jar.color = Color.Lerp(Fast.Rgba(.18f, .12f, .08f), Fast.Rgba(1f, .81f, .31f), level);
         }
-        float rackLevel = _lamps.Count > 0 ? LampLevel(0) : 1f;
+        float rackLevel = _lamps.Count > 0 ? _lamps[0].Shown : 1f;
+        if (rackLevel == _rackShown && _racks.Count == _racksDone) return;
+        _rackShown = rackLevel; _racksDone = _racks.Count;
         foreach (var rack in _racks)
         {
-            if (rack.Sr == null) continue;
+            if (!Fast.Alive(rack.Sr)) continue;
             float brightness = Mathf.Lerp(.24f, 1f, rackLevel);
             var c = rack.Original;
             // Alpha gehoert weiterhin Atlas' Moebel-Ausblendung.
-            rack.Sr.color = new Color(c.r * brightness, c.g * brightness, c.b * brightness, rack.Sr.color.a);
+            rack.Sr.color = Fast.Rgba(c.r * brightness, c.g * brightness, c.b * brightness, rack.Sr.color.a);
         }
     }
 
+    private float _rackShown = -1f, _sunAt = -1f;
+    private int _racksDone;
+    private bool _sunShown = true;
+
     private void TickSun()
     {
+        if (_sunShown != _synced) { _sunShown = _synced; _sun.enabled = _synced; }
+        // Eine Runde dauert zehn Minuten: fuenf Schritte je Sekunde sind weniger als ein halber Pixel.
+        if (Mathf.Abs(_clock - _sunAt) < .2f) return;
+        _sunAt = _clock;
         float period = Freeplay && (_sunTest?.Value ?? 0f) >= 30f ? _sunTest.Value : 600f;
         float angle = _clock / period * Mathf.PI * 2f;
         Vector2 center = new(Mathf.Sin(angle) * 2.5f, .4f + Mathf.Cos(angle) * .9f);
-        _sun.transform.position = new Vector3(center.x, center.y, AtlasMuseumBuilder.FloorZ - .8f);
-        _sun.transform.localRotation = Quaternion.Euler(0f, 0f, -24f + Mathf.Sin(angle) * 32f);
-        _sun.color = new Color(1f, .83f, .42f, .14f + .035f * Mathf.Cos(angle));
-        _sun.enabled = _synced;
+        _sun.transform.position = Fast.V3(center.x, center.y, AtlasMuseumBuilder.FloorZ - .8f);
+        _sun.transform.localRotation = Fast.RotZ(-24f + Mathf.Sin(angle) * 32f);
+        _sun.color = Fast.Rgba(1f, .83f, .42f, .14f + .035f * Mathf.Cos(angle));
         // Ausschliesslich Sprite-Farbe und Position. Kein LightSource-/Sichtradius-Eingriff.
     }
 
@@ -511,14 +556,15 @@ internal sealed class AtlasAmberhiveLife : IDisposable
                 Vector2 at = new(feet.x, bounds.min.y + bounds.size.y * (p.Kind == "queen_throne" ? .62f : .75f));
                 var candle = new Candle { Feet = feet, Phase = i * 2.7f + k * 1.9f,
                     Flame = Renderer("CandleFlame", _flame, at, bounds.center.z - .01f),
-                    Halo = Renderer("CandleHalo", _glow, at, bounds.center.z - .009f), Scale = new Vector3(.12f, .24f, 1f) };
-                candle.Halo.transform.localScale = new Vector3(.72f, .62f, 1f);
+                    Halo = Renderer("CandleHalo", _glow, at, bounds.center.z - .009f), Scale = Fast.V3(.12f, .24f, 1f) };
+                candle.FlameT = candle.Flame.transform;
+                candle.Halo.transform.localScale = Fast.V3(.72f, .62f, 1f);
                 _candles.Add(candle);
             }
         }
     }
 
-    private void TickCandles()
+    private void TickCandles(float now)
     {
         foreach (var c in _candles)
         {
@@ -528,7 +574,7 @@ internal sealed class AtlasAmberhiveLife : IDisposable
                 if (_visibleMoving.Count > 0 && InSight(c.Feet))
                     foreach (var w in _visibleMoving)
                     {
-                        float d = Vector2.Distance(w.Pos, c.Feet);
+                        float d = Fast.Dist(w.Pos, c.Feet);
                         if (d > 2f || !ClearLine(w.Pos, c.Feet)) continue;
                         dr = Mathf.Max(dr, 1f - d / 2f);
                         dir += Mathf.Sign(c.Feet.x - w.Pos.x) * (1f - d / 2f);
@@ -536,11 +582,12 @@ internal sealed class AtlasAmberhiveLife : IDisposable
                 c.Draft = dr; c.Direction = dir;
             }
             float draft = c.Draft, direction = c.Direction;
-            float flicker = 1f + .055f * Mathf.Sin(Time.time * 9f + c.Phase) + draft * .25f * Mathf.Sin(Time.time * 34f + c.Phase);
-            c.Flame.transform.localScale = new Vector3(c.Scale.x / flicker, c.Scale.y * flicker, 1f);
-            c.Flame.transform.localRotation = Quaternion.Euler(0f, 0f, direction * -24f);
-            c.Flame.color = new Color(1f, .77f, .24f, .88f - draft * .18f);
-            c.Halo.color = new Color(1f, .6f, .12f, .16f * flicker);
+            float flicker = 1f + .055f * Mathf.Sin(now * 9f + c.Phase) + draft * .25f * Mathf.Sin(now * 34f + c.Phase);
+            c.FlameT.localScale = Fast.V3(c.Scale.x / flicker, c.Scale.y * flicker, 1f);
+            if (direction != c.ShownDirection) { c.ShownDirection = direction; c.FlameT.localRotation = Fast.RotZ(direction * -24f); }
+            if (draft != c.ShownDraft) { c.ShownDraft = draft; c.Flame.color = Fast.Rgba(1f, .77f, .24f, .88f - draft * .18f); }
+            int halo = (int)(.16f * flicker * 255f + .5f);
+            if (halo != c.HaloStep) { c.HaloStep = halo; c.Halo.color = Fast.Rgba(1f, .6f, .12f, .16f * flicker); }
         }
     }
 
@@ -622,7 +669,7 @@ internal sealed class AtlasAmberhiveLife : IDisposable
     private SpriteRenderer Renderer(string name, Sprite sprite, Vector2 pos, float z)
     {
         var go = new GameObject(name) { layer = 8 };
-        go.transform.SetParent(_root, false); go.transform.position = new Vector3(pos.x, pos.y, z);
+        go.transform.SetParent(_root, false); go.transform.position = Fast.V3(pos.x, pos.y, z);
         var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = sprite;
         AtlasMuseumBuilder.Mask(sr);
         return sr;
@@ -676,8 +723,8 @@ internal sealed class AtlasAmberhiveLife : IDisposable
         var colors = new Color32[width * height];
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++) colors[y * width + x] = pixel((x + .5f) / width * 2f - 1f, (y + .5f) / height * 2f - 1f);
-        texture.SetPixels32(colors); texture.Apply(false, true);
-        var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(.5f, .5f), width);
+        Fast.Pixels(texture, colors); texture.Apply(false, true);
+        var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), Fast.V2(.5f, .5f), width);
         sprite.hideFlags = HideFlags.HideAndDontSave;
         _owned.Add(sprite); _owned.Add(texture);
         return sprite;

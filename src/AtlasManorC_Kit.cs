@@ -30,7 +30,7 @@ internal sealed class WmcPic
     public void Tint(Color c)
     {
         if (R == null) return;
-        R.color = Plain ? new Color(Base.r * c.r, Base.g * c.g, Base.b * c.b, Base.a * c.a) : c;
+        R.color = Plain ? Fast.Rgba(Base.r * c.r, Base.g * c.g, Base.b * c.b, Base.a * c.a) : c;
     }
 }
 
@@ -102,7 +102,7 @@ internal static class WmcKit
 
     /// <summary>Wackeln (Fehler, Rueckmeldung): Versatz aus einer Restzeit.</summary>
     internal static Vector2 Shake(float k, float t, float amp = 0.08f) =>
-        k <= 0f ? Vector2.zero : new Vector2(Mathf.Sin(t * 70f), Mathf.Cos(t * 53f) * 0.5f) * amp * k;
+        k <= 0f ? Fast.Zero2 : Fast.V2(Mathf.Sin(t * 70f), Mathf.Cos(t * 53f) * 0.5f) * amp * k;
 
     internal static float DistToSegment(Vector2 p, Vector2 a, Vector2 b)
     {
@@ -157,7 +157,7 @@ internal sealed class WmcPuffs
             {
                 _acc -= 1f;
                 int i = _next; _next = (_next + 1) % _r.Length;
-                _p[i] = From + new Vector2(Random.Range(-Spread, Spread), Random.Range(-0.05f, 0.05f));
+                _p[i] = From + Fast.V2(Random.Range(-Spread, Spread), Random.Range(-0.05f, 0.05f));
                 _age[i] = 0f; _life[i] = Random.Range(0.9f, 1.4f);
             }
         }
@@ -166,12 +166,12 @@ internal sealed class WmcPuffs
             if (_age[i] >= _life[i]) { _r[i].enabled = false; continue; }
             _age[i] += dt;
             float k = Mathf.Clamp01(_age[i] / _life[i]);
-            var p = _p[i] + new Vector2(Mathf.Sin((_age[i] + i) * 3f) * 0.08f, Rise * k);
+            var p = _p[i] + Fast.V2(Mathf.Sin((_age[i] + i) * 3f) * 0.08f, Rise * k);
             _r[i].enabled = true;
-            _r[i].transform.localPosition = new Vector3(p.x, p.y, -_order * 0.01f);
+            _r[i].transform.localPosition = Fast.V3(p.x, p.y, -_order * 0.01f);
             float s = Size * (0.6f + k * 0.9f);
-            _r[i].transform.localScale = new Vector3(s, s, 1f);
-            _r[i].color = new Color(_c.r, _c.g, _c.b, _c.a * (1f - k) * Mathf.Clamp01(k * 6f));
+            _r[i].transform.localScale = Fast.V3(s, s, 1f);
+            _r[i].color = Fast.Rgba(_c.r, _c.g, _c.b, _c.a * (1f - k) * Mathf.Clamp01(k * 6f));
         }
     }
 }
@@ -262,9 +262,9 @@ internal static class WmcShapes
                 float qx = Mathf.Abs(x + 0.5f - half) - (half - 1f - r), qy = Mathf.Abs(y + 0.5f - half) - (half - 1f - r);
                 float d = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f)) + Mathf.Min(Mathf.Max(qx, qy), 0f) - r;
                 float a = Mathf.Clamp01(0.5f - d);
-                px[y * N + x] = soft ? new Color32(255, 255, 255, (byte)(Mathf.Clamp01(-d / 10f) * 255f)) : Shade(d, y, a);
+                px[y * N + x] = soft ? Fast.C32(255, 255, 255, (byte)(Mathf.Clamp01(-d / 10f) * 255f)) : Shade(d, y, a);
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.Apply(false, true);
         return tex;
     }
@@ -297,18 +297,18 @@ internal static class WmcShapes
                     float ink = Mathf.Clamp01(d + 4f + 0.5f);
                     float shade = v < -0.25f && kind != 0 ? 0.8f : 1f;
                     float g = Mathf.Lerp(shade, 0f, ink);
-                    var col = Color.Lerp(new Color(g, g, g), Ink, ink);
-                    px[y * N + x] = new Color32((byte)(col.r * 255f), (byte)(col.g * 255f), (byte)(col.b * 255f), (byte)(a * 255f));
+                    var col = Color.Lerp(Fast.Rgba(g, g, g), Ink, ink);
+                    px[y * N + x] = Fast.C32((byte)(col.r * 255f), (byte)(col.g * 255f), (byte)(col.b * 255f), (byte)(a * 255f));
                 }
-            tex.SetPixels32(px);
+            Fast.Pixels(tex, px);
             tex.Apply(false, true);
-            _icons[kind] = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+            _icons[kind] = Sprite.Create(tex, new Rect(0, 0, N, N), Fast.V2(0.5f, 0.5f), N);
             _icons[kind].hideFlags = HideFlags.HideAndDontSave;
         }
         var go = new GameObject("icon") { layer = 5 };
         go.transform.SetParent(parent, false);
-        go.transform.localPosition = new Vector3(pos.x, pos.y, -order * 0.01f);
-        go.transform.localScale = Vector3.one * size;
+        go.transform.localPosition = Fast.V3(pos.x, pos.y, -order * 0.01f);
+        go.transform.localScale = Fast.One3 * size;
         var sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = _icons[kind];
         sr.color = c;
@@ -395,8 +395,8 @@ internal sealed class WmcFill
         {
             float h = Mathf.Max(0f, b - a) * _plainH;
             P.R.enabled = h > 0.001f;
-            P.R.transform.localPosition = new Vector3(0f, _lo / 100f + (a * _plainH) + h / 2f, -_order * 0.01f);
-            P.R.transform.localScale = new Vector3(_plainW / 0.16f, Mathf.Max(0.001f, h) / 0.16f, 1f);
+            P.R.transform.localPosition = Fast.V3(0f, _lo / 100f + (a * _plainH) + h / 2f, -_order * 0.01f);
+            P.R.transform.localScale = Fast.V3(_plainW / 0.16f, Mathf.Max(0.001f, h) / 0.16f, 1f);
             return;
         }
         int r0 = Mathf.RoundToInt(_lo + a * (_hi - _lo)), r1 = Mathf.RoundToInt(_lo + b * (_hi - _lo));
@@ -413,12 +413,12 @@ internal sealed class WmcFill
                 foreach (var old in _cache.Values) if (old != null) Object.Destroy(old);
                 _cache.Clear();
             }
-            s = Sprite.Create(_tex, new Rect(0, r0, _tex.width, r1 - r0), new Vector2(0.5f, 0f), 100f, 0, SpriteMeshType.FullRect);
+            s = Sprite.Create(_tex, new Rect(0, r0, _tex.width, r1 - r0), Fast.V2(0.5f, 0f), 100f, 0, SpriteMeshType.FullRect);
             s.hideFlags = HideFlags.HideAndDontSave;
             _cache[key] = s;
         }
         P.R.sprite = s;
-        P.R.transform.localPosition = new Vector3(0f, r0 / 100f, -_order * 0.01f);
+        P.R.transform.localPosition = Fast.V3(0f, r0 / 100f, -_order * 0.01f);
     }
 
     /// <summary>Fuellstand von unten: Range(0, level).</summary>

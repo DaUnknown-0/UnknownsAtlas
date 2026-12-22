@@ -63,7 +63,7 @@ internal static class AtlasMuseumBuilder
     }
 
     /// <summary>true, solange eine Museumsrunde laeuft (fuer die Raumnamen).</summary>
-    internal static bool Active => _builtFor != null;
+    internal static bool Active => Fast.Alive(_builtFor);
     /// <summary>true waehrend Build() laeuft (Active ist dann noch false, D aber schon die neue Karte).</summary>
     internal static bool Building { get; private set; }
 
@@ -106,6 +106,7 @@ internal static class AtlasMuseumBuilder
         {
             D = AtlasPlugin.SelectedMap();
             _blocks = null;
+            ReleaseRoundAssets();
             VentArt.Clear(); SealedVentArt.Clear();
             AtlasDoorCamArt.Reset();
             AtlasAssets.ReleaseOtherMaps(D);
@@ -130,6 +131,7 @@ internal static class AtlasMuseumBuilder
         if (_builtFor != null && _builtFor != __instance) return;
         _builtFor = null;
         FadeProps.Clear();
+        ReleaseRoundAssets();
         AtlasDoorCamArt.Reset();
         AtlasForeignTasks.Release();
         AtlasConsoleRooms.Reset();
@@ -357,7 +359,7 @@ internal static class AtlasMuseumBuilder
             var ship = ShipStatus.Instance;
             float scale = ship != null ? ship.MapScale : 1f;
             var space = __instance.HerePoint.transform.parent;
-            Vector2 ToWorld(Vector3 p) { var l = space.InverseTransformPoint(p); return new Vector2(l.x * scale, l.y * scale); }
+            Vector2 ToWorld(Vector3 p) { var l = space.InverseTransformPoint(p); return Fast.V2(l.x * scale, l.y * scale); }
 
             var lp = PlayerControl.LocalPlayer;
             if (lp != null)
@@ -377,7 +379,7 @@ internal static class AtlasMuseumBuilder
                 foreach (var c in ship.AllConsoles)
                 {
                     if (c == null) continue;
-                    float d = Vector2.Distance(w, c.transform.position);
+                    float d = Fast.Dist(w, c.transform.position);
                     if (d < bestD) { bestD = d; best = c.name; }
                 }
                 AtlasPlugin.Logger.LogInfo($"{LogPrefix} map check: marker '{r.name}' at ({w.x:F1},{w.y:F1}) nearest console '{best}' d={bestD:F1}");
@@ -685,7 +687,28 @@ internal static class AtlasMuseumBuilder
     internal static void MoveTo(Transform t, Vector2 pos)
     {
         var p = t.position;
-        t.position = new Vector3(pos.x, pos.y, p.z);
+        t.position = Fast.V3(pos.x, pos.y, p.z);
+    }
+
+    // Sprites und Material dieses Baus. HideAndDontSave haelt sie ueber jeden Szenenwechsel; frueher blieben je Runde
+    // alle Objekt-, Konsolen- und Vent-Sprites liegen. Freigabe beim Abbau des Schiffs, spaetestens vor dem naechsten Bau.
+    private static readonly List<Object> RoundAssets = new();
+
+    private static T Own<T>(T o) where T : Object
+    {
+        o.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
+        RoundAssets.Add(o);
+        return o;
+    }
+
+    private static void ReleaseRoundAssets()
+    {
+        foreach (var o in RoundAssets)
+            try { if (o != null) Object.Destroy(o); } catch { }
+        RoundAssets.Clear();
+        PropRenderers.Clear();
+        OpaqueShadowObjects.Clear();
+        LateFill.Clear();
     }
 
     private static Dictionary<string, (int Atlas, int X, int Y, int W, int H, float PX, float PY)> _blocks;
@@ -702,9 +725,7 @@ internal static class AtlasMuseumBuilder
         if (!_blocks.TryGetValue(key, out var e)) return null;
         var tex = AtlasAssets.MapConsolesTexture(D, e.Atlas);
         if (tex == null) return null;
-        var sprite = Sprite.Create(tex, new Rect(e.X, e.Y, e.W, e.H), new Vector2(e.PX, e.PY), D.PropPixelsPerMeter, 0, SpriteMeshType.FullRect);
-        sprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-        return sprite;
+        return Own(Sprite.Create(tex, new Rect(e.X, e.Y, e.W, e.H), Fast.V2(e.PX, e.PY), D.PropPixelsPerMeter, 0, SpriteMeshType.FullRect));
     }
 
     /// <summary>"key" (Ruhebild) plus "key/1".."key/n" als Bildfolge; null, wenn schon das Ruhebild fehlt.</summary>
@@ -743,7 +764,7 @@ internal static class AtlasMuseumBuilder
 
         var sprite = Sprite.Create(tex, new Rect(e.X, e.Y, e.W, e.H), new Vector2(e.PX, e.PY),
             D.PropPixelsPerMeter, 0, SpriteMeshType.FullRect);
-        sprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
+        Own(sprite);
         var go = new GameObject("Atlas_Block") { layer = LayerShortObjects };
         go.transform.SetParent(owner.transform, false);
         var ls = owner.transform.lossyScale;
@@ -985,9 +1006,9 @@ internal static class AtlasMuseumBuilder
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} vent art {v.Id}: renderer '{(sr != null ? sr.name : "none")}', tex {(tex != null)}");
         if (sr == null || tex == null) return;
         var ls = v.transform.lossyScale;
-        var sprite = Sprite.Create(tex, new Rect(e.X, e.Y, e.W, e.H), new Vector2(e.PX, e.PY),
+        var sprite = Sprite.Create(tex, new Rect(e.X, e.Y, e.W, e.H), Fast.V2(e.PX, e.PY),
             D.PropPixelsPerMeter * Mathf.Abs(ls.x), 0, SpriteMeshType.FullRect);
-        sprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
+        Own(sprite);
         var go = new GameObject("AtlasVentArt") { layer = sr.gameObject.layer };
         go.transform.SetParent(sr.transform, false);
         var art = go.AddComponent<SpriteRenderer>();
@@ -1005,10 +1026,9 @@ internal static class AtlasMuseumBuilder
         {
             var ftex = AtlasAssets.MapConsolesTexture(D, f.Atlas);
             if (ftex == null) break;
-            var fs = Sprite.Create(ftex, new Rect(f.X, f.Y, f.W, f.H), new Vector2(f.PX, f.PY),
+            var fs = Sprite.Create(ftex, new Rect(f.X, f.Y, f.W, f.H), Fast.V2(f.PX, f.PY),
                 D.PropPixelsPerMeter * Mathf.Abs(ls.x), 0, SpriteMeshType.FullRect);
-            fs.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-            frames.Add(fs);
+            frames.Add(Own(fs));
         }
         VentArt.Add(new VentArtEntry { Orig = sr, Art = art, S = sprite, V = v, Frames = frames.Count > 1 ? frames.ToArray() : null });
     }
@@ -1101,11 +1121,15 @@ internal static class AtlasMuseumBuilder
     // Objekte ihre Grafik, sobald alle Dateien der Karte da sind. Mechanik und Kollision stehen ab dem Bau.
     private static readonly List<System.Action> LateFill = new();
     private static string _lateFillMap;
+    private static float _lateFillNext;
 
     /// <summary>Aus dem Takt des Asset-Speichers: fehlende Grafiken nachtragen, wenn die Karte jetzt komplett ist.</summary>
     internal static void TryLateFill()
     {
         if (LateFill.Count == 0 || D == null || D.ResourcePrefix != _lateFillMap) return;
+        float now = Time.realtimeSinceStartup;
+        if (now < _lateFillNext) return;
+        _lateFillNext = now + 0.25f;
         if (!AtlasAssetStore.MapReady(D.ResourcePrefix)) return;
         int n = LateFill.Count;
         foreach (var a in LateFill) { try { a(); } catch (System.Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} late fill: {e.Message}"); } }
@@ -1125,8 +1149,8 @@ internal static class AtlasMuseumBuilder
             Sprite sprite = null;
             if (tex != null)
             {
-                sprite = Sprite.Create(tex, new Rect(p.X, p.Y, p.W, p.H), Vector2.zero, D.PropPixelsPerMeter);
-                sprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
+                // FullRect: die Atlanten sind nicht lesbar, Unity koennte den Umriss ohnehin nicht nachzeichnen
+                sprite = Own(Sprite.Create(tex, new Rect(p.X, p.Y, p.W, p.H), Fast.Zero2, D.PropPixelsPerMeter, 0, SpriteMeshType.FullRect));
             }
             var go = Child(root, $"Prop_{p.Kind}_{n}", LayerShortObjects);
             float sortLine = PropSortLine(p.BaseY, p.FootX0, p.FootX1);
@@ -1142,9 +1166,7 @@ internal static class AtlasMuseumBuilder
                 {
                     var t2 = AtlasAssets.MapPropsTexture(D, pp.Atlas);
                     if (t2 == null || sr == null) return;
-                    var s2 = Sprite.Create(t2, new Rect(pp.X, pp.Y, pp.W, pp.H), Vector2.zero, D.PropPixelsPerMeter);
-                    s2.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-                    sr.sprite = s2;
+                    sr.sprite = Own(Sprite.Create(t2, new Rect(pp.X, pp.Y, pp.W, pp.H), Fast.Zero2, D.PropPixelsPerMeter, 0, SpriteMeshType.FullRect));
                 });
             }
             Mask(sr);
@@ -1188,16 +1210,12 @@ internal static class AtlasMuseumBuilder
         var tex = AtlasAssets.MapPropsTexture(D, p.Atlas);
         if (tex == null) return;
         int rows = Mathf.RoundToInt((splitY - p.WorldY) * D.PropPixelsPerMeter);
-        var s = Sprite.Create(tex, new Rect(p.X, p.Y + rows, p.W, p.H - rows), Vector2.zero, D.PropPixelsPerMeter);
-        s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-        sr.sprite = s;
+        sr.sprite = Own(Sprite.Create(tex, new Rect(p.X, p.Y + rows, p.W, p.H - rows), Fast.Zero2, D.PropPixelsPerMeter, 0, SpriteMeshType.FullRect));
         // das untere Stueck um die gleichen Zeilen kuerzen, sonst liegt dort das Bild doppelt
         var low = sr.transform.parent != null ? sr.transform.parent.GetComponent<SpriteRenderer>() : null;
         if (low != null && low.sprite != null && Mathf.Approximately(low.sprite.rect.height, p.H))
         {
-            var s2 = Sprite.Create(tex, new Rect(p.X, p.Y, p.W, rows), Vector2.zero, D.PropPixelsPerMeter);
-            s2.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-            low.sprite = s2;
+            low.sprite = Own(Sprite.Create(tex, new Rect(p.X, p.Y, p.W, rows), Fast.Zero2, D.PropPixelsPerMeter, 0, SpriteMeshType.FullRect));
         }
     }
 
@@ -1265,7 +1283,7 @@ internal static class AtlasMuseumBuilder
         if (_defaultSpriteMaterial == null) return 0;
         // Gleiche Render-Queue wie die maskierten Sprites und Spieler, sonst sortiert Unity nach
         // Queue statt nach Tiefe (Test 22.09.: Hochregal lag VOR dem Spieler in der Gasse).
-        var unmasked = new Material(_defaultSpriteMaterial) { name = "Atlas_UnmaskedProp" };
+        var unmasked = Own(new Material(_defaultSpriteMaterial) { name = "Atlas_UnmaskedProp" });
         int queue = _maskingMaterial != null ? _maskingMaterial.renderQueue : _defaultSpriteMaterial.renderQueue;
         var lp = PlayerControl.LocalPlayer;
         var playerRend = lp != null && lp.cosmetics != null && lp.cosmetics.currentBodySprite != null ? lp.cosmetics.currentBodySprite.BodySprite : null;
@@ -1329,6 +1347,7 @@ internal static class AtlasMuseumBuilder
         public readonly SpriteRenderer R;
         public readonly float X0, X1, Base, Top;
         public float Alpha = 1f;
+        public bool Covers(Vector2 ft) => ft.x > X0 && ft.x < X1 && ft.y > Base + 0.1f && ft.y < Top - 0.15f;
         public FadeProp(SpriteRenderer r, float x0, float x1, float b, float t) { R = r; X0 = x0; X1 = x1; Base = b; Top = t; }
     }
 
@@ -1345,7 +1364,6 @@ internal static class AtlasMuseumBuilder
         }
         return best == null ? (0f, 0f, 0f, 0f) : (best.X0, best.X1, best.Base, best.Top);
     }
-    private static readonly List<Vector2> FadeFeet = new();
     private static readonly List<GameObject> OpaqueShadowObjects = new();
     internal static readonly List<SpriteRenderer> PropRenderers = new();
 
@@ -1368,7 +1386,7 @@ internal static class AtlasMuseumBuilder
     internal static void HudManager_Update_FadePostfix()
     {
         if (!Active) return;
-        float now = Time.time;                              // one boxed read per frame, not one per vent
+        float now = AtlasFrame.Now;
         bool sealCheck = now >= _sealCheckAt;
         for (int i = 0; i < VentArt.Count; i++)
         {
@@ -1379,68 +1397,76 @@ internal static class AtlasMuseumBuilder
             // renames the vent "SealedVent_" / "FutureSealedVent_". Such a vent shows TOR's renderer
             // instead of the Atlas art, or a sealed vent looks like any other (Opus audit 2026-10-02).
             // The name, not the sprite: entering/exiting a vent animates myRend's sprite too.
-            if (sealCheck && vent != null)
+            if (sealCheck && Fast.Alive(vent))
             {
                 string n = vent.name;
                 if (n.StartsWith("SealedVent_", StringComparison.Ordinal) || n.StartsWith("FutureSealedVent_", StringComparison.Ordinal)) SealedVentArt.Add(i);
                 else SealedVentArt.Remove(i);
             }
-            bool sealedVent = SealedVentArt.Contains(i);
+            // Ruhezustand: Bild und Schalter stehen schon richtig
+            bool sealedVent = SealedVentArt.Count > 0 && SealedVentArt.Contains(i);
             int origWant = sealedVent ? 1 : 0, artWant = sealedVent ? 0 : 1;
             // Re-read from Unity on the seal check (4x a second) in case something else switched the renderer.
             if (sealCheck) { ve.OrigOn = -1; ve.ArtOn = -1; ve.Shown = null; }
+            else if (ve.OrigOn == origWant && ve.ArtOn == artWant && ReferenceEquals(ve.Shown, sp)) continue;
             if (orig != null && ve.OrigOn != origWant) { if (orig.enabled != sealedVent) orig.enabled = sealedVent; ve.OrigOn = origWant; }
             if (art != null && ve.ArtOn != artWant) { if (art.enabled == sealedVent) art.enabled = !sealedVent; ve.ArtOn = artWant; }
             if (art != null && !ReferenceEquals(ve.Shown, sp)) { if (art.sprite != sp) art.sprite = sp; ve.Shown = sp; }
         }
         if (sealCheck) _sealCheckAt = now + 0.25f;
         if (FadeProps.Count == 0) return;
-        var lp = PlayerControl.LocalPlayer;
-        if (lp == null) return;
-        Vector2 feet;
-        try { feet = lp.GetTruePosition(); } catch { return; }
+        if (AtlasFrame.Me == null) return;
+        Vector2 feet = AtlasFrame.MePos;
         // Seit 15.10. (User): nicht nur man selbst, jeder Spieler, den man ohne das Moebel sehen koennte
         // (im Lichtradius, Sichtlinie frei), blendet es aus. Tote nur, wenn man selbst tot ist.
-        FadeFeet.Clear();
-        FadeFeet.Add(feet);
-        try
-        {
-            bool meDead = lp.Data != null && lp.Data.IsDead;
-            float radius = ShipStatus.Instance != null && lp.Data != null ? ShipStatus.Instance.CalculateLightRadius(lp.Data) : 5f;
-            float r2 = radius * radius;
-            foreach (var pc in PlayerControl.AllPlayerControls)
-            {
-                if (pc == null || pc == lp || pc.Data == null || !pc.Visible) continue;
-                if (pc.Data.IsDead && !meDead) continue;
-                Vector2 other = pc.GetTruePosition();
-                if ((other - feet).sqrMagnitude > r2) continue;
-                FadeFeet.Add(other);
-            }
-        }
-        catch { }
-        float step = Mathf.Clamp01(Time.deltaTime * 8f);
+        // Erst rechnen (Fuesse in der Grundflaeche), dann das Spiel fragen: Lichtradius, Sichtbarkeit und Sichtlinie nur
+        // fuer Spieler, die wirklich hinter einem Moebel stehen.
+        var players = AtlasFrame.Players;
+        int count = AtlasFrame.PlayerCount;
+        float r2 = -1f;
+        float step = Mathf.Clamp01(AtlasFrame.Dt * 8f);
         for (int i = 0; i < FadeProps.Count; i++)
         {
             var f = FadeProps[i];
-            if (f.R == null) continue;
             // Fuesse ueber der Grundflaeche (nicht dem Sprite mit Schattenrand) und klar hinter der
             // Standlinie. Test 22.09.: neben einer Vitrine zu stehen blendete sie schon aus.
-            bool behind = false;
-            for (int k = 0; k < FadeFeet.Count && !behind; k++)
+            bool behind = f.Covers(feet);
+            for (int k = 0; k < count && !behind; k++)
             {
-                var ft = FadeFeet[k];
-                if (!(ft.x > f.X0 && ft.x < f.X1 && ft.y > f.Base + 0.1f && ft.y < f.Top - 0.15f)) continue;
+                if (players[k].Me || !f.Covers(players[k].Pos)) continue;
+                try
+                {
+                    if (r2 < 0f) r2 = FadeRadiusSquared();
+                    if (Fast.Sq(players[k].Pos, feet) > r2 || !FadeSees(players[k])) continue;
+                }
+                catch { continue; }
                 // andere Spieler nur, wenn die Sichtlinie frei ist (Waende); das Moebel selbst sperrt keine Sicht
-                if (k == 0) behind = true;
-                else { try { behind = !PhysicsHelpers.AnythingBetween(feet, ft, Constants.ShadowMask, false); } catch { behind = true; } }
+                try { behind = !PhysicsHelpers.AnythingBetween(feet, players[k].Pos, Constants.ShadowMask, false); } catch { behind = true; }
             }
             float target = behind ? FadeAlpha : 1f;
-            if (Mathf.Approximately(f.Alpha, target)) continue;
+            if (Mathf.Approximately(f.Alpha, target) || !Fast.Alive(f.R)) continue;
             f.Alpha = Mathf.MoveTowards(f.Alpha, target, step);
             var c = f.R.color;
-            f.R.color = new Color(c.r, c.g, c.b, f.Alpha);
-            if (f.TopR != null) f.TopR.color = new Color(c.r, c.g, c.b, f.Alpha);
+            f.R.color = Fast.Rgba(c.r, c.g, c.b, f.Alpha);
+            if (f.TopR != null) f.TopR.color = Fast.Rgba(c.r, c.g, c.b, f.Alpha);
         }
+    }
+
+    private static float FadeRadiusSquared()
+    {
+        var ship = ShipStatus.Instance;
+        var data = AtlasFrame.Me.Data;
+        float radius = ship != null && data != null ? ship.CalculateLightRadius(data) : 5f;
+        return radius * radius;
+    }
+
+    private static bool FadeSees(in AtlasFrame.Pl p)
+    {
+        var data = p.Pc.Data;
+        if (data == null || !p.Pc.Visible) return false;
+        if (!data.IsDead) return true;
+        var mine = AtlasFrame.Me.Data;
+        return mine != null && mine.IsDead;
     }
 
     // --------------------------------------------------------------- Geometrie
@@ -1797,13 +1823,13 @@ internal static class AtlasMuseumBuilder
             {
                 float f = (slot.Length + 0.1f) / current;
                 var s = t.localScale;
-                t.localScale = vertical ? new Vector3(s.x, s.y * f, s.z) : new Vector3(s.x * f, s.y, s.z);
+                t.localScale = vertical ? Fast.V3(s.x, s.y * f, s.z) : Fast.V3(s.x * f, s.y, s.z);
             }
             // Kollidermitte auf die Oeffnungsmitte ziehen (Pivot sitzt nicht immer mittig).
             Physics2D.SyncTransforms();
             var c = (Vector2)box.bounds.center;
             var p = t.position;
-            t.position = new Vector3(p.x + slot.Center.x - c.x, p.y + slot.Center.y - c.y, p.z);
+            t.position = Fast.V3(p.x + slot.Center.x - c.x, p.y + slot.Center.y - c.y, p.z);
 
             d.Room = slot.Group;
             try { AtlasDoorCamArt.ApplyDoor(d, slot); } catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} door art {slot.Label}: {e.Message}"); }
@@ -1860,19 +1886,19 @@ internal static class AtlasMuseumBuilder
             foreach (var r in ship.AllRooms)
             {
                 if (r == null || r.roomArea == null || r.RoomId == SystemTypes.Hallway || r.survCamera != null) continue;
-                float d = Vector2.Distance(r.roomArea.bounds.center, pos);
+                float d = Fast.Dist(r.roomArea.bounds.center, pos);
                 if (d < bestD) { bestD = d; best = r; }
             }
         }
         if (best == null) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} camera '{cam.name}' has no room"); return; }
         best.survCamera = cam;
         Vector2 center = best.transform.position;
-        cam.Offset = new Vector3(0f, 0f, cam.Offset.z);
+        cam.Offset = Fast.V3(0f, 0f, cam.Offset.z);
         if (view.HasValue && best.transform.parent != null)
         {
             // Blickpunkt in Kartenkoordinaten -> Welt (der Raum haengt unter dem Kartenknoten), Differenz = Offset
-            Vector2 target = best.transform.parent.TransformPoint(new Vector3(view.Value.x, view.Value.y, 0f));
-            cam.Offset = new Vector3(target.x - center.x, target.y - center.y, cam.Offset.z);
+            Vector2 target = best.transform.parent.TransformPoint(Fast.V3(view.Value.x, view.Value.y, 0f));
+            cam.Offset = Fast.V3(target.x - center.x, target.y - center.y, cam.Offset.z);
             center = target;
         }
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} camera '{cam.name}' -> room {best.RoomId} ({best.name}), view center ({center.x:F1},{center.y:F1})");
@@ -2258,15 +2284,16 @@ internal static class AtlasConsoleWallCheck
             var obj = pc?.Object;
             if (obj == null) return;
             Vector2 from = obj.GetTruePosition();
-            Vector2 at = __instance.transform.position;
-            Vector2 d = from - at;
-            float len = d.magnitude;
+            Vector2 at = Fast.To2(__instance.transform.position);
+            float dx = from.x - at.x, dy = from.y - at.y;
+            float len = MathF.Sqrt(dx * dx + dy * dy);
             Vector2 to;
-            if (AtlasMuseumBuilder.WallCheckOffsets.TryGetValue(__instance.Pointer, out var offset)) to = at + offset;
+            if (AtlasMuseumBuilder.WallCheckOffsets.TryGetValue(__instance.Pointer, out var offset)) to = Fast.V2(at.x + offset.x, at.y + offset.y);
             else
             {
                 if (len < 0.05f) return;
-                to = at + d / len * Mathf.Min(0.4f, len * 0.5f);
+                float part = Mathf.Min(0.4f, len * 0.5f) / len;
+                to = Fast.V2(at.x + dx * part, at.y + dy * part);
             }
             if (PhysicsHelpers.AnythingBetween(from, to, Constants.ShipOnlyMask, false))
             {

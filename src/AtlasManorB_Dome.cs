@@ -145,11 +145,11 @@ internal sealed class MbDomeMechanic : IAtlasMechanic
             var (b, r) = _dust[i];
             float x = SlitX + Wrap(b.x + _s);
             r.enabled = InSlit(x);
-            if (r.enabled) MbKit.Place(r, new Vector2(x, b.y));
+            if (r.enabled) MbKit.Place(r, Fast.V2(x, b.y));
         }
         foreach (var st in _stars)
         {
-            var p = new Vector2(SlitX + SignX(st.Sign) + st.Base.x, 0.05f + st.Base.y);
+            var p = Fast.V2(SlitX + SignX(st.Sign) + st.Base.x, 0.05f + st.Base.y);
             bool on = InSlit(p.x);
             st.R.enabled = on;
             if (st.Glow != null) { st.Glow.enabled = on; MbKit.Place(st.Glow, p); }
@@ -160,8 +160,8 @@ internal sealed class MbDomeMechanic : IAtlasMechanic
         foreach (var ln in _lines)
         {
             float cx = SlitX + SignX(ln.Sign);
-            var a = new Vector2(cx + ln.A.x, 0.05f + ln.A.y);
-            var b = new Vector2(cx + ln.B.x, 0.05f + ln.B.y);
+            var a = Fast.V2(cx + ln.A.x, 0.05f + ln.A.y);
+            var b = Fast.V2(cx + ln.B.x, 0.05f + ln.B.y);
             if (a.x > b.x) (a, b) = (b, a);
             bool on = b.x > lo && a.x < hi;
             ln.L.enabled = on;
@@ -182,9 +182,9 @@ internal sealed class MbDomeMechanic : IAtlasMechanic
         if (_flash > 0f)
         {
             _flash -= dt;
-            if (_flashStar != null) _flashStar.R.color = _flash > 0f ? new Color(1f, 0.35f, 0.3f) : StarC;
+            if (_flashStar != null) _flashStar.R.color = _flash > 0f ? Fast.Rgba(1f, 0.35f, 0.3f) : StarC;
         }
-        bool inDome = MatchKit.In(mouse, new Vector2(DomeAt.x, (SkyLo + SkyHi) / 2f), new Vector2(2.5f, (SkyHi - SkyLo) / 2f + 0.2f));
+        bool inDome = MatchKit.In(mouse, Fast.V2(DomeAt.x, (SkyLo + SkyHi) / 2f), Fast.V2(2.5f, (SkyHi - SkyLo) / 2f + 0.2f));
         if (pressed && inDome) { _dragging = true; _pressAt = mouse; _lastMouse = mouse; _moved = 0f; _pressT = 0f; }
         if (_dragging)
         {
@@ -209,7 +209,7 @@ internal sealed class MbDomeMechanic : IAtlasMechanic
         foreach (var st in _stars)
         {
             if (!st.Main || !st.R.enabled) continue;
-            float d = Vector2.Distance(p, st.R.transform.localPosition);
+            float d = Fast.Dist(p, st.R.transform.localPosition);
             if (d < best) { best = d; hit = st; }
         }
         if (hit == null) return;
@@ -226,11 +226,11 @@ internal sealed class MbDomeMechanic : IAtlasMechanic
         _litCount++;
         hit.R.color = GoldC;
         hit.R.transform.localScale *= 1.25f;
-        if (hit.Ring != null) hit.Ring.color = new Color(GoldC.r, GoldC.g, GoldC.b, 0.55f);
+        if (hit.Ring != null) hit.Ring.color = Fast.Rgba(GoldC.r, GoldC.g, GoldC.b, 0.55f);
         if (_litCount == 3)
         {
             Done = true;
-            foreach (var ln in _lines) if (ln.Sign == _target) { ln.L.startColor = ln.L.endColor = new Color(GoldC.r, GoldC.g, GoldC.b, 0.95f); ln.L.startWidth = ln.L.endWidth = 0.06f; }
+            foreach (var ln in _lines) if (ln.Sign == _target) { ln.L.startColor = ln.L.endColor = Fast.Rgba(GoldC.r, GoldC.g, GoldC.b, 0.95f); ln.L.startWidth = ln.L.endWidth = 0.06f; }
             MbKit.Say(_msg, "CHARTED!");
         }
     }
@@ -238,7 +238,7 @@ internal sealed class MbDomeMechanic : IAtlasMechanic
     private void Twinkle()
     {
         foreach (var st in _stars)
-            if (st.Glow != null) { float a = 0.28f + 0.12f * Mathf.Sin(_t * 3f + st.Index * 1.7f + st.Sign); st.Glow.color = new Color(1f, 0.95f, 0.75f, Done && st.Sign == _target ? 0.7f : a); }
+            if (st.Glow != null) { float a = 0.28f + 0.12f * Mathf.Sin(_t * 3f + st.Index * 1.7f + st.Sign); st.Glow.color = Fast.Rgba(1f, 0.95f, 0.75f, Done && st.Sign == _target ? 0.7f : a); }
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)

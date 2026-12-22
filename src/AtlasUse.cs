@@ -50,7 +50,7 @@ internal static class AtlasUse
     // Jede Station, die ihren Use-Punkt hier prueft, landet in dieser Liste (AppDomain "UnknownsAtlas.UseSpots",
     // Vector2[] der aktiven Karte). Andere Plugins koennen so vermeiden, eigene Use-Objekte direkt
     // auf einen dieser Punkte zu stellen (28.10.: ein Schrank am Pendelwagen-Anleger, der Wagen nahm ihm den Use-Knopf weg).
-    private static readonly HashSet<Vector2Int> SpotKeys = new();
+    private static readonly HashSet<(int, int)> SpotKeys = new();
     private static readonly List<Vector2> Spots = new();
     private static string _spotMap;
 
@@ -59,7 +59,7 @@ internal static class AtlasUse
         string map = null;
         try { map = AppDomain.CurrentDomain.GetData("UnknownsAtlas.ActiveMap") as string; } catch { }
         if (map != _spotMap) { _spotMap = map; SpotKeys.Clear(); Spots.Clear(); Publish(); }
-        if (map == null || !SpotKeys.Add(new Vector2Int(Mathf.RoundToInt(spot.x * 10f), Mathf.RoundToInt(spot.y * 10f)))) return;
+        if (map == null || !SpotKeys.Add((Mathf.RoundToInt(spot.x * 10f), Mathf.RoundToInt(spot.y * 10f)))) return;
         Spots.Add(spot);
         Publish();
     }
@@ -87,18 +87,26 @@ internal static class AtlasUse
     public static bool CanReach(PlayerControl lp, Vector2 spot, float radius)
     {
         NoteSpot(spot);
+        // In den Takten (zig Stationen je Frame, lp ist immer der eigene Spieler) genuegt der Schnappschuss des Frames
+        if (AtlasFrame.InTick) return Fast.Within(AtlasFrame.MePos, spot, radius) && AtlasFrame.MeFree;
+        return Free(lp) && Fast.Dist(lp.GetTruePosition(), spot) < radius;
+    }
+
+    /// <summary>CanReach ohne festen Punkt: lebend, frei beweglich, nichts offen.</summary>
+    public static bool Free(PlayerControl lp)
+    {
         if (lp == null || lp.Data == null || lp.Data.IsDead || lp.inVent || !lp.CanMove) return false;
-        if (Minigame.Instance != null || MeetingHud.Instance != null) return false;
-        return Vector2.Distance(lp.GetTruePosition(), spot) < radius;
+        return Minigame.Instance == null && MeetingHud.Instance == null;
     }
 
     /// <summary>Ende des Frames: Angebot anwenden oder den Knopf zurueckgeben.</summary>
     public static void Commit()
     {
-        var ub = HudManager.InstanceExists ? HudManager.Instance.UseButton : null;
         string label = _label, icon = _icon;
         var act = _act;
         _label = null; _icon = null;
+        if (label == null && !_owned && !_petSwapped) { _act = null; return; }      // nichts anzubieten, nichts zurueckzugeben
+        var ub = HudManager.InstanceExists ? HudManager.Instance.UseButton : null;
         if (ub == null) return;
         if (label == null)
         {
@@ -119,7 +127,8 @@ internal static class AtlasUse
             var sprite = Icon(ub, icon);
             if (sprite != null) ub.graphic.sprite = sprite;
             if (_enabled) ub.SetEnabled(); else ub.SetDisabled();
-            if (ub.buttonLabelText != null) ub.buttonLabelText.text = label;
+            var lt = ub.buttonLabelText;
+            if (Fast.Alive(lt) && lt.text != label) lt.text = label;
             _owned = true;
             _act = act;
             if (_enabled && Input.GetKeyDown(KeyCode.E) && KeyboardFree()) OnClick();  // Use-Taste auf der Tastatur
@@ -159,14 +168,14 @@ internal static class AtlasUse
     {
         private static void Postfix(PlayerControl __instance)
         {
-            if (!__instance.AmOwner) return;
+            if (!AtlasFrame.IsMe(__instance)) return;                       // laeuft fuer jeden Spieler in jedem Physik-Schritt
             var ub = HudManager.InstanceExists ? HudManager.Instance.UseButton : null;
-            if (ub == null) return;
+            if (!Fast.Alive(ub)) return;
             // 06.11. (User: "man muss erst den Pet-Knopf druecken, um etwas aufzuheben"): im Streichel-Zweig ruft
             // ToggleUseAndPetButton UseButton.SetTarget nie auf, der Use-Knopf behielt sein letztes Ziel (Konsole von
             // vorhin, Lobby-Laptop). Jedes Angebot sah "Vanilla hat ein Ziel" und schwieg, bis ein Streicheln den Tausch
             // einmal umdrehte. Hier zuruecksetzen, wie es das Spiel fuer Spieler ohne Haustier jeden Schritt selbst tut.
-            if (__instance.CanMove && __instance.closest == null && ub.currentTarget != null) ub.SetTarget(null);
+            if (ub.currentTarget != null && __instance.closest == null && __instance.CanMove) ub.SetTarget(null);
             if (_owned) TakeFromPet(ub);
         }
     }
@@ -209,8 +218,8 @@ internal static class AtlasUse
         float w = ub.graphic != null && ub.graphic.sprite != null ? ub.graphic.sprite.bounds.size.x : 1f;
         // nur beim ersten Mal messen: danach liegt schon unser Symbol auf dem Knopf
         if (Icons.Count > 0) foreach (var o in Icons.Values) if (o != null) { w = o.bounds.size.x; break; }
-        s = AtlasAssets.TaskSprite(file, 256f / Mathf.Max(0.2f, w), new Vector2(0.5f, 0.5f));
-        if (s == null) s = AtlasAssets.TaskSprite("task_climb_button.png", 256f / Mathf.Max(0.2f, w), new Vector2(0.5f, 0.5f));
+        s = AtlasAssets.TaskSprite(file, 256f / Mathf.Max(0.2f, w), Fast.V2(0.5f, 0.5f));
+        if (s == null) s = AtlasAssets.TaskSprite("task_climb_button.png", 256f / Mathf.Max(0.2f, w), Fast.V2(0.5f, 0.5f));
         Icons[file] = s;
         return s;
     }

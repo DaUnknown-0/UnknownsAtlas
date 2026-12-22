@@ -96,21 +96,21 @@ internal sealed class BoilersMechanic : IAtlasMechanic
         for (int i = 0; i < N; i++)
         {
             float shake = _p[i] >= 1f ? Mathf.Sin(_t * 60f + i) * 3f : 0f;
-            _needle[i].localEulerAngles = new Vector3(0f, 0f, Ang(_p[i]) - 90f + shake);
+            _needle[i].localEulerAngles = Fast.V3(0f, 0f, Ang(_p[i]) - 90f + shake);
             bool g = Green(i);
-            _lamp[i].color = g ? (_hold > 0f && Mathf.Repeat(_t * 4f, 1f) < 0.5f ? new Color(0.7f, 1f, 0.7f) : new Color(0.4f, 1f, 0.45f))
-                               : _p[i] > GHi ? new Color(0.9f, 0.35f, 0.2f) : new Color(0.3f, 0.45f, 0.7f);
+            _lamp[i].color = g ? (_hold > 0f && Mathf.Repeat(_t * 4f, 1f) < 0.5f ? Fast.Rgba(0.7f, 1f, 0.7f) : Fast.Rgba(0.4f, 1f, 0.45f))
+                               : _p[i] > GHi ? Fast.Rgba(0.9f, 0.35f, 0.2f) : Fast.Rgba(0.3f, 0.45f, 0.7f);
             _steam[i].gameObject.SetActive(_hiss[i] > 0f);
             if (_hiss[i] > 0f)
             {
                 float k = Mathf.Repeat(_t * 2f + i * 0.3f, 1f);
-                _steam[i].transform.localScale = Vector3.one * (0.7f + 0.5f * k);
+                _steam[i].transform.localScale = Fast.One3 * (0.7f + 0.5f * k);
                 var c = _steam[i].color; c.a = 0.9f * (1f - k); _steam[i].color = c;
             }
         }
         float w = Mathf.Max(0.01f, 3.2f * Mathf.Clamp01(_hold / HoldNeed));
-        _holdBar.transform.localScale = new Vector3(w / 0.16f, 0.07f / 0.16f, 1f);
-        ManorKitA.Move(_holdBar.transform, new Vector2(-1.6f + w / 2f, HoldY));
+        _holdBar.transform.localScale = Fast.V3(w / 0.16f, 0.07f / 0.16f, 1f);
+        ManorKitA.Move(_holdBar.transform, Fast.V2(-1.6f + w / 2f, HoldY));
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
@@ -124,7 +124,7 @@ internal sealed class BoilersMechanic : IAtlasMechanic
             {
                 float d = Mathf.Abs(_rot[i].Delta);
                 _p[i] = Mathf.Max(0f, _p[i] - d / 360f * PerTurn);
-                _wheel[i].localEulerAngles += new Vector3(0f, 0f, _rot[i].Delta);
+                _wheel[i].localEulerAngles += Fast.V3(0f, 0f, _rot[i].Delta);
             }
             else _p[i] = Mathf.Min(1f, _p[i] + _rate[i] * dt);
             _hiss[i] = _p[i] >= 1f ? 1f : Mathf.Max(0f, _hiss[i] - dt);

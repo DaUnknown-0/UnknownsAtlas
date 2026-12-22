@@ -156,6 +156,9 @@ internal static class AtlasTaskDefer
     [HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
     private static void HudManager_Update_Postfix()
     {
+        float now = AtlasFrame.Now;                                   // nur als Takt: der Waechter schaut alle 2 s
+        if (Held.Count == 0 && now >= _tickAt - 0.25f && now < _tickAt) return;
+        _tickAt = now + 0.25f;
         if (Held.Count > 0 && _since >= 0f && ShipStatus.Instance != null && Time.realtimeSinceStartup - _since > MaxWait)
             Replay($"no map start after {MaxWait:F0} s");
         try { RepairTick(); }
@@ -171,7 +174,7 @@ internal static class AtlasTaskDefer
     // da ist (Muster eines Abbruchs); eine leere fremde Liste wird nur protokolliert. Nur Atlas-Runden, fruehestens 3 s nach dem
     // Bau, alle 2 s, nie fuer Impostor (Fake-Tasks, der UC-Auditor raeumt seine absichtlich lokal ab).
 
-    private static float _nextRepair, _startedAt = -1f;
+    private static float _nextRepair, _startedAt = -1f, _tickAt;
     private static int _repaired;
     private static readonly Dictionary<byte, (int Local, int Host)> _lastCounts = new();
     private static readonly HashSet<(byte Player, uint Id)> _repairFailed = new();

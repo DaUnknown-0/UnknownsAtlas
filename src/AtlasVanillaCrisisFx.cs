@@ -49,7 +49,7 @@ internal static partial class AtlasVanillaCrisis
     private static readonly System.Random FxRnd = new();
 
     private static float R(float a, float b) => a + (float)FxRnd.NextDouble() * (b - a);
-    private static Vector2 RDir() { float a = R(0f, Mathf.PI * 2f); return new Vector2(Mathf.Cos(a), Mathf.Sin(a)); }
+    private static Vector2 RDir() { float a = R(0f, Mathf.PI * 2f); return Fast.V2(Mathf.Cos(a), Mathf.Sin(a)); }
 
     private static GameObject FxRoot()
     {
@@ -102,25 +102,25 @@ internal static partial class AtlasVanillaCrisis
         if (p.Sr == null) return;
         float size = Mathf.Lerp(p.Size0, p.Size1, k);
         var c = Color.Lerp(p.C0, p.C1, k);
-        if (p.FadeIn > 0f) c.a *= Mathf.Clamp01((Time.time - p.Born) / p.FadeIn);
-        if (p.Flicker > 0f) c.a *= 1f - p.Flicker * Mathf.PerlinNoise(Time.time * 11f, p.Born * 3.7f);
+        if (p.FadeIn > 0f) c.a *= Mathf.Clamp01((AtlasFrame.Now - p.Born) / p.FadeIn);
+        if (p.Flicker > 0f) c.a *= 1f - p.Flicker * Fast.Noise(AtlasFrame.Now * 11f, p.Born * 3.7f);
         p.Sr.color = c;
         // Boden: z wie TORs Fallen (y/1000), von der Oberkante aus, damit Spieler darueber stehen
         float z = p.Ground ? (p.Pos.y + size * 0.4f) / 1000f + 0.002f : ZAbove;
         var t = p.Sr.transform;
-        t.position = new Vector3(p.Pos.x, p.Pos.y, z);
-        t.localScale = new Vector3(size * p.Aspect, size, 1f);
-        float rot = p.AlignToVel && p.Vel.sqrMagnitude > 1e-4f ? Mathf.Atan2(p.Vel.y, p.Vel.x) * Mathf.Rad2Deg : p.Rot;
-        t.rotation = Quaternion.Euler(0f, 0f, rot);
+        t.position = Fast.V3(p.Pos.x, p.Pos.y, z);
+        t.localScale = Fast.V3(size * p.Aspect, size, 1f);
+        float rot = p.AlignToVel && p.Vel.x * p.Vel.x + p.Vel.y * p.Vel.y > 1e-4f ? Mathf.Atan2(p.Vel.y, p.Vel.x) * Mathf.Rad2Deg : p.Rot;
+        t.rotation = Fast.RotZ(rot);
     }
 
     private static void PartsTick(float dt)
     {
-        float now = Time.time;
+        float now = AtlasFrame.Now;
         for (int i = Parts.Count - 1; i >= 0; i--)
         {
             var p = Parts[i];
-            if (p.Sr == null) { Parts.RemoveAt(i); continue; }
+            if (!Fast.Alive(p.Sr)) { Parts.RemoveAt(i); continue; }
             float k = p.Hold ? Mathf.Min(1f, (now - p.Born) / Mathf.Max(0.01f, p.Life)) : (now - p.Born) / Mathf.Max(0.01f, p.Life);
             if (!p.Hold && k >= 1f)
             {
@@ -130,8 +130,8 @@ internal static partial class AtlasVanillaCrisis
                 continue;
             }
             p.Vel.y -= p.Grav * dt;
-            if (p.Drag > 0f) p.Vel *= Mathf.Max(0f, 1f - p.Drag * dt);
-            p.Pos += p.Vel * dt;
+            if (p.Drag > 0f) { float keep = Mathf.Max(0f, 1f - p.Drag * dt); p.Vel.x *= keep; p.Vel.y *= keep; }
+            p.Pos.x += p.Vel.x * dt; p.Pos.y += p.Vel.y * dt;
             p.Rot += p.Spin * dt;
             Place(p, k);
         }
@@ -170,15 +170,15 @@ internal static partial class AtlasVanillaCrisis
         float h = cam.orthographicSize * 2f * margin, w = h * cam.aspect;
         var b = sr.sprite.bounds.size;
         var cp = cam.transform.position;
-        sr.transform.position = new Vector3(cp.x + offset.x, cp.y + offset.y, ZScreen);
+        sr.transform.position = Fast.V3(cp.x + offset.x, cp.y + offset.y, ZScreen);
         sr.transform.rotation = Quaternion.identity;
-        sr.transform.localScale = new Vector3(w / Mathf.Max(0.01f, b.x), h / Mathf.Max(0.01f, b.y), 1f);
+        sr.transform.localScale = Fast.V3(w / Mathf.Max(0.01f, b.x), h / Mathf.Max(0.01f, b.y), 1f);
     }
 
     private static Vector2 CamPos()
     {
         var cam = Camera.main;
-        return cam != null ? (Vector2)cam.transform.position : Vector2.zero;
+        return cam != null ? (Vector2)cam.transform.position : Fast.Zero2;
     }
 
     private static Vector2 LocalPos()
@@ -192,7 +192,7 @@ internal static partial class AtlasVanillaCrisis
         try
         {
             var cam = Camera.main;
-            if (cam != null) cam.transform.localRotation = Quaternion.Euler(0f, 0f, deg);
+            if (cam != null) cam.transform.localRotation = Fast.RotZ(deg);
         }
         catch { }
     }
@@ -234,7 +234,7 @@ internal static partial class AtlasVanillaCrisis
         for (int i = 0; i < n; i++)
         {
             var p = Spawn(s, at, RDir() * R(speed * 0.5f, speed) + Vector2.up * R(0.5f, 2f), R(0.3f, 0.6f), size, size * 0.4f,
-                          hot, new Color(1f, 0.25f, 0.05f, 0f), grav: grav, drag: 1.5f);
+                          hot, Fast.Rgba(1f, 0.25f, 0.05f, 0f), grav: grav, drag: 1.5f);
             if (p != null) { p.AlignToVel = true; p.Aspect = 2.6f; }
         }
     }
@@ -242,7 +242,7 @@ internal static partial class AtlasVanillaCrisis
     private static void Smoke(Vector2 at, Vector2 vel, float life, float s0, float s1, float dark, float alpha)
     {
         var p = Spawn(SmokeSprite(FxRnd.Next(3)), at, vel, life, s0, s1,
-                      new Color(dark, dark, dark * 1.05f, alpha), new Color(dark + 0.15f, dark + 0.15f, dark + 0.17f, 0f),
+                      Fast.Rgba(dark, dark, dark * 1.05f, alpha), Fast.Rgba(dark + 0.15f, dark + 0.15f, dark + 0.17f, 0f),
                       spin: R(-30f, 30f), drag: 0.4f);
         if (p != null) p.FadeIn = 0.15f;
     }
@@ -253,22 +253,22 @@ internal static partial class AtlasVanillaCrisis
         var st = St(d);
         foreach (var s in st)
         {
-            var nozzle = s + new Vector2(-0.7f, 0.6f);
+            var nozzle = s + Fast.V2(-0.7f, 0.6f);
             if (FxRnd.NextDouble() < Time.deltaTime * (8f + 12f * lv))
                 // Rauch quillt an der sichtbaren Unterkante des Triebwerks heraus (Station + 0,5) und zieht nach oben
                 // links ab; grau statt schwarz, sonst geht er vor dem dunkelroten Triebwerk unter (Test 03.12.)
-                Smoke(s + new Vector2(R(-0.9f, 0.9f), R(0.3f, 0.7f)), new Vector2(R(-0.8f, -0.2f), R(0.3f, 0.8f)),
+                Smoke(s + Fast.V2(R(-0.9f, 0.9f), R(0.3f, 0.7f)), Fast.V2(R(-0.8f, -0.2f), R(0.3f, 0.8f)),
                       R(2.4f, 3.6f), R(0.7f, 1.0f), R(2.6f, 3.6f), R(0.32f, 0.48f), 0.85f);
             if (FxRnd.NextDouble() < Time.deltaTime * (0.8f + 1.6f * lv))
             {
-                Sparks(nozzle + new Vector2(R(-0.3f, 0.3f), R(-0.3f, 0.3f)), FxRnd.Next(6, 12), 5f, new Color(1f, 0.9f, 0.45f, 1f));
-                if (Vector2.Distance(LocalPos(), nozzle) < 6f) AtlasWeatherFx.Sfx("pop", 0.25f);
+                Sparks(nozzle + Fast.V2(R(-0.3f, 0.3f), R(-0.3f, 0.3f)), FxRnd.Next(6, 12), 5f, Fast.Rgba(1f, 0.9f, 0.45f, 1f));
+                if (Fast.Dist(LocalPos(), nozzle) < 6f) AtlasWeatherFx.Sfx("pop", 0.25f);
             }
             if (FxRnd.NextDouble() < Time.deltaTime * 6f)
             {
                 // Feuerzungen aus der Duese, nach links (Triebwerke der Skeld zeigen nach links)
-                var p = Spawn(SoftSprite(), nozzle + new Vector2(R(-0.2f, 0.1f), R(-0.25f, 0.25f)), new Vector2(R(-2.6f, -1.4f), R(-0.2f, 0.3f)),
-                              R(0.25f, 0.45f), R(0.6f, 0.9f), 0.15f, new Color(1f, 0.6f, 0.15f, 0.85f), new Color(0.9f, 0.15f, 0.02f, 0f));
+                var p = Spawn(SoftSprite(), nozzle + Fast.V2(R(-0.2f, 0.1f), R(-0.25f, 0.25f)), Fast.V2(R(-2.6f, -1.4f), R(-0.2f, 0.3f)),
+                              R(0.25f, 0.45f), R(0.6f, 0.9f), 0.15f, Fast.Rgba(1f, 0.6f, 0.15f, 0.85f), Fast.Rgba(0.9f, 0.15f, 0.02f, 0f));
                 if (p != null) p.Flicker = 0.5f;
             }
         }
@@ -280,7 +280,7 @@ internal static partial class AtlasVanillaCrisis
             _flickerUntil = t + R(0.12f, 0.35f);
         }
         float a = t < _flickerUntil ? (Mathf.Repeat(t * 23f, 1f) < 0.55f ? 0.55f : 0.2f) * (0.6f + 0.4f * lv) : 0f;
-        dim.color = new Color(0.02f, 0.01f, 0f, a);
+        dim.color = Fast.Rgba(0.02f, 0.01f, 0f, a);
         dim.gameObject.SetActive(a > 0.001f);
         FitToScreen(dim, 1.3f);
     }
@@ -291,11 +291,11 @@ internal static partial class AtlasVanillaCrisis
         if (t >= _fxNext0)
         {
             _fxNext0 = t + R(0.9f, 2.4f) * (1.25f - lv * 0.5f);
-            var target = LocalPos() + new Vector2(R(-4.8f, 4.8f), R(-2.6f, 2.6f));
+            var target = LocalPos() + Fast.V2(R(-4.8f, 4.8f), R(-2.6f, 2.6f));
             float flight = R(0.5f, 0.75f);
-            var from = target + new Vector2(R(5f, 8f), R(6f, 8f));
+            var from = target + Fast.V2(R(5f, 8f), R(6f, 8f));
             float size = R(0.35f, 0.6f);
-            var m = Spawn(RockSprite(), from, (target - from) / flight, flight, size, size * 0.85f, Color.white, Color.white, spin: R(-400f, 400f));
+            var m = Spawn(RockSprite(), from, (target - from) / flight, flight, size, size * 0.85f, Fast.White, Fast.White, spin: R(-400f, 400f));
             if (m != null) m.OnDeath = p => Impact(p.Pos, size);
             _meteors.Add(m);
         }
@@ -305,7 +305,7 @@ internal static partial class AtlasVanillaCrisis
             var m = _meteors[i];
             if (m == null || m.Sr == null) { _meteors.RemoveAt(i); continue; }
             var fl = Spawn(SoftSprite(), m.Pos + RDir() * 0.08f, -m.Vel * 0.05f, R(0.2f, 0.35f), m.Size0 * 1.5f, 0.1f,
-                           new Color(1f, 0.75f, 0.3f, 0.9f), new Color(1f, 0.2f, 0.02f, 0f));
+                           Fast.Rgba(1f, 0.75f, 0.3f, 0.9f), Fast.Rgba(1f, 0.2f, 0.02f, 0f));
             if (fl != null) fl.Flicker = 0.3f;
             if (FxRnd.NextDouble() < 0.5) Smoke(m.Pos, -m.Vel * 0.03f + RDir() * 0.2f, R(0.8f, 1.3f), 0.3f, 1.0f, 0.22f, 0.55f);
         }
@@ -316,7 +316,7 @@ internal static partial class AtlasVanillaCrisis
     private static void Impact(Vector2 at, float size)
     {
         if (_fxRoot == null) return;
-        var cr = Spawn(ScorchSprite(FxRnd.Next(2)), at, Vector2.zero, 0.25f, size * 2.6f, size * 3.4f, Color.white, Color.white, ground: true);
+        var cr = Spawn(ScorchSprite(FxRnd.Next(2)), at, Fast.Zero2, 0.25f, size * 2.6f, size * 3.4f, Fast.White, Fast.White, ground: true);
         if (cr != null)
         {
             cr.Hold = true; cr.FadeIn = 0.1f;
@@ -326,16 +326,16 @@ internal static partial class AtlasVanillaCrisis
                 // aeltesten Krater ausblenden statt hart entfernen
                 var old = Craters[0]; Craters.RemoveAt(0);
                 old.Hold = false; old.Life = 1.5f; old.Born = Time.time; old.FadeIn = 0f;
-                old.Size0 = old.Size1; old.C0 = Color.white; old.C1 = new Color(1f, 1f, 1f, 0f);
+                old.Size0 = old.Size1; old.C0 = Fast.White; old.C1 = Fast.Rgba(1f, 1f, 1f, 0f);
             }
         }
-        Sparks(at, 16, 7f, new Color(1f, 0.92f, 0.55f, 1f), size: 0.38f);
+        Sparks(at, 16, 7f, Fast.Rgba(1f, 0.92f, 0.55f, 1f), size: 0.38f);
         for (int i = 0; i < 6; i++) Smoke(at + RDir() * 0.3f, RDir() * R(0.4f, 1.2f) + Vector2.up * 0.4f, R(1.2f, 2.2f), 0.5f, 1.8f, 0.2f, 0.75f);
-        Spawn(SoftSprite(), at, Vector2.zero, 0.4f, size * 5f, size * 7f, new Color(1f, 0.85f, 0.5f, 0.95f), new Color(1f, 0.4f, 0.05f, 0f));
+        Spawn(SoftSprite(), at, Fast.Zero2, 0.4f, size * 5f, size * 7f, Fast.Rgba(1f, 0.85f, 0.5f, 0.95f), Fast.Rgba(1f, 0.4f, 0.05f, 0f));
         // Lichtblitz und Donner wie bisher, jetzt an der Einschlagstelle
         _impactUntil = Time.time + 0.35f;
         _burstAt = at - CamPos();
-        float dist = Vector2.Distance(LocalPos(), at);
+        float dist = Fast.Dist(LocalPos(), at);
         AtlasWeatherFx.Sfx("boom", Mathf.Lerp(0.6f, 0.25f, dist / 6f));
         Kick(Mathf.Lerp(0.16f, 0.05f, dist / 6f), 0.4f);
     }
@@ -349,7 +349,7 @@ internal static partial class AtlasVanillaCrisis
         // Rand atmet langsam, bei Boeen dichter
         if (t >= _fxNext0) { _fxNext0 = t + R(3f, 7f); _flickerUntil = t + 2.4f; }
         float gust = t < _flickerUntil ? Mathf.Sin(Mathf.PI * (1f - (_flickerUntil - t) / 2.4f)) : 0f;
-        frost.color = new Color(0.86f, 0.94f, 1f, (0.55f + 0.25f * gust) * k);
+        frost.color = Fast.Rgba(0.86f, 0.94f, 1f, (0.55f + 0.25f * gust) * k);
         FitToScreen(frost, 1.12f);
         float rate = (outside ? 40f : 6f) * (1f + 1.5f * gust);
         var me = CamPos();
@@ -358,8 +358,8 @@ internal static partial class AtlasVanillaCrisis
         int n = Mathf.FloorToInt(rate * Time.deltaTime + (float)FxRnd.NextDouble());
         for (int i = 0; i < n; i++)
         {
-            var p = Spawn(StreakSprite(), me + new Vector2(R(-hw, hw + 3f), R(-hh, hh)), new Vector2(R(-14f, -9f), R(-3.5f, -1.5f)),
-                          R(0.3f, 0.6f), R(0.35f, 0.7f), R(0.35f, 0.7f), new Color(1f, 1f, 1f, R(0.25f, 0.5f) * k), new Color(1f, 1f, 1f, 0f));
+            var p = Spawn(StreakSprite(), me + Fast.V2(R(-hw, hw + 3f), R(-hh, hh)), Fast.V2(R(-14f, -9f), R(-3.5f, -1.5f)),
+                          R(0.3f, 0.6f), R(0.35f, 0.7f), R(0.35f, 0.7f), Fast.Rgba(1f, 1f, 1f, R(0.25f, 0.5f) * k), Fast.Rgba(1f, 1f, 1f, 0f));
             if (p != null) { p.AlignToVel = true; p.Aspect = 3.2f; }
         }
     }
@@ -374,7 +374,7 @@ internal static partial class AtlasVanillaCrisis
                 for (int i = 0; i < 2; i++)
                 {
                     // seitlich unter der Station, nie auf der Konsole selbst
-                    var p = Spawn(LavaSprite(i), s + new Vector2((i == 0 ? -1f : 1f) * R(1.4f, 2.2f), R(-1.6f, -0.9f)), Vector2.zero, 0.6f, 1f, 1f, Color.white, Color.white, ground: true);
+                    var p = Spawn(LavaSprite(i), s + Fast.V2((i == 0 ? -1f : 1f) * R(1.4f, 2.2f), R(-1.6f, -0.9f)), Fast.Zero2, 0.6f, 1f, 1f, Fast.White, Fast.White, ground: true);
                     if (p == null) continue;
                     p.Hold = true; p.FadeIn = 1f;
                     Pools.Add(p);
@@ -387,28 +387,28 @@ internal static partial class AtlasVanillaCrisis
             float s = (0.6f + 1.2f * lv) * (0.85f + 0.2f * (i % 2)) * (1f + 0.04f * Mathf.Sin(t * 1.3f + i));
             p.Size0 = p.Size1 = s;
             float glow = 0.85f + 0.15f * Mathf.Sin(t * 2.2f + i * 1.7f);
-            p.C0 = p.C1 = new Color(glow, glow, glow, 1f);
+            p.C0 = p.C1 = Fast.Rgba(glow, glow, glow, 1f);
             if (FxRnd.NextDouble() < Time.deltaTime * 2f) Ember(p.Pos + RDir() * s * 0.3f);
         }
         // neue gluehende Risse in Spielernaehe
         if (t >= _fxNext0)
         {
             _fxNext0 = t + R(1.8f, 4f) * (1.3f - lv * 0.6f);
-            var at = LocalPos() + new Vector2(R(-4.5f, 4.5f), R(-2.6f, 2.6f));
-            var c = Spawn(CrackSprite(FxRnd.Next(3)), at, Vector2.zero, R(7f, 11f), R(1.2f, 1.8f), R(2.0f, 2.8f),
-                          Color.white, new Color(1f, 0.6f, 0.4f, 0f), ground: true);
+            var at = LocalPos() + Fast.V2(R(-4.5f, 4.5f), R(-2.6f, 2.6f));
+            var c = Spawn(CrackSprite(FxRnd.Next(3)), at, Fast.Zero2, R(7f, 11f), R(1.2f, 1.8f), R(2.0f, 2.8f),
+                          Fast.White, Fast.Rgba(1f, 0.6f, 0.4f, 0f), ground: true);
             if (c != null) c.FadeIn = 0.8f;
             Smoke(at, Vector2.up * 0.6f, 1.6f, 0.4f, 1.4f, 0.3f, 0.45f);
         }
         // Funkenflug ueberall im Bild
         var me = CamPos();
-        if (FxRnd.NextDouble() < Time.deltaTime * (10f + 14f * lv)) Ember(me + new Vector2(R(-6.5f, 6.5f), R(-4f, 3f)));
+        if (FxRnd.NextDouble() < Time.deltaTime * (10f + 14f * lv)) Ember(me + Fast.V2(R(-6.5f, 6.5f), R(-4f, 3f)));
     }
 
     private static void Ember(Vector2 at)
     {
-        var p = Spawn(SoftSprite(), at, new Vector2(R(-0.4f, 0.4f), R(0.6f, 1.4f)), R(1.4f, 2.6f), R(0.12f, 0.2f), 0.04f,
-                      new Color(1f, R(0.55f, 0.85f), 0.2f, 1f), new Color(1f, 0.2f, 0f, 0f));
+        var p = Spawn(SoftSprite(), at, Fast.V2(R(-0.4f, 0.4f), R(0.6f, 1.4f)), R(1.4f, 2.6f), R(0.12f, 0.2f), 0.04f,
+                      Fast.Rgba(1f, R(0.55f, 0.85f), 0.2f, 1f), Fast.Rgba(1f, 0.2f, 0f, 0f));
         if (p != null) p.Flicker = 0.6f;
     }
 
@@ -431,18 +431,18 @@ internal static partial class AtlasVanillaCrisis
             float hw = cam != null ? cam.orthographicSize * cam.aspect : 6f, top = cam != null ? cam.orthographicSize : 3f;
             for (int i = 0; i < 26; i++)
             {
-                var at = me + new Vector2(R(-hw, hw), top + R(-0.5f, 0.8f));
-                var p = Spawn(SoftSprite(), at, new Vector2(R(-0.5f, 0.5f), R(-1f, 0f)), R(1.2f, 2f), R(0.06f, 0.14f), R(0.06f, 0.14f),
-                              new Color(0.75f, 0.68f, 0.55f, 0.95f), new Color(0.6f, 0.55f, 0.45f, 0f), grav: R(3f, 6f));
-                if (p != null && i % 4 == 0) { p.Sr.sprite = RockSprite(); p.C0 = p.C1 = new Color(0.55f, 0.5f, 0.45f, 1f); p.Spin = R(-300f, 300f); }
+                var at = me + Fast.V2(R(-hw, hw), top + R(-0.5f, 0.8f));
+                var p = Spawn(SoftSprite(), at, Fast.V2(R(-0.5f, 0.5f), R(-1f, 0f)), R(1.2f, 2f), R(0.06f, 0.14f), R(0.06f, 0.14f),
+                              Fast.Rgba(0.75f, 0.68f, 0.55f, 0.95f), Fast.Rgba(0.6f, 0.55f, 0.45f, 0f), grav: R(3f, 6f));
+                if (p != null && i % 4 == 0) { p.Sr.sprite = RockSprite(); p.C0 = p.C1 = Fast.Rgba(0.55f, 0.5f, 0.45f, 1f); p.Spin = R(-300f, 300f); }
             }
-            for (int i = 0; i < 4; i++) Smoke(me + new Vector2(R(-hw, hw), top - R(0f, 0.6f)), new Vector2(R(-0.3f, 0.3f), -0.6f), 2.2f, 0.8f, 2.4f, 0.65f, 0.35f);
+            for (int i = 0; i < 4; i++) Smoke(me + Fast.V2(R(-hw, hw), top - R(0f, 0.6f)), Fast.V2(R(-0.3f, 0.3f), -0.6f), 2.2f, 0.8f, 2.4f, 0.65f, 0.35f);
         }
         // Schwebstaub treibt mit der Schraeglage
         if (FxRnd.NextDouble() < Time.deltaTime * 14f)
         {
-            var p = Spawn(SoftSprite(), CamPos() + new Vector2(R(-7f, 7f), R(-4f, 4f)), new Vector2(-roll * 0.35f, R(-0.15f, 0.1f)), R(2f, 3.5f),
-                          0.07f, 0.07f, new Color(0.9f, 0.85f, 0.75f, 0.5f), new Color(0.9f, 0.85f, 0.75f, 0f));
+            var p = Spawn(SoftSprite(), CamPos() + Fast.V2(R(-7f, 7f), R(-4f, 4f)), Fast.V2(-roll * 0.35f, R(-0.15f, 0.1f)), R(2f, 3.5f),
+                          0.07f, 0.07f, Fast.Rgba(0.9f, 0.85f, 0.75f, 0.5f), Fast.Rgba(0.9f, 0.85f, 0.75f, 0f));
             if (p != null) p.FadeIn = 0.6f;
         }
     }
@@ -456,23 +456,23 @@ internal static partial class AtlasVanillaCrisis
         if (st.Length > 0 && t >= _fxNext1)
         {
             _fxNext1 = t + R(0.7f, 2f);
-            Sparks(st[0] + new Vector2(R(-0.3f, 0.3f), R(0.2f, 0.8f)), FxRnd.Next(5, 11), 4f, new Color(0.75f, 0.9f, 1f, 1f));
-            Spawn(SoftSprite(), st[0] + new Vector2(0f, 0.5f), Vector2.zero, 0.15f, 1.6f, 2f, new Color(0.8f, 0.9f, 1f, 0.8f), new Color(0.6f, 0.8f, 1f, 0f));
+            Sparks(st[0] + Fast.V2(R(-0.3f, 0.3f), R(0.2f, 0.8f)), FxRnd.Next(5, 11), 4f, Fast.Rgba(0.75f, 0.9f, 1f, 1f));
+            Spawn(SoftSprite(), st[0] + Fast.V2(0f, 0.5f), Fast.Zero2, 0.15f, 1.6f, 2f, Fast.Rgba(0.8f, 0.9f, 1f, 0.8f), Fast.Rgba(0.6f, 0.8f, 1f, 0f));
         }
         if (_dark == null || !_dark.gameObject.activeSelf) { if (_darkFlick != null) _darkFlick.gameObject.SetActive(false); return; }
         if (_darkFlick == null)
         {
             var go = new GameObject("Atlas_VCrisisDarkFlicker") { layer = _dark.gameObject.layer };
             go.transform.SetParent(_dark.transform, false);
-            go.transform.localPosition = new Vector3(0f, 0f, -0.01f);
+            go.transform.localPosition = Fast.V3(0f, 0f, -0.01f);
             _darkFlick = go.AddComponent<SpriteRenderer>();
             _darkFlick.sprite = SolidSprite();
-            go.transform.localScale = new Vector3(ConeWorld / SolidSprite().bounds.size.x, ConeWorld / SolidSprite().bounds.size.y, 1f);
+            go.transform.localScale = Fast.V3(ConeWorld / SolidSprite().bounds.size.x, ConeWorld / SolidSprite().bounds.size.y, 1f);
         }
         if (t >= _fxNext0) { _fxNext0 = t + R(2.5f, 6.5f); _flickerUntil = t + R(0.2f, 0.6f); }
         // Wackelkontakt: zwei, drei kurze Aussetzer, Rest dunkler Schimmer
         float a = t < _flickerUntil ? (Mathf.PerlinNoise(t * 30f, 1.7f) > 0.45f ? 0.92f : 0.35f) : 0f;
-        _darkFlick.color = new Color(0f, 0f, 0f, a);
+        _darkFlick.color = Fast.Rgba(0f, 0f, 0f, a);
         _darkFlick.gameObject.SetActive(a > 0.001f);
     }
 
@@ -483,27 +483,27 @@ internal static partial class AtlasVanillaCrisis
         if (st.Length > 0 && t >= _fxNext1)
         {
             _fxNext1 = t + R(1f, 2.5f);
-            Sparks(st[0] + new Vector2(R(-0.3f, 0.3f), R(0.2f, 0.8f)), FxRnd.Next(4, 9), 3.5f, new Color(0.55f, 1f, 0.75f, 1f));
+            Sparks(st[0] + Fast.V2(R(-0.3f, 0.3f), R(0.2f, 0.8f)), FxRnd.Next(4, 9), 3.5f, Fast.Rgba(0.55f, 1f, 0.75f, 1f));
         }
         var band = ScreenQuad(ref _scrB, "Atlas_VCrisisScanBand", BandSprite());
         var cam = Camera.main;
         float hh = cam != null ? cam.orthographicSize : 3f;
         float y = hh * 1.2f - Mathf.Repeat(t * 1.7f, hh * 2.4f);
-        FitToScreen(band, 1.15f, new Vector2(0f, y));
-        band.transform.localScale = new Vector3(band.transform.localScale.x, 0.12f, 1f);   // Band 8 Einheiten hoch -> ~1
-        band.color = new Color(0.8f, 1f, 0.9f, 0.10f + 0.06f * Mathf.PerlinNoise(t * 6f, 0.2f));
+        FitToScreen(band, 1.15f, Fast.V2(0f, y));
+        band.transform.localScale = Fast.V3(band.transform.localScale.x, 0.12f, 1f);   // Band 8 Einheiten hoch -> ~1
+        band.color = Fast.Rgba(0.8f, 1f, 0.9f, 0.10f + 0.06f * Mathf.PerlinNoise(t * 6f, 0.2f));
 
         var noise = ScreenQuad(ref _scrA, "Atlas_VCrisisStatic", FxSprite("fx_vc_noise.png", NoiseTile) ?? SnowSprite(0));
-        if (noise.drawMode != SpriteDrawMode.Tiled) { noise.drawMode = SpriteDrawMode.Tiled; noise.size = new Vector2(18f, 11f); }
+        if (noise.drawMode != SpriteDrawMode.Tiled) { noise.drawMode = SpriteDrawMode.Tiled; noise.size = Fast.V2(18f, 11f); }
         if (t >= _fxNext0) { _fxNext0 = t + R(2.2f, 5.5f); _flickerUntil = t + R(0.15f, 0.45f); AtlasWeatherFx.Sfx("whoosh", 0.18f); }
         bool on = t < _flickerUntil;
         noise.gameObject.SetActive(on);
         if (on)
         {
             var cp = CamPos();
-            noise.transform.position = new Vector3(cp.x + R(-1f, 1f), cp.y + R(-1f, 1f), ZScreen);
-            noise.transform.localScale = Vector3.one;
-            noise.color = new Color(1f, 1f, 1f, R(0.25f, 0.45f));
+            noise.transform.position = Fast.V3(cp.x + R(-1f, 1f), cp.y + R(-1f, 1f), ZScreen);
+            noise.transform.localScale = Fast.One3;
+            noise.color = Fast.Rgba(1f, 1f, 1f, R(0.25f, 0.45f));
         }
     }
 
@@ -521,11 +521,11 @@ internal static partial class AtlasVanillaCrisis
             {
                 var c = shade((x + 0.5f) / w, (y + 0.5f) / h);
                 // durchsichtige Pixel tragen die Farbe weiter (sonst dunkle Raender beim Filtern)
-                px[y * w + x] = new Color32((byte)(Mathf.Clamp01(c.r) * 255f), (byte)(Mathf.Clamp01(c.g) * 255f), (byte)(Mathf.Clamp01(c.b) * 255f), (byte)(Mathf.Clamp01(c.a) * 255f));
+                px[y * w + x] = Fast.C32((byte)(Mathf.Clamp01(c.r) * 255f), (byte)(Mathf.Clamp01(c.g) * 255f), (byte)(Mathf.Clamp01(c.b) * 255f), (byte)(Mathf.Clamp01(c.a) * 255f));
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.Apply(false, true);
-        var s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), w / unitsWide, 0, SpriteMeshType.FullRect);
+        var s = Sprite.Create(tex, new Rect(0, 0, w, h), Fast.V2(0.5f, 0.5f), w / unitsWide, 0, SpriteMeshType.FullRect);
         s.hideFlags |= HideFlags.HideAndDontSave;
         FxSprites[key] = s;
         return s;

@@ -206,7 +206,7 @@ internal sealed class WmWarmupSkin
         float k = 0f;
         try { k = _mg.ScanDuration > 0f ? Mathf.Clamp01(_mg.ScanTimer / _mg.ScanDuration) : 0f; } catch { }
         // Eisblumen tauen ab, das Thermometer steigt, der Dampf wird dichter
-        if (_frost != null) _frost.Tint(new Color(1f, 1f, 1f, Mathf.Clamp01(1f - k * 1.15f)));
+        if (_frost != null) _frost.Tint(Fast.Rgba(1f, 1f, 1f, Mathf.Clamp01(1f - k * 1.15f)));
         WmcKit.SetHeight(_mercury, 0.05f + k * _mercH);
         _steam.Rate = k > 0.02f ? 2f + 6f * k : 0f;
         _steam.Tick(dt);

@@ -66,7 +66,10 @@ public sealed class AtlasFerry
     }
 
     private static readonly List<AtlasFerry> All = new();
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
 
     private readonly byte _id;
     private readonly string _name, _icon, _sound;
@@ -215,7 +218,7 @@ public sealed class AtlasFerry
         // a meeting or exile, from a vent, from the lookout, or from farther than the landing.
         if (MeetingHud.Instance != null || ExileController.Instance != null) return;
         if (pc.inVent || AtlasLookout.IsUp(pid)) return;
-        if (Vector2.Distance(pc.GetTruePosition(), station == 0 ? _platA : _platB) > 2.5f) return;
+        if (Fast.Dist(pc.GetTruePosition(), station == 0 ? _platA : _platB) > 2.5f) return;
         if (BlockedText() != null) return;
         bool board = _style.Twin || _at == station;
         byte rider = board ? pid : None, from = board ? station : (byte)(1 - station);
@@ -235,7 +238,7 @@ public sealed class AtlasFerry
         if (_t0 > 0f) Finish();
         _rider = rider; _from = from; _t0 = Time.time; _remoteJumped = false;
         var lp = PlayerControl.LocalPlayer;
-        float d = lp != null ? Vector2.Distance(lp.GetTruePosition(), from == 0 ? _platA : _platB) : 20f;
+        float d = lp != null ? Fast.Dist(lp.GetTruePosition(), from == 0 ? _platA : _platB) : 20f;
         AtlasWeatherFx.Sfx(_sound, Mathf.Lerp(0.45f, 0.05f, Mathf.Clamp01(d / 18f)));
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} {_name} {(rider == None ? "called (empty)" : $"ride for {rider}")} from {(from == 0 ? "A" : "B")}");
     }
@@ -246,7 +249,8 @@ public sealed class AtlasFerry
 
     public static void TickAll(float dt)
     {
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        if (All.Count == 0) return;
+        bool meeting = AtlasFrame.Meeting;
         foreach (var f in All)
         {
             try { f.Tick(meeting); }
@@ -257,7 +261,7 @@ public sealed class AtlasFerry
     private static PlayerControl Player(byte pid)
     {
         if (pid == None) return null;
-        foreach (var p in PlayerControl.AllPlayerControls) if (p != null && p.PlayerId == pid) return p;
+        foreach (var p in PlayerControl.AllPlayerControls) if (Fast.Alive(p) && p.PlayerId == pid) return p;
         return null;
     }
 
@@ -267,9 +271,9 @@ public sealed class AtlasFerry
     private void Tick(bool meeting)
     {
         if (meeting && _t0 > 0f) { EndLocal(true); return; }
-        float el = Time.time - _t0;
+        float el = AtlasFrame.Now - _t0;
         if (_t0 > 0f && el > Duration) Finish();
-        var lp = PlayerControl.LocalPlayer;
+        var lp = AtlasFrame.Me;
         if (_t0 > 0f)
         {
             float trackT = _length / (_rider == None ? _callSpeed : _speed);
@@ -286,7 +290,7 @@ public sealed class AtlasFerry
             if (pc != null && pc.Data != null && !pc.Data.IsDead)
             {
                 AtlasFigure.SetCollide(pc, false);
-                AtlasFigure.Pose(pc, Vector2.zero, _riderScale);
+                AtlasFigure.Pose(pc, Fast.Zero2, _riderScale);
                 if (pc == lp)
                 {
                     _local = true;
@@ -306,7 +310,7 @@ public sealed class AtlasFerry
                     if (el < Step) feet = Vector2.Lerp(plat, seat, AtlasFigure.Smooth(el / Step));
                     else if (k < 1f) feet = seat;
                     else feet = Vector2.Lerp(seat, dest, AtlasFigure.Smooth(Mathf.Clamp01((el - Step - trackT) / Step)));
-                    AtlasFigure.SetPos(lp, feet + new Vector2(0f, AtlasMuseumBuilder.FeetOffset()));
+                    AtlasFigure.SetPos(lp, feet + Fast.V2(0f, AtlasMuseumBuilder.FeetOffset()));
                 }
                 else if (inGap)
                 {
@@ -318,7 +322,7 @@ public sealed class AtlasFerry
                     {
                         _remoteJumped = true;
                         var exit = _path[_from == 0 ? seg + 1 : seg];
-                        try { pc.NetTransform.SnapTo(exit + _style.RiderOffset + new Vector2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
+                        try { pc.NetTransform.SnapTo(exit + _style.RiderOffset + Fast.V2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
                     }
                 }
                 else if (el > Step && k < 1f && car != null && Time.time - _gapLeft > 0.8f)
@@ -326,7 +330,7 @@ public sealed class AtlasFerry
                     // Fremder Fahrgast: Kabine an seine uebertragene Position (nach dem Sprung ueber die Luecke haengt
                     // die Uebertragung kurz hinterher, dann gilt noch 0,8 s die eigene Uhr).
                     var f = pc.GetTruePosition() - _style.RiderOffset;
-                    car.transform.position = new Vector3(f.x, f.y, AtlasMuseumBuilder.SortZ(f.y + 0.6f));
+                    car.transform.position = Fast.V3(f.x, f.y, AtlasMuseumBuilder.SortZ(f.y + 0.6f));
                 }
             }
             else if (pc != null)
@@ -334,7 +338,7 @@ public sealed class AtlasFerry
                 // Fahrgast unterwegs gestorben: Figur und Kollider zurueck, das Fahrzeug faehrt leer zu Ende.
                 // Wie beim Riesenrad: ohne das blieb der eigene Geist bis zum naechsten Meeting eingefroren,
                 // weil EndLocal die Bewegung nur Lebenden zurueckgibt.
-                AtlasFigure.Pose(pc, Vector2.zero, 1f);
+                AtlasFigure.Pose(pc, Fast.Zero2, 1f);
                 AtlasFigure.SetCollide(pc, true);
                 if (pc == lp && _local)
                 {
@@ -395,8 +399,8 @@ public sealed class AtlasFerry
         }
         if (car != null)
         {
-            car.transform.position = new Vector3(p.x, p.y, AtlasMuseumBuilder.SortZ(p.y + 0.6f));
-            if (!_style.Upright) car.transform.eulerAngles = new Vector3(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+            car.transform.position = Fast.V3(p.x, p.y, AtlasMuseumBuilder.SortZ(p.y + 0.6f));
+            if (!_style.Upright) car.transform.eulerAngles = Fast.V3(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
             bool hidden = seg == _style.GapSegment && segT > 0f && segT < 1f;
             if (car.enabled == hidden) car.enabled = !hidden;
         }
@@ -418,7 +422,7 @@ public sealed class AtlasFerry
         var pc = _rider != None ? Player(_rider) : null;
         if (pc != null)
         {
-            AtlasFigure.Pose(pc, Vector2.zero, 1f);
+            AtlasFigure.Pose(pc, Fast.Zero2, 1f);
             AtlasFigure.SetCollide(pc, true);
             // Transform-driven travel must release both physics and the riding animation.
             AtlasFigure.StopBody(pc);
@@ -432,7 +436,7 @@ public sealed class AtlasFerry
             {
                 // Auch beim Meeting an den Zielanleger: der Fahrgast stand sonst ueber dem Fels oder ausserhalb der Karte
                 var dest = _from == 0 ? _platB : _platA;
-                try { lp.NetTransform.RpcSnapTo(dest + new Vector2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
+                try { lp.NetTransform.RpcSnapTo(dest + Fast.V2(0f, AtlasMuseumBuilder.FeetOffset())); } catch { }
                 if (abort) AtlasPlugin.Logger.LogInfo($"{LogPrefix} {_name}: ride cut short, rider put on landing {(_from == 0 ? "B" : "A")}");
             }
             if (lp.Data != null && !lp.Data.IsDead && MeetingHud.Instance == null) lp.moveable = true;

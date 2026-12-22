@@ -95,8 +95,8 @@ internal sealed class GaSkiPassMechanic : IAtlasMechanic
             return;
         }
         if (!down) _lift = false;
-        if (pressed && !_lift && MatchKit.In(mouse, (Vector2)_card.localPosition, new Vector2(0.65f, 0.45f))) _drag = true;
-        if (pressed && !_drag && MatchKit.In(mouse, ArmPivot + new Vector2(-ArmLen / 2f, 0f), new Vector2(ArmLen / 2f, 0.3f)))
+        if (pressed && !_lift && MatchKit.In(mouse, (Vector2)_card.localPosition, Fast.V2(0.65f, 0.45f))) _drag = true;
+        if (pressed && !_drag && MatchKit.In(mouse, ArmPivot + Fast.V2(-ArmLen / 2f, 0f), Fast.V2(ArmLen / 2f, 0.3f)))
         {
             _shake = 1f;
             GaKit.Sfx("click", 0.4f);
@@ -104,7 +104,7 @@ internal sealed class GaSkiPassMechanic : IAtlasMechanic
         }
         if (!_drag) return;
         bool at = MatchKit.In(mouse, ReaderAt, ReaderHalf);
-        GaKit.Move(_card, at ? ReaderAt + new Vector2(0f, -0.05f) : mouse);
+        GaKit.Move(_card, at ? ReaderAt + Fast.V2(0f, -0.05f) : mouse);
         if (at && down)
         {
             if (!_onReader) { _onReader = true; _read = 0f; GaKit.Sfx("click", 0.4f); GaKit.Say(_msg, "HOLD IT... TAKE IT AWAY ON GREEN"); }
@@ -159,7 +159,7 @@ internal sealed class GaSkiPassMechanic : IAtlasMechanic
             return;
         }
         var tip = GaKit.Polar(ArmPivot, ArmLen * 0.75f, _armAng);
-        if (pressed && (Vector2.Distance(mouse, tip) < 0.6f || MatchKit.In(mouse, ArmPivot + new Vector2(-ArmLen / 2f, 0f), new Vector2(ArmLen / 2f, 0.3f))))
+        if (pressed && (Fast.Dist(mouse, tip) < 0.6f || MatchKit.In(mouse, ArmPivot + Fast.V2(-ArmLen / 2f, 0f), Fast.V2(ArmLen / 2f, 0.3f))))
         {
             _armDrag = true;
             _arm0 = _armAng;
@@ -199,12 +199,12 @@ internal sealed class GaSkiPassMechanic : IAtlasMechanic
             Color c = GaKit.LampOff;
             if (_red > 0f) c = Color.Lerp(GaKit.LampOff, GaKit.LampBad, _red);
             else if (_valid || green) c = GaKit.LampGo;
-            else if (i == lit) c = new Color(0.55f, 0.85f, 1f);
-            else if (i < lit) c = new Color(0.25f, 0.4f, 0.55f);
+            else if (i == lit) c = Fast.Rgba(0.55f, 0.85f, 1f);
+            else if (i < lit) c = Fast.Rgba(0.25f, 0.4f, 0.55f);
             _led[i].color = c;
         }
         _lamp.Color = _red > 0f ? Color.Lerp(GaKit.LampOff, GaKit.LampBad, _red)
-                    : _valid || green ? GaKit.LampGo : _onReader ? new Color(0.4f, 0.6f, 0.9f) : GaKit.LampOff;
+                    : _valid || green ? GaKit.LampGo : _onReader ? Fast.Rgba(0.4f, 0.6f, 0.9f) : GaKit.LampOff;
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)

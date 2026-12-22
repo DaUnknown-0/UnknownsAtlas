@@ -114,7 +114,7 @@ internal sealed class GaThawMechanic : IAtlasMechanic
                 else
                 {
                     float s = 0.5f + 0.5f * Mathf.Sin((x + y) * 0.12f + ph);
-                    c = new Color32((byte)(200 + 30 * s), (byte)(228 + 20 * s), 255, 255);
+                    c = Fast.C32((byte)(200 + 30 * s), (byte)(228 + 20 * s), 255, 255);
                 }
                 _col[k] = c;
                 if (_ice[k] > IcyAt) _total++;
@@ -128,9 +128,9 @@ internal sealed class GaThawMechanic : IAtlasMechanic
         _tex.Apply(false);
         var go = new GameObject("ice") { layer = 5 };
         go.transform.SetParent(root, false);
-        go.transform.localPosition = new Vector3(BoxAt.x, BoxAt.y, -0.05f);
+        go.transform.localPosition = Fast.V3(BoxAt.x, BoxAt.y, -0.05f);
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = _sprite = Sprite.Create(_tex, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), PPU);
+        sr.sprite = _sprite = Sprite.Create(_tex, new Rect(0, 0, W, H), Fast.V2(0.5f, 0.5f), PPU);
         sr.sortingOrder = 5;
     }
 
@@ -138,13 +138,13 @@ internal sealed class GaThawMechanic : IAtlasMechanic
     private Color32 Paint(int k)
     {
         float a = _ice[k];
-        if (a <= IcyAt * 0.5f) return new Color32(0, 0, 0, 0);
+        if (a <= IcyAt * 0.5f) return Fast.C32(0, 0, 0, 0);
         int x = k % W, y = k / W;
-        if (Edge(x, y)) return new Color32(58, 104, 158, 255);
+        if (Edge(x, y)) return Fast.C32(58, 104, 158, 255);
         var c = _col[k];
         float g = Mathf.Repeat(x + y * 0.7f + _ph, 46f);
-        if (g < 3.5f || (g > 7f && g < 8.5f)) c = Color32.Lerp(c, new Color32(255, 255, 255, 255), 0.75f);
-        else if (Thin(x, y)) c = Color32.Lerp(c, new Color32(120, 170, 215, 255), 0.35f);
+        if (g < 3.5f || (g > 7f && g < 8.5f)) c = Color32.Lerp(c, Fast.C32(255, 255, 255, 255), 0.75f);
+        else if (Thin(x, y)) c = Color32.Lerp(c, Fast.C32(120, 170, 215, 255), 0.35f);
         c.a = (byte)(Mathf.Clamp01((a - IcyAt * 0.5f) / 0.12f) * 245f);
         return c;
     }
@@ -156,7 +156,7 @@ internal sealed class GaThawMechanic : IAtlasMechanic
 
     private void Melt(Vector2 at, float dt)
     {
-        var c = new Vector2((at.x - BoxAt.x) * PPU + W / 2f, (at.y - BoxAt.y) * PPU + H / 2f);
+        var c = Fast.V2((at.x - BoxAt.x) * PPU + W / 2f, (at.y - BoxAt.y) * PPU + H / 2f);
         int x0 = Mathf.Max(0, (int)(c.x - MeltR)), x1 = Mathf.Min(W - 1, (int)(c.x + MeltR));
         int y0 = Mathf.Max(0, (int)(c.y - MeltR)), y1 = Mathf.Min(H - 1, (int)(c.y + MeltR));
         float r2 = MeltR * MeltR;
@@ -183,9 +183,9 @@ internal sealed class GaThawMechanic : IAtlasMechanic
         // Tropfen und Dampf, wo es schmilzt
         if (any && Random.value < dt * 14f)
         {
-            var b = MatchKit.Box(_root, at + new Vector2(Random.Range(-0.3f, 0.3f), Random.Range(-0.2f, 0.2f)), new Vector2(0.06f, 0.09f),
-                new Color(0.6f, 0.85f, 1f, 0.9f), 9);
-            _bits.Add(b, new Vector2(0f, -0.4f), 0.5f, 6f);
+            var b = MatchKit.Box(_root, at + Fast.V2(Random.Range(-0.3f, 0.3f), Random.Range(-0.2f, 0.2f)), Fast.V2(0.06f, 0.09f),
+                Fast.Rgba(0.6f, 0.85f, 1f, 0.9f), 9);
+            _bits.Add(b, Fast.V2(0f, -0.4f), 0.5f, 6f);
         }
     }
 
@@ -193,7 +193,7 @@ internal sealed class GaThawMechanic : IAtlasMechanic
     {
         _t += dt;
         _bits.Tick(dt);
-        if (dt > 0f) _speed = Mathf.Lerp(_speed, Vector2.Distance(mouse, _last) / dt, Mathf.Clamp01(dt * 8f));
+        if (dt > 0f) _speed = Mathf.Lerp(_speed, Fast.Dist(mouse, _last) / dt, Mathf.Clamp01(dt * 8f));
         _last = mouse;
         GaKit.Move(_gun, mouse);
         if (_fade >= 0f)
@@ -213,7 +213,7 @@ internal sealed class GaThawMechanic : IAtlasMechanic
             {
                 _over -= dt;
                 _heat = Mathf.MoveTowards(_heat, 0.35f, dt * 0.6f);
-                if (Random.value < dt * 10f) _bits.Burst(_root, mouse + new Vector2(0.4f, 0f), 1, new Color(0.4f, 0.4f, 0.42f, 0.8f), 0.6f, 13, 0.1f, -1.5f);
+                if (Random.value < dt * 10f) _bits.Burst(_root, mouse + Fast.V2(0.4f, 0f), 1, Fast.Rgba(0.4f, 0.4f, 0.42f, 0.8f), 0.6f, 13, 0.1f, -1.5f);
                 if (_over <= 0f) GaKit.Say(_msg, "HOLD THE HEAT GUN OVER THE ICE");
             }
             else if (down)
@@ -243,7 +243,7 @@ internal sealed class GaThawMechanic : IAtlasMechanic
         {
             _heat = Mathf.Max(0f, _heat - dt * 0.6f);
             var tip = GaKit.LeverTip(SwitchAt, 0.5f, _sw);
-            if (pressed && (Vector2.Distance(mouse, tip) < 0.5f || Vector2.Distance(mouse, SwitchAt) < 0.45f)) _flip = true;
+            if (pressed && (Fast.Dist(mouse, tip) < 0.5f || Fast.Dist(mouse, SwitchAt) < 0.45f)) _flip = true;
             if (_flip && down)
             {
                 _sw = Mathf.Lerp(180f, 0f, Mathf.InverseLerp(SwitchAt.y - 0.45f, SwitchAt.y + 0.35f, mouse.y));
@@ -259,7 +259,7 @@ internal sealed class GaThawMechanic : IAtlasMechanic
             }
             else { _flip = false; _sw = Mathf.MoveTowards(_sw, 180f, dt * 500f); }
         }
-        _air.color = new Color(1f, 0.6f, 0.25f, blowing ? 0.35f + 0.15f * Mathf.Sin(_t * 30f) : 0f);
+        _air.color = Fast.Rgba(1f, 0.6f, 0.25f, blowing ? 0.35f + 0.15f * Mathf.Sin(_t * 30f) : 0f);
         GaKit.Move(_air.transform, mouse);
         Flush();
         Show();
@@ -277,7 +277,7 @@ internal sealed class GaThawMechanic : IAtlasMechanic
     {
         GaKit.Rotate(_switch, _sw);
         _lamp.Color = Done ? GaKit.LampGo : GaKit.LampBad;
-        _heatBar.Set(_heat, _over > 0f ? GaKit.LampBad : Color.Lerp(new Color(1f, 0.85f, 0.3f), new Color(1f, 0.35f, 0.2f), _heat));
+        _heatBar.Set(_heat, _over > 0f ? GaKit.LampBad : Color.Lerp(Fast.Rgba(1f, 0.85f, 0.3f), Fast.Rgba(1f, 0.35f, 0.2f), _heat));
         GaKit.Rotate(_gun, _over > 0f ? Mathf.Sin(_t * 50f) * 4f : 0f);
     }
 

@@ -169,8 +169,8 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
         var to = Perches[pick];
         bool fromLeft = to.x > 1.2f ? Random.value < 0.75f : to.x < -1.2f ? Random.value < 0.25f : Random.value < 0.5f;
         c.Perch = pick;
-        c.From = new Vector2(fromLeft ? -2.9f : 2.9f, Random.Range(1.45f, 1.8f));
-        c.Ctrl = new Vector2(Mathf.Lerp(c.From.x, to.x, 0.55f), Mathf.Max(c.From.y, to.y + 0.5f) + 0.35f);
+        c.From = Fast.V2(fromLeft ? -2.9f : 2.9f, Random.Range(1.45f, 1.8f));
+        c.Ctrl = Fast.V2(Mathf.Lerp(c.From.x, to.x, 0.55f), Mathf.Max(c.From.y, to.y + 0.5f) + 0.35f);
         c.Dur = Random.Range(1.45f, 1.85f);
         c.T = 0f;
         c.State = 1;
@@ -205,11 +205,11 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
         // Glockenschnur: Griff fassen und nach unten ziehen; unten laeutet sie einmal, oben ist sie wieder bereit
         if (!Done)
         {
-            var h = new Vector2(HandleRest.x, _handleY);
+            var h = Fast.V2(HandleRest.x, _handleY);
             if (pressed)
             {
-                if (_lock <= 0f && (Vector2.Distance(mouse, h) < 0.45f || OnCord(mouse))) { _grab = true; _grabDy = _handleY - mouse.y; }
-                else if (_lock > 0f && Vector2.Distance(mouse, h) < 0.45f) Hint("THE BELL IS STILL SWINGING", 0.8f);
+                if (_lock <= 0f && (Fast.Dist(mouse, h) < 0.45f || OnCord(mouse))) { _grab = true; _grabDy = _handleY - mouse.y; }
+                else if (_lock > 0f && Fast.Dist(mouse, h) < 0.45f) Hint("THE BELL IS STILL SWINGING", 0.8f);
                 else Hint("PULL THE BELL CORD", 1.0f);
             }
             if (!down) _grab = false;
@@ -223,12 +223,12 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
         // Glocke pendelt, Griff grau, solange gesperrt
         float ang = Mathf.Sin(_swingClock * 13f) * 26f * _swing + (HandleRest.y - _handleY) * 10f;
         _bell.Angle = ang;
-        _handle.Pos = new Vector2(HandleRest.x + Mathf.Sin(_swingClock * 9f) * 0.04f * _swing, _handleY);
-        _handle.Tint(_lock > 0f ? new Color(0.6f, 0.6f, 0.62f) : Wood);
+        _handle.Pos = Fast.V2(HandleRest.x + Mathf.Sin(_swingClock * 9f) * 0.04f * _swing, _handleY);
+        _handle.Tint(_lock > 0f ? Fast.Rgba(0.6f, 0.6f, 0.62f) : Wood);
         Cord();
         TickWaves(dt);
 
-        for (int i = 0; i < _marks.Length; i++) _marks[i].Tint(new Color(Glow.r, Glow.g, Glow.b, 0f));
+        for (int i = 0; i < _marks.Length; i++) _marks[i].Tint(Fast.Rgba(Glow.r, Glow.g, Glow.b, 0f));
         foreach (var c in _crows) TickCrow(c, dt);
     }
 
@@ -243,18 +243,18 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
             {
                 c.T += dt;
                 float k = Mathf.Clamp01(c.T / c.Dur), left = c.Dur - c.T;
-                c.Pic.Pos = Foot(c, k) + new Vector2(0f, CrowH * 0.5f * CrowScale);
-                c.Pic.Tint(new Color(1f, 1f, 1f, Mathf.Clamp01(c.T / 0.25f)));
+                c.Pic.Pos = Foot(c, k) + Fast.V2(0f, CrowH * 0.5f * CrowScale);
+                c.Pic.Tint(Fast.Rgba(1f, 1f, 1f, Mathf.Clamp01(c.T / 0.25f)));
                 Show(c, left <= Win + 0.05f ? _flare : _glide);
                 // Landeplatz: wird mit dem Anflug deutlicher, im Fenster gelb und pulsierend
                 var m = _marks[c.Perch];
                 float a = left <= Win ? 0.55f + 0.3f * Mathf.Sin(_t * 22f) : Mathf.Clamp01(k * 1.4f) * 0.28f;
-                m.Tint(new Color(Glow.r, Glow.g, Glow.b, a));
+                m.Tint(Fast.Rgba(Glow.r, Glow.g, Glow.b, a));
                 m.P.Scale = left <= Win ? 1.15f : 0.8f + 0.2f * k;
                 if (c.T >= c.Dur)
                 {
                     c.State = 2; c.T = 0f; c.Fade = -1f;
-                    c.Pic.Pos = Perches[c.Perch] + new Vector2(0f, CrowH * 0.5f * CrowScale);
+                    c.Pic.Pos = Perches[c.Perch] + Fast.V2(0f, CrowH * 0.5f * CrowScale);
                     Puff(Perches[c.Perch]);
                 }
                 break;
@@ -263,7 +263,7 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
             {
                 c.T += dt;
                 if (c.T > Grace) Show(c, _sit);
-                else _marks[c.Perch].Tint(new Color(Glow.r, Glow.g, Glow.b, 0.5f));
+                else _marks[c.Perch].Tint(Fast.Rgba(Glow.r, Glow.g, Glow.b, 0.5f));
                 if (c.T > Grace && c.T - dt <= Grace && c.Fade < 0f && !Done) Hint("TOO LATE! IT LANDED", 1.1f);
                 // pickt: kurzes Nicken
                 float peck = Mathf.Repeat(c.T, 0.7f) < 0.12f ? -4f : 0f;
@@ -272,7 +272,7 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
                 {
                     // fliegt von selbst auf und kommt spaeter wieder
                     c.State = 4; c.T = 0f; c.Pic.Angle = 0f;
-                    c.Vel = new Vector2(c.Pic.Pos.x < 0.5f ? -1.6f : 1.6f, 2.2f);
+                    c.Vel = Fast.V2(c.Pic.Pos.x < 0.5f ? -1.6f : 1.6f, 2.2f);
                     c.Flip = c.Vel.x < 0f;
                     Puff(Perches[c.Perch]);
                     c.Perch = -1;
@@ -283,14 +283,14 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
             case 4:
             {
                 c.T += dt;
-                c.Vel += new Vector2(Mathf.Sign(c.Vel.x) * 1.5f, 2.5f) * dt;
+                c.Vel += Fast.V2(Mathf.Sign(c.Vel.x) * 1.5f, 2.5f) * dt;
                 c.Pic.Pos += c.Vel * dt;
                 Show(c, Mathf.Repeat(c.T, 0.16f) < 0.08f ? _flap : _glide);
                 // ausblenden, spaetestens am Rand des Szenenbilds (nicht ueber den Tafelrahmen fliegen)
                 var at = c.Pic.Pos;
                 float edge = Mathf.Clamp01(Mathf.Min(2.95f - Mathf.Abs(at.x), 1.75f - at.y) / 0.35f);
                 float fade = Mathf.Max(Mathf.Clamp01((c.T - 0.35f) / 0.4f), 1f - edge);
-                c.Pic.Tint(new Color(1f, 1f, 1f, 1f - fade));
+                c.Pic.Tint(Fast.Rgba(1f, 1f, 1f, 1f - fade));
                 if (fade >= 1f)
                 {
                     c.Pic.On = false;
@@ -316,7 +316,7 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
             Puff(Perches[c.Perch]);
             c.State = 3; c.T = 0f; c.Pic.Angle = 0f;
             var from = (Vector2)c.Pic.Pos;
-            c.Vel = new Vector2(from.x < BellHang.x - 0.3f ? -2.2f : 2.2f, 2.6f);
+            c.Vel = Fast.V2(from.x < BellHang.x - 0.3f ? -2.2f : 2.2f, 2.6f);
             c.Flip = c.Vel.x < 0f;
             c.Perch = -1;
             _shooed++;
@@ -334,7 +334,7 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
         foreach (var c in _crows) if (c.State == 1) coming = true;
         Hint(coming ? "TOO EARLY! WAIT FOR THE LANDING" : "NO CROW IS LANDING", 1.2f);
         // sitzende Kraehen zucken nur kurz
-        foreach (var c in _crows) if (c.State == 2) c.Pic.Pos += new Vector2(0f, 0.08f);
+        foreach (var c in _crows) if (c.State == 2) c.Pic.Pos += Fast.V2(0f, 0.08f);
     }
 
     private void Hint(string text, float secs)
@@ -346,22 +346,22 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
 
     private void Puff(Vector2 at)
     {
-        _snow.From = at + new Vector2(0f, 0.05f);
+        _snow.From = at + Fast.V2(0f, 0.05f);
         _puffT = 0.12f;
     }
 
     private Vector2 BellRim()
     {
         float a = _bell.T.localEulerAngles.z * Mathf.Deg2Rad;
-        return BellHang + new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * (BellH - 0.04f);
+        return BellHang + Fast.V2(Mathf.Sin(a), -Mathf.Cos(a)) * (BellH - 0.04f);
     }
 
-    private bool OnCord(Vector2 m) => WmcKit.DistToSegment(m, BellRim(), new Vector2(HandleRest.x, _handleY)) < 0.2f && m.y < BellHang.y - BellH;
+    private bool OnCord(Vector2 m) => WmcKit.DistToSegment(m, BellRim(), Fast.V2(HandleRest.x, _handleY)) < 0.2f && m.y < BellHang.y - BellH;
 
     private void Cord()
     {
         var a = BellRim();
-        var b = (Vector2)_handle.Pos + new Vector2(0f, 0.17f);
+        var b = (Vector2)_handle.Pos + Fast.V2(0f, 0.17f);
         MatchKit.Set(_cordOut, 0, a, 5); MatchKit.Set(_cordOut, 1, b, 5);
         MatchKit.Set(_cordIn, 0, a, 6); MatchKit.Set(_cordIn, 1, b, 6);
     }
@@ -369,7 +369,7 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
     // Schallringe um die Glocke
     private void TickWaves(float dt)
     {
-        var c = BellHang + new Vector2(0f, -BellH * 0.55f);
+        var c = BellHang + Fast.V2(0f, -BellH * 0.55f);
         for (int i = 0; i < _waves.Length; i++)
         {
             _waveT[i] += dt;
@@ -378,13 +378,13 @@ internal sealed class WmCrowsMechanic : IAtlasMechanic
             if (k < 0f || k > 1f) { w.enabled = false; continue; }
             w.enabled = true;
             float r = 0.35f + 1.5f * k;
-            var col = new Color(1f, 0.95f, 0.75f, (1f - k) * 0.85f);
+            var col = Fast.Rgba(1f, 0.95f, 0.75f, (1f - k) * 0.85f);
             w.startColor = w.endColor = col;
             int n = w.positionCount;
             for (int j = 0; j < n; j++)
             {
                 float t = j / (float)(n - 1) * Mathf.PI * 2f;
-                MatchKit.Set(w, j, c + new Vector2(Mathf.Cos(t), Mathf.Sin(t) * 0.8f) * r, 8);
+                MatchKit.Set(w, j, c + Fast.V2(Mathf.Cos(t), Mathf.Sin(t) * 0.8f) * r, 8);
             }
         }
     }
@@ -438,7 +438,7 @@ internal static class CrowsSfx
                 }
                 _bell = AudioClip.Create("atlas_crows_bell", n, 1, Rate, false);
                 _bell.hideFlags |= HideFlags.HideAndDontSave;
-                _bell.SetData(s, 0);
+                ClipFill.SetData(_bell, s, 1);
             }
             SoundManager.Instance.PlaySound(_bell, false, vol);
         }

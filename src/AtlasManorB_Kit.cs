@@ -36,8 +36,8 @@ internal sealed class MbPart
     public bool Shown { get => T.gameObject.activeSelf; set { if (T.gameObject.activeSelf != value) T.gameObject.SetActive(value); } }
 
     /// <summary>Toenen: beim Bild die Farbe selbst, bei der Ersatzflaeche mit deren Grundfarbe multipliziert.</summary>
-    public void Tint(Color c) => R.color = Plain ? new Color(Base.r * c.r, Base.g * c.g, Base.b * c.b, Base.a * c.a) : c;
-    public void Alpha(float a) => Tint(new Color(1f, 1f, 1f, a));
+    public void Tint(Color c) => R.color = Plain ? Fast.Rgba(Base.r * c.r, Base.g * c.g, Base.b * c.b, Base.a * c.a) : c;
+    public void Alpha(float a) => Tint(Fast.Rgba(1f, 1f, 1f, a));
 }
 
 internal static class MbKit
@@ -115,11 +115,11 @@ internal static class MbKit
                     1 => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1f, d)),
                     _ => Mathf.Clamp01((d - 0.985f) * n / 2f + 0.5f),
                 };
-                px[y * n + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
+                px[y * n + x] = Fast.C32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.Apply(false, true);
-        var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+        var s = Sprite.Create(tex, new Rect(0, 0, n, n), Fast.V2(0.5f, 0.5f), n);
         s.hideFlags = HideFlags.HideAndDontSave;
         return s;
     }
@@ -131,8 +131,8 @@ internal static class MbKit
         if (mode == 2 && _sharp == null) _sharp = Radial(2);
         var go = new GameObject(mode == 0 ? "glow" : "hole") { layer = 5 };
         go.transform.SetParent(parent, false);
-        go.transform.localPosition = new Vector3(pos.x, pos.y, -order * 0.01f);
-        go.transform.localScale = new Vector3(diameter, diameter, 1f);
+        go.transform.localPosition = Fast.V3(pos.x, pos.y, -order * 0.01f);
+        go.transform.localScale = Fast.V3(diameter, diameter, 1f);
         var sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = mode == 0 ? _soft : mode == 1 ? _hole : _sharp;
         sr.color = c;
@@ -151,7 +151,7 @@ internal static class MbKit
     public static void Place(SpriteRenderer r, Vector2 p)
     {
         var t = r.transform;
-        t.localPosition = new Vector3(p.x, p.y, t.localPosition.z);
+        t.localPosition = Fast.V3(p.x, p.y, t.localPosition.z);
     }
 
     /// <summary>Flaeche aus MatchKit.Box neu legen (Mitte und Groesse).</summary>
@@ -161,7 +161,7 @@ internal static class MbKit
         if (box.enabled != on) box.enabled = on;
         if (!on) return;
         Place(box, center);
-        box.transform.localScale = new Vector3(size.x / 0.16f, size.y / 0.16f, 1f);
+        box.transform.localScale = Fast.V3(size.x / 0.16f, size.y / 0.16f, 1f);
     }
 
     public static float Ease(float k) { k = Mathf.Clamp01(k); return 1f - (1f - k) * (1f - k); }
@@ -197,17 +197,17 @@ internal sealed class MbDarkness
         Radius = radius;
         const float o = 0.01f;                                          // Ueberlappung gegen Haarfugen
         MbKit.Place(_hole, center);
-        _hole.transform.localScale = new Vector3(radius * 2f + o, radius * 2f + o, 1f);
+        _hole.transform.localScale = Fast.V3(radius * 2f + o, radius * 2f + o, 1f);
         float x0 = center.x - radius, x1 = center.x + radius, y0 = center.y - radius, y1 = center.y + radius;
-        MbKit.Fit(_l, new Vector2((_area.xMin + x0) / 2f, _area.center.y), new Vector2(x0 - _area.xMin + o, _area.height));
-        MbKit.Fit(_r, new Vector2((x1 + _area.xMax) / 2f, _area.center.y), new Vector2(_area.xMax - x1 + o, _area.height));
-        MbKit.Fit(_b, new Vector2(center.x, (_area.yMin + y0) / 2f), new Vector2(radius * 2f + o, y0 - _area.yMin + o));
-        MbKit.Fit(_t, new Vector2(center.x, (y1 + _area.yMax) / 2f), new Vector2(radius * 2f + o, _area.yMax - y1 + o));
+        MbKit.Fit(_l, Fast.V2((_area.xMin + x0) / 2f, _area.center.y), Fast.V2(x0 - _area.xMin + o, _area.height));
+        MbKit.Fit(_r, Fast.V2((x1 + _area.xMax) / 2f, _area.center.y), Fast.V2(_area.xMax - x1 + o, _area.height));
+        MbKit.Fit(_b, Fast.V2(center.x, (_area.yMin + y0) / 2f), Fast.V2(radius * 2f + o, y0 - _area.yMin + o));
+        MbKit.Fit(_t, Fast.V2(center.x, (y1 + _area.yMax) / 2f), Fast.V2(radius * 2f + o, _area.yMax - y1 + o));
     }
 
     public void Fade(float a)
     {
-        var c = new Color(_c.r, _c.g, _c.b, _c.a * Mathf.Clamp01(a));
+        var c = Fast.Rgba(_c.r, _c.g, _c.b, _c.a * Mathf.Clamp01(a));
         _hole.color = _l.color = _r.color = _t.color = _b.color = c;
     }
 }
@@ -238,8 +238,8 @@ internal sealed class MbBits
             }
             b.V.y -= gravity * dt;
             var t = b.R.transform;
-            t.localPosition += new Vector3(b.V.x * dt, b.V.y * dt, 0f);
-            if (b.Spin != 0f) t.localEulerAngles += new Vector3(0f, 0f, b.Spin * dt);
+            t.localPosition += Fast.V3(b.V.x * dt, b.V.y * dt, 0f);
+            if (b.Spin != 0f) t.localEulerAngles += Fast.V3(0f, 0f, b.Spin * dt);
             var c = b.R.color;
             c.a = b.A0 * Mathf.Clamp01(b.Life / (b.Max * 0.35f));
             b.R.color = c;

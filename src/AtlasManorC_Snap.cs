@@ -99,7 +99,7 @@ internal sealed class WmSnapMechanic : IAtlasMechanic
         bool showOpen = op > 0.35f;
         _open.On = showOpen; _shut.On = !showOpen;
         // Kopf wippt beim Zuschnappen nach links, beim Kauen auf und ab
-        var bob = new Vector2(op < 1f && op > 0f ? -0.12f * (1f - op) : 0f, _chew > 0f ? Mathf.Abs(Mathf.Sin(_t * 14f)) * 0.06f : Mathf.Sin(_t * 2f) * 0.03f);
+        var bob = Fast.V2(op < 1f && op > 0f ? -0.12f * (1f - op) : 0f, _chew > 0f ? Mathf.Abs(Mathf.Sin(_t * 14f)) * 0.06f : Mathf.Sin(_t * 2f) * 0.03f);
         _open.Pos = Head + bob; _shut.Pos = Head + bob;
         Neck(Head + bob + (showOpen ? NeckOpen : NeckShut));
         if (Done)
@@ -110,16 +110,16 @@ internal sealed class WmSnapMechanic : IAtlasMechanic
             return;
         }
 
-        if (pressed && !_holding && MatchKit.In(mouse, Plate + new Vector2(0f, 0.1f), new Vector2(0.8f, 0.45f))) _holding = true;
+        if (pressed && !_holding && MatchKit.In(mouse, Plate + Fast.V2(0f, 0.1f), Fast.V2(0.8f, 0.45f))) _holding = true;
         if (_holding) _tongPos = mouse;
         else _tongPos = Vector2.Lerp(_tongPos, Plate + TongRest, dt * 8f);
 
-        bool inMouth = Vector2.Distance(_tongPos, Mouth) < MouthR;
+        bool inMouth = Fast.Dist(_tongPos, Mouth) < MouthR;
         if (_holding && inMouth && !IsOpen && op < 0.6f)
         {
             // erwischt: alles zuckt zurueck, das Stueck faellt auf den Teller
             _errors++; _jolt = 1f; _holding = false;
-            _tongPos = _tongPos + new Vector2(1.4f, 0.2f);
+            _tongPos = _tongPos + Fast.V2(1.4f, 0.2f);
             _msg.text = AtlasTaskKit.T("TOO SLOW! IT SNAPPED"); _hint = 1.3f;
         }
         if (_holding && !down)
@@ -128,7 +128,7 @@ internal sealed class WmSnapMechanic : IAtlasMechanic
             if (inMouth && IsOpen)
             {
                 _bites++;
-                _done[_bites - 1].Tint(Color.white);
+                _done[_bites - 1].Tint(Fast.White);
                 _done[_bites - 1].Scale = 0.75f;
                 _chew = 1f;
                 _cycle = OpenT[Beat] + SnapT;                          // nach dem Happen: Maul zu, dann neuer Takt
@@ -141,7 +141,7 @@ internal sealed class WmSnapMechanic : IAtlasMechanic
         var j = WmcKit.Shake(_jolt, _t, 0.12f);
         _tongs.Pos = _tongPos + j;
         _tongs.Angle = _holding ? 8f : 0f;
-        _meat.Pos = _tongPos + j + new Vector2(0.02f, -0.06f);
+        _meat.Pos = _tongPos + j + Fast.V2(0.02f, -0.06f);
         _stem.Pos = StemAt + j * 0.5f;
     }
 
@@ -149,7 +149,7 @@ internal sealed class WmSnapMechanic : IAtlasMechanic
     private void Neck(Vector2 to)
     {
         var from = (Vector2)_stem.T.localPosition + StemTip;
-        var ctrl = new Vector2(from.x - 0.18f, (from.y + to.y) * 0.5f);
+        var ctrl = Fast.V2(from.x - 0.18f, (from.y + to.y) * 0.5f);
         for (int i = 0; i < _neck.Count; i++)
         {
             float k = i / (float)(_neck.Count - 1);

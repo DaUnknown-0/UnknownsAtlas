@@ -54,7 +54,10 @@ internal static class AtlasRex
     public const float NormalSabCooldown = 30f, Cooldown = 2f * NormalSabCooldown;
 
     private static bool Museum => AtlasMuseumBuilder.Active && AtlasMuseumBuilder.D.Key == "museum";
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
 
     // ------------------------------------------------------------------ Zustand (alle Clients)
     public static bool Active { get; private set; }
@@ -332,7 +335,7 @@ internal static class AtlasRex
         // Restzeit und Schlafbalken fuer alle oben in der Bildmitte, auch fuer Geister (User 19.10.)
         bool blink = Mathf.Repeat(Time.time, 1f) < 0.5f;
         AtlasCrisisHud.Show("rex", $"REX AWAKE  {Mathf.CeilToInt(TimeLeft)}s   (asleep {Mathf.FloorToInt(Sleep)}%)",
-                            blink ? new Color(1f, 0.45f, 0.4f) : new Color(1f, 0.29f, 0.25f));
+                            blink ? Fast.Rgba(1f, 0.45f, 0.4f) : Fast.Rgba(1f, 0.29f, 0.25f));
         ClickTick();
         MelodyTick(dt, true);
     }
@@ -342,6 +345,7 @@ internal static class AtlasRex
     private static Transform _headPivot, _jawPivot;
     private static SpriteRenderer _eye;
     private static float _awake, _headAng, _jawAng, _roarShake;
+    private static bool _restWritten;
 
     /// <summary>Versatz von Kopf, Kiefer und Gelenken gegenueber den generierten Daten. 1.0.3.8 brauchte (0,03/-0,60) fuer den
     /// gespiegelten GPT-Rumpf; seit 1.0.3.9 folgt der neu gezeichnete Rumpf dem Original (User 26.10.: Beine an der Huefte).</summary>
@@ -401,11 +405,18 @@ internal static class AtlasRex
 
     private static void AnimateRex(float dt)
     {
-        if (_headPivot == null) return;
+        if (!Active && _awake <= 0f && _roarShake <= 0f && _headAng == 0f && _jawAng == 0f)
+        {
+            // schlaeft und liegt: einmal in Ruhe geschrieben genuegt
+            if (_restWritten) return;
+            _restWritten = true;
+        }
+        else _restWritten = false;
+        if (!Fast.Alive(_headPivot)) return;
         _awake = Mathf.MoveTowards(_awake, Active ? 1f : 0f, dt * (Active ? 1.6f : 0.35f));
         _roarShake = Mathf.Max(0f, _roarShake - dt);
         float agit = Active ? 1f - Sleep / 100f : 0f;
-        float t = Time.time;
+        float t = AtlasFrame.Now;
         // Kopf: pendelt (unruhiger, je wacher), hebt die Schnauze bei der Warnung und beim Bruellen
         float sway = Mathf.Sin(t * 1.5f) * (2f + 4f * agit) + Mathf.Sin(t * 3.7f) * 0.8f * agit;
         float lift = _roarShake > 0f ? -11f + Mathf.Sin(t * 40f) * 1.5f : -WarnPhase * 7f;
@@ -415,13 +426,13 @@ internal static class AtlasRex
         _headAng = Mathf.Lerp(_headAng, headT, k);
         _jawAng = Mathf.Lerp(_jawAng, jawT, k);
         if (_awake <= 0f) { _headAng = Mathf.MoveTowards(_headAng, 0f, dt * 20f); _jawAng = Mathf.MoveTowards(_jawAng, 0f, dt * 20f); }
-        _headPivot.localRotation = Quaternion.Euler(0f, 0f, _headAng);
-        if (_jawPivot != null) _jawPivot.localRotation = Quaternion.Euler(0f, 0f, _jawAng);
+        _headPivot.localRotation = Fast.RotZ(_headAng);
+        if (_jawPivot != null) _jawPivot.localRotation = Fast.RotZ(_jawAng);
         if (_eye != null)
         {
             float a = _awake * (0.75f + 0.25f * Mathf.Sin(t * 9f));
-            _eye.color = new Color(1f, 0.22f, 0.12f, a);
-            _eye.transform.localScale = Vector3.one * (0.6f + 0.12f * Mathf.Sin(t * 9f) + (_roarShake > 0f ? 0.25f : 0f));
+            _eye.color = Fast.Rgba(1f, 0.22f, 0.12f, a);
+            _eye.transform.localScale = Fast.One3 * (0.6f + 0.12f * Mathf.Sin(t * 9f) + (_roarShake > 0f ? 0.25f : 0f));
         }
     }
 
@@ -439,11 +450,11 @@ internal static class AtlasRex
                 float d = Mathf.Sqrt(u * u + v * v);
                 float a = Mathf.Clamp01(1f - d);
                 a = a * a * (0.6f + 0.4f * Mathf.Clamp01(1f - d * 3f) * 2f);
-                px[y * N + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
+                px[y * N + x] = Fast.C32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.Apply(false, true);
-        _glow = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+        _glow = Sprite.Create(tex, new Rect(0, 0, N, N), Fast.V2(0.5f, 0.5f), N);
         _glow.hideFlags = HideFlags.HideAndDontSave;
         return _glow;
     }
@@ -458,7 +469,7 @@ internal static class AtlasRex
         var lp = PlayerControl.LocalPlayer;
         if (lp == null) return;
         var me = lp.GetTruePosition();
-        float d = Vector2.Distance(me, AtlasMuseumData.RexNeck);
+        float d = Fast.Dist(me, AtlasMuseumData.RexNeck);
         AtlasWeatherFx.Sfx("roar", d < 9f ? 0.95f : 0.5f);
         // Wackeln nur in der Rotunde (User 25.09.)
         if (InRoom(me, "Rotunda")) _shakeT = 0.7f;
@@ -466,15 +477,12 @@ internal static class AtlasRex
 
     private static void ShakeTick(float dt)
     {
+        if (_shakeT <= 0f) return;
         var cam = HudManager.InstanceExists ? HudManager.Instance.PlayerCam : null;
         if (cam == null) return;
-        if (_shakeT > 0f)
-        {
-            _shakeT -= dt;
-            cam.shakeAmount = 0.09f * Mathf.Clamp01(_shakeT / 0.7f + 0.3f);
-            cam.shakePeriod = 30f;
-            if (_shakeT <= 0f) { cam.shakeAmount = 0f; }
-        }
+        _shakeT -= dt;
+        cam.shakeAmount = _shakeT <= 0f ? 0f : 0.09f * Mathf.Clamp01(_shakeT / 0.7f + 0.3f);
+        cam.shakePeriod = 30f;
     }
 
     private static bool InRoom(Vector2 p, string name)
@@ -537,7 +545,7 @@ internal static class AtlasRex
         }
         var c = AudioClip.Create($"atlas_rexnote_{i}", n, 1, rate, false);
         c.hideFlags |= HideFlags.HideAndDontSave;
-        c.SetData(s, 0);
+        ClipFill.SetData(c, s, 1);
         NoteClips[i] = c;
         return c;
     }
@@ -548,7 +556,7 @@ internal static class AtlasRex
         if (!active || !MusicOn || LocalCranking) { _melodyAcc = 0f; return; }
         var lp = PlayerControl.LocalPlayer;
         if (lp == null) return;
-        float d = Vector2.Distance(lp.GetTruePosition(), AtlasMuseumLayout.RexMusicBox);
+        float d = Fast.Dist(lp.GetTruePosition(), AtlasMuseumLayout.RexMusicBox);
         float vol = 0.5f * Mathf.Clamp01(1f - d / 10f);
         if (vol <= 0.02f) return;
         _melodyAcc += dt * 3.1f;
@@ -562,10 +570,14 @@ internal static class AtlasRex
     private static SpriteRenderer _flash;
     private static float _flashStart;
 
+    private static bool _flashLive;
+
     private static void FlashTick()
     {
-        bool want = Active && MeetingHud.Instance == null && Mathf.Repeat(Time.time - _flashStart, 2f) < 1f;
-        if (_flash == null)
+        if (!Active && !_flashLive) return;                    // nach dem Ende noch ein Durchgang zum Ausblenden
+        _flashLive = Active;
+        bool want = Active && !AtlasFrame.Meeting && Mathf.Repeat(AtlasFrame.Now - _flashStart, 2f) < 1f;
+        if (!Fast.Alive(_flash))
         {
             if (!want) return;
             var fs = HudManager.InstanceExists ? HudManager.Instance.FullScreen : null;
@@ -577,7 +589,7 @@ internal static class AtlasRex
             _flash.enabled = true;
         }
         if (_flash.gameObject.activeSelf != want) _flash.gameObject.SetActive(want);
-        if (want) _flash.color = new Color(1f, 0f, 0f, 0.373f);
+        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, 0.373f);
     }
 
     // ------------------------------------------------------------------ Pfeile, Aufgabenliste
@@ -676,11 +688,11 @@ internal static class AtlasRex
                 float inner = 0.9f - u - v * 0.75f;
                 byte a = (byte)(Mathf.Clamp01(inner * 20f) * 255f);
                 bool edge = inner < 0.09f;
-                px[y * N + x] = edge ? new Color32(20, 16, 18, a) : new Color32(255, 255, 255, a);
+                px[y * N + x] = edge ? Fast.C32(20, 16, 18, a) : Fast.C32(255, 255, 255, a);
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.Apply(false, true);
-        _arrowSprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 150f);
+        _arrowSprite = Sprite.Create(tex, new Rect(0, 0, N, N), Fast.V2(0.5f, 0.5f), 150f);
         _arrowSprite.hideFlags = HideFlags.HideAndDontSave;
         return _arrowSprite;
     }
@@ -707,7 +719,7 @@ internal static class AtlasRex
     {
         try
         {
-            var panel = HudManager.Instance != null ? HudManager.Instance.TaskPanel : null;
+            var panel = HudManager.InstanceExists ? HudManager.Instance.TaskPanel : null;
             if (panel != null && panel.taskText != null) panel.taskText.text = Strip(panel.taskText.text ?? "");
         }
         catch { }
@@ -745,7 +757,7 @@ internal static class AtlasRex
         AtlasUse.Offer(k == "rexmusic" ? "WIND" : "ALIGN", k == "rexmusic" ? "task_key.png" : "task_light_source.png", () => OpenStation(k));
         if (!Input.GetMouseButtonDown(0) || Camera.main == null) return;
         Vector2 click = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        if (Vector2.Distance(click, at + new Vector2(0f, 0.5f)) < 1.4f) OpenStation(kind);
+        if (Fast.Dist(click, at + Fast.V2(0f, 0.5f)) < 1.4f) OpenStation(kind);
     }
 
     private static void ShowHint(string kind, Vector2 at)
@@ -759,13 +771,13 @@ internal static class AtlasRex
             var src = HudManager.Instance != null ? HudManager.Instance.GetComponentInChildren<TextMeshPro>(true) : null;
             if (src != null) { _hint.font = src.font; _hint.fontSharedMaterial = src.fontSharedMaterial; }
             _hint.fontSize = 2.2f; _hint.alignment = TextAlignmentOptions.Center; _hint.enableWordWrapping = false;
-            _hint.color = new Color(1f, 0.55f, 0.45f);
-            _hint.rectTransform.sizeDelta = new Vector2(5f, 1f);
+            _hint.color = Fast.Rgba(1f, 0.55f, 0.45f);
+            _hint.rectTransform.sizeDelta = Fast.V2(5f, 1f);
             var mr = go.GetComponent<MeshRenderer>(); if (mr != null) mr.sortingOrder = 200;
         }
         _hint.gameObject.SetActive(true);
         _hint.text = kind == "rexmusic" ? "USE TO WIND" : "USE TO ALIGN";
-        _hint.transform.position = new Vector3(at.x, at.y + 1.6f, -2f);
+        _hint.transform.position = Fast.V3(at.x, at.y + 1.6f, -2f);
     }
 
     internal static void OpenStation(string kind)

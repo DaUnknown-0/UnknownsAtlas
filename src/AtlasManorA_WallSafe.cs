@@ -125,9 +125,9 @@ internal sealed class WallSafeMechanic : IAtlasMechanic
         _t += dt;
         _red = Mathf.Max(0f, _red - dt * 2f);
         _jerk = Mathf.Max(0f, _jerk - dt * 6f);
-        _door.color = Color.Lerp(Color.white, new Color(1f, 0.55f, 0.5f), _red);
-        _pointerR.color = Color.Lerp(new Color(0.95f, 0.85f, 0.4f), Color.white, _jerk);
-        _pointer.localScale = Vector3.one * 0.22f * (1f + _jerk * 0.4f);
+        _door.color = Color.Lerp(Fast.White, Fast.Rgba(1f, 0.55f, 0.5f), _red);
+        _pointerR.color = Color.Lerp(Fast.Rgba(0.95f, 0.85f, 0.4f), Fast.White, _jerk);
+        _pointer.localScale = Fast.One3 * 0.22f * (1f + _jerk * 0.4f);
         if (_hint > 0f) { _hint -= dt; if (_hint <= 0f) Hint(); }
 
         // Nachsehen: Lampe hebt sich, Bild kippt
@@ -135,24 +135,24 @@ internal sealed class WallSafeMechanic : IAtlasMechanic
         {
             _peekLamp += dt;
             float k = _peekLamp < 0.25f ? _peekLamp / 0.25f : _peekLamp > 1.2f ? Mathf.Max(0f, 1f - (_peekLamp - 1.2f) / 0.25f) : 1f;
-            ManorKitA.Move(_lamp, LampAt + new Vector2(0.15f * k, 0.6f * k));
+            ManorKitA.Move(_lamp, LampAt + Fast.V2(0.15f * k, 0.6f * k));
             if (_peekLamp > 1.45f) _peekLamp = -1f;
         }
         if (_peekFrame >= 0f)
         {
             _peekFrame += dt;
             float k = Mathf.Sin(Mathf.Clamp01(_peekFrame / 1.1f) * Mathf.PI);
-            _painting.localEulerAngles = new Vector3(0f, 0f, 14f * k);
+            _painting.localEulerAngles = Fast.V3(0f, 0f, 14f * k);
             if (_peekFrame > 1.1f) _peekFrame = -1f;
         }
         // gezeigter Drehwinkel federt auf die Raste
         _shown = Mathf.Lerp(_shown, _notch * Notch + (_rot.Active ? Mathf.Clamp(_accum - _notch * Notch, -12f, 12f) : 0f), Mathf.Clamp01(dt * 18f));
-        _dial.localEulerAngles = new Vector3(0f, 0f, _shown);
-        _dial.localScale = Vector3.one * (1f + _jerk * 0.03f);
+        _dial.localEulerAngles = Fast.V3(0f, 0f, _shown);
+        _dial.localScale = Fast.One3 * (1f + _jerk * 0.03f);
         if (_openT >= 0f)
         {
             _openT += dt;
-            _open.transform.localScale = new Vector3(Mathf.Lerp(0.8f, 1f, Mathf.Clamp01(_openT / 0.25f)), 1f, 1f);
+            _open.transform.localScale = Fast.V3(Mathf.Lerp(0.8f, 1f, Mathf.Clamp01(_openT / 0.25f)), 1f, 1f);
             return;
         }
         if (Done) return;
@@ -160,7 +160,7 @@ internal sealed class WallSafeMechanic : IAtlasMechanic
         // ---- Bild verschieben (nur nach rechts), danach anklicken zum Nachsehen
         if (_paint < 1f)
         {
-            if (pressed && MatchKit.In(mouse, (Vector2)_painting.localPosition, new Vector2(1.2f, 1.1f))) { _paintGrab = true; _grabX = mouse.x - _paint * SlideTo; }
+            if (pressed && MatchKit.In(mouse, (Vector2)_painting.localPosition, Fast.V2(1.2f, 1.1f))) { _paintGrab = true; _grabX = mouse.x - _paint * SlideTo; }
             if (_paintGrab)
             {
                 float x = Mathf.Clamp(mouse.x - _grabX, 0f, SlideTo);
@@ -171,18 +171,18 @@ internal sealed class WallSafeMechanic : IAtlasMechanic
                     _paint = _paint > 0.5f ? 1f : 0f;
                     if (_paint >= 1f) { ManorKitA.Sfx("thud", 0.4f); Hint(); }
                 }
-                ManorKitA.Move(_painting, PaintHome + new Vector2(_paint * SlideTo, 0f));
+                ManorKitA.Move(_painting, PaintHome + Fast.V2(_paint * SlideTo, 0f));
                 if (_paint < 1f) return;
             }
         }
-        else if (pressed && MatchKit.In(mouse, (Vector2)_painting.localPosition, new Vector2(1.2f, 1.1f)) && _peekFrame < 0f) { _peekFrame = 0f; Look(2); return; }
+        else if (pressed && MatchKit.In(mouse, (Vector2)_painting.localPosition, Fast.V2(1.2f, 1.1f)) && _peekFrame < 0f) { _peekFrame = 0f; Look(2); return; }
 
-        if (pressed && MatchKit.In(mouse, LampAt, new Vector2(0.5f, 0.8f)) && _peekLamp < 0f) { _peekLamp = 0f; Look(0); return; }
-        if (pressed && MatchKit.In(mouse, BookAt, new Vector2(0.6f, 0.45f)))
+        if (pressed && MatchKit.In(mouse, LampAt, Fast.V2(0.5f, 0.8f)) && _peekLamp < 0f) { _peekLamp = 0f; Look(0); return; }
+        if (pressed && MatchKit.In(mouse, BookAt, Fast.V2(0.6f, 0.45f)))
         {
             _bookOpen = !_bookOpen;
-            if (_bookOpenSprite != null) _book.sprite = _bookOpen ? _bookOpenSprite : AtlasAssets.TaskSprite("task_wallsafe_book.png", 100f, new Vector2(0.5f, 0.5f));
-            else _book.transform.localScale = new Vector3(_bookOpen ? 1.25f : 1f, 1f, 1f);
+            if (_bookOpenSprite != null) _book.sprite = _bookOpen ? _bookOpenSprite : AtlasAssets.TaskSprite("task_wallsafe_book.png", 100f, Fast.V2(0.5f, 0.5f));
+            else _book.transform.localScale = Fast.V3(_bookOpen ? 1.25f : 1f, 1f, 1f);
             if (_bookOpen) Look(1);
             return;
         }
@@ -210,7 +210,7 @@ internal sealed class WallSafeMechanic : IAtlasMechanic
         if (dir == Dirs[_phase] && UnderPointer != _code[_phase]) return;
         if (dir == Dirs[_phase] && UnderPointer == _code[_phase])
         {
-            _lamps[_phase].color = new Color(0.4f, 1f, 0.45f);
+            _lamps[_phase].color = Fast.Rgba(0.4f, 1f, 0.45f);
             _phase++;
             ManorKitA.Sfx("pop", 0.5f);
             if (_phase >= 3)
@@ -232,7 +232,7 @@ internal sealed class WallSafeMechanic : IAtlasMechanic
             Errors++;
             _red = 1f;
             _phase = 0;
-            foreach (var l in _lamps) l.color = new Color(0.25f, 0.2f, 0.18f);
+            foreach (var l in _lamps) l.color = Fast.Rgba(0.25f, 0.2f, 0.18f);
             ManorKitA.Say(_msg, "WRONG, START AGAIN");
             _hint = 1.3f;
         }

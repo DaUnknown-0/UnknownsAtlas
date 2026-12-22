@@ -95,7 +95,7 @@ internal sealed class MbSlideBoxMechanic : IAtlasMechanic
             _grab = -1;
             _wrongThisPress = false;
             for (int i = 0; i < N; i++)
-                if (MatchKit.In(mouse, Home[i] + Dir[i] * _pos[i], BoltSize / 2f + new Vector2(0.05f, 0.08f))) { _grab = i; _pressAt = mouse; }
+                if (MatchKit.In(mouse, Home[i] + Dir[i] * _pos[i], BoltSize / 2f + Fast.V2(0.05f, 0.08f))) { _grab = i; _pressAt = mouse; }
         }
         if (!down) _grab = -1;
 
@@ -134,8 +134,8 @@ internal sealed class MbSlideBoxMechanic : IAtlasMechanic
         _next++;
         for (int k = 0; k < 4; k++)
         {
-            var b = MatchKit.Box(_root, Home[i] + Dir[i] * (Travel + BoltSize.x / 2f), new Vector2(0.04f, 0.04f), new Color(1f, 0.85f, 0.45f), 12);
-            _bits.Add(b, new Vector2(Random.Range(-0.8f, 0.8f), Random.Range(0.3f, 1.2f)), 0.35f);
+            var b = MatchKit.Box(_root, Home[i] + Dir[i] * (Travel + BoltSize.x / 2f), Fast.V2(0.04f, 0.04f), Fast.Rgba(1f, 0.85f, 0.45f), 12);
+            _bits.Add(b, Fast.V2(Random.Range(-0.8f, 0.8f), Random.Range(0.3f, 1.2f)), 0.35f);
         }
         if (_next < N) return;
         Done = true;
@@ -168,17 +168,17 @@ internal sealed class MbSlideBoxMechanic : IAtlasMechanic
         for (int i = 0; i < N; i++)
         {
             var p = Home[i] + Dir[i] * _pos[i];
-            if (_rattle[i] > 0f) p += new Vector2(Mathf.Sin(_t * 70f) * 0.05f, 0f);
+            if (_rattle[i] > 0f) p += Fast.V2(Mathf.Sin(_t * 70f) * 0.05f, 0f);
             _bolt[i].Pos = p;
             bool on = i == free && !Done;
             bool opened = IndexOf(i) < _next;
             if (_seal[i] != null)
             {
-                _seal[i].color = on ? Color.Lerp(SealOff, SealOn, pulse) : opened ? new Color(0.8f, 0.74f, 0.6f) : SealOff;
-                _rune[i].color = on ? Color.Lerp(InkOff, InkOn, pulse) : opened ? new Color(0.5f, 0.4f, 0.3f) : InkOff;
+                _seal[i].color = on ? Color.Lerp(SealOff, SealOn, pulse) : opened ? Fast.Rgba(0.8f, 0.74f, 0.6f) : SealOff;
+                _rune[i].color = on ? Color.Lerp(InkOff, InkOn, pulse) : opened ? Fast.Rgba(0.5f, 0.4f, 0.3f) : InkOff;
             }
-            else _rune[i].color = on ? Color.Lerp(RuneOff, RuneOn, pulse) : opened ? new Color(0.75f, 0.6f, 0.35f) : RuneOff;
-            _glow[i].color = new Color(RuneOn.r, RuneOn.g, RuneOn.b, on ? 0.55f * pulse : 0f);
+            else _rune[i].color = on ? Color.Lerp(RuneOff, RuneOn, pulse) : opened ? Fast.Rgba(0.75f, 0.6f, 0.35f) : RuneOff;
+            _glow[i].color = Fast.Rgba(RuneOn.r, RuneOn.g, RuneOn.b, on ? 0.55f * pulse : 0f);
             MbKit.Place(_glow[i], p);
         }
         if (_figure.Shown) _figure.Scale2(Mathf.Cos(_t * 5f) * 0.9f + (Mathf.Cos(_t * 5f) >= 0f ? 0.1f : -0.1f), 1f);

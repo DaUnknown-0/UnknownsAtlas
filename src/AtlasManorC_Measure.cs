@@ -105,13 +105,13 @@ internal sealed class WmMeasureMechanic : IAtlasMechanic
     private Vector2 SpoutNow()
     {
         float a = _can.T.localEulerAngles.z * Mathf.Deg2Rad;
-        return _canPos + new Vector2(SpoutLocal.x * Mathf.Cos(a) - SpoutLocal.y * Mathf.Sin(a), SpoutLocal.x * Mathf.Sin(a) + SpoutLocal.y * Mathf.Cos(a));
+        return _canPos + Fast.V2(SpoutLocal.x * Mathf.Cos(a) - SpoutLocal.y * Mathf.Sin(a), SpoutLocal.x * Mathf.Sin(a) + SpoutLocal.y * Mathf.Cos(a));
     }
 
     /// <summary>Ueber welchem Topf haengt die Tuelle? -1 = keinem.</summary>
     private int PotUnder(Vector2 canPos)
     {
-        var spout = canPos + new Vector2(0.62f, 0.12f);
+        var spout = canPos + Fast.V2(0.62f, 0.12f);
         for (int i = 0; i < 3; i++) if (Mathf.Abs(spout.x - PotX[i]) < 0.55f && spout.y > PotY + 0.2f && spout.y < PotY + 2.6f) return i;
         return -1;
     }
@@ -130,28 +130,28 @@ internal sealed class WmMeasureMechanic : IAtlasMechanic
             _bounce[i] = WmcKit.Decay(_bounce[i], dt, 2f);
             _shake[i] = WmcKit.Decay(_shake[i], dt, 2.5f);
             float s = 1f + 0.12f * Mathf.Sin(_bounce[i] * Mathf.PI * 2f) * _bounce[i];
-            _plant[i].T.localScale = new Vector3(s, 1f + (s - 1f) * 1.5f, 1f);
-            _pot[i].Pos = new Vector2(PotX[i], PotY) + WmcKit.Shake(_shake[i], _t, 0.06f);
+            _plant[i].T.localScale = Fast.V3(s, 1f + (s - 1f) * 1.5f, 1f);
+            _pot[i].Pos = Fast.V2(PotX[i], PotY) + WmcKit.Shake(_shake[i], _t, 0.06f);
             _soil[i].Range(1f - Mathf.Min(_wet[i], 1f), 1f);
-            _soil[i].Tint(_ok[i] ? Color.white : Color.Lerp(Color.white, new Color(0.55f, 0.65f, 1f), _shake[i]));
+            _soil[i].Tint(_ok[i] ? Fast.White : Color.Lerp(Fast.White, Fast.Rgba(0.55f, 0.65f, 1f), _shake[i]));
         }
-        _canFill.SetSize(new Vector2(Mathf.Max(0.002f, _water * 0.54f), 0.09f));
+        _canFill.SetSize(Fast.V2(Mathf.Max(0.002f, _water * 0.54f), 0.09f));
         _canFill.On = _water > 0.01f;
         if (Done) { _tapStream.On = false; _pourStream.On = false; _drops.Rate = 0f; return; }
 
         // Hahn: halten, solange die Kanne darunter steht
-        bool tapHeld = !_drag && down && Vector2.Distance(mouse, Tap) < 0.55f;
+        bool tapHeld = !_drag && down && Fast.Dist(mouse, Tap) < 0.55f;
         bool filling = tapHeld && UnderTap(_canPos) && _water < 1f;
         _tapStream.On = tapHeld;
         if (tapHeld)
         {
-            var from = Tap + new Vector2(0.1f, -0.3f);
-            _tapStream.Arc(from, new Vector2(from.x, Mathf.Min(from.y - 0.1f, _canPos.y + 0.35f)), 0f, 0.012f, _t);
+            var from = Tap + Fast.V2(0.1f, -0.3f);
+            _tapStream.Arc(from, Fast.V2(from.x, Mathf.Min(from.y - 0.1f, _canPos.y + 0.35f)), 0f, 0.012f, _t);
         }
         if (filling) { _water = Mathf.Min(1f, _water + TapRate * dt); if (_water >= 1f) { _msg.text = AtlasTaskKit.T("WATER TO THE LINE"); } }
 
         // Kanne greifen und tragen
-        if (pressed && !tapHeld && Vector2.Distance(mouse, _canPos) < 0.6f) { _drag = true; _grabOff = _canPos - mouse; }
+        if (pressed && !tapHeld && Fast.Dist(mouse, _canPos) < 0.6f) { _drag = true; _grabOff = _canPos - mouse; }
         if (!down)
         {
             if (_drag && _over >= 0) Release(_over);
@@ -161,7 +161,7 @@ internal sealed class WmMeasureMechanic : IAtlasMechanic
         if (_drag)
         {
             var p = mouse + _grabOff;
-            _canPos = new Vector2(Mathf.Clamp(p.x, -2.9f, 2.6f), Mathf.Clamp(p.y, -1.3f, 1.6f));
+            _canPos = Fast.V2(Mathf.Clamp(p.x, -2.9f, 2.6f), Mathf.Clamp(p.y, -1.3f, 1.6f));
         }
         else if (!UnderTap(_canPos) && PotUnder(_canPos) < 0) _canPos = Vector2.MoveTowards(_canPos, CanHome, dt * 6f);
 
@@ -185,7 +185,7 @@ internal sealed class WmMeasureMechanic : IAtlasMechanic
         {
             // Bogen von der Tuelle in den Topf (Erde oben im Topf, hinter dem vorderen Rand)
             var sp = SpoutNow();
-            var land = new Vector2(Mathf.Clamp(sp.x + 0.2f, PotX[pot] - 0.28f, PotX[pot] + 0.28f), PotY + 0.4f);
+            var land = Fast.V2(Mathf.Clamp(sp.x + 0.2f, PotX[pot] - 0.28f, PotX[pot] + 0.28f), PotY + 0.4f);
             _pourStream.Arc(sp, land, 0.22f, 0.012f, _t);
             _drops.From = land; _drops.Rate = 9f;
             _water = Mathf.Max(0f, _water - dt * PourRate * CanUse);
@@ -195,7 +195,7 @@ internal sealed class WmMeasureMechanic : IAtlasMechanic
                 // ueber die Marke: laeuft ueber, Topf trocknet nicht, sondern wird neu angegossen
                 _errors++; _red = 1f; _shake[pot] = 1f;
                 _wet[pot] = 0f;
-                _spill.From = new Vector2(PotX[pot], PotY + 0.4f);
+                _spill.From = Fast.V2(PotX[pot], PotY + 0.4f);
                 _spill.Rate = 60f; _spill.Tick(0.15f); _spill.Rate = 0f;
                 _msg.text = AtlasTaskKit.T("OVERFLOW! START AGAIN");
                 _hint = 1.3f;
@@ -213,7 +213,7 @@ internal sealed class WmMeasureMechanic : IAtlasMechanic
             _ok[pot] = true; _okCount++;
             _wet[pot] = _need[pot];
             _bounce[pot] = 1f;
-            var green = new Color(0.45f, 0.95f, 0.5f);
+            var green = Fast.Rgba(0.45f, 0.95f, 0.5f);
             _mark[pot].Tint(green); _arrowL[pot].color = green; _arrowR[pot].color = green;
             if (_okCount >= 3) { Done = true; _msg.text = AtlasTaskKit.T("ALL WATERED"); _canPos = CanHome; }
         }

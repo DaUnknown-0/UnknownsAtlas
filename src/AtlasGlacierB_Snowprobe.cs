@@ -54,8 +54,8 @@ internal sealed class GbCard
     {
         float y = YOf(depth);
         _hole.On = _notch.On = true;
-        _hole.Pos = new Vector2(HoleX, y);
-        _notch.Pos = new Vector2(0.02f, y);
+        _hole.Pos = Fast.V2(HoleX, y);
+        _notch.Pos = Fast.V2(0.02f, y);
     }
 }
 
@@ -116,18 +116,18 @@ internal sealed class GbSnowprobeMechanic : IAtlasMechanic
         float tipY = Surface - _depth;
         // Griff bleibt unter der Ueberschrift (Oberkante hoechstens 1,9) und sinkt beim Druecken ein Stueck mit
         float gripY = Surface + 0.5f - 0.35f * Mathf.Clamp01(_depth / GbCard.DepthHi);
-        _grip.Pos = new Vector2(ProbeX + s.x, gripY + s.y * 0.5f);
-        _rod.Pos = new Vector2(ProbeX + s.x, gripY + 0.05f);
-        _rod.SetSize(new Vector2(0.09f, Mathf.Max(0.1f, gripY + 0.05f - tipY - 0.14f)));
+        _grip.Pos = Fast.V2(ProbeX + s.x, gripY + s.y * 0.5f);
+        _rod.Pos = Fast.V2(ProbeX + s.x, gripY + 0.05f);
+        _rod.SetSize(Fast.V2(0.09f, Mathf.Max(0.1f, gripY + 0.05f - tipY - 0.14f)));
         float bend = _state == 2 ? Mathf.Clamp01(_stateT * 4f) * 14f : 0f;
         // Spitze sitzt am Stabende (auch wenn der Stab sich verbiegt und kippt)
         float len = gripY + 0.05f - tipY - 0.14f, a = bend * 0.5f * Mathf.Deg2Rad;
-        var tip = new Vector2(ProbeX + s.x + Mathf.Sin(a) * len, gripY + 0.05f - Mathf.Cos(a) * len - 0.04f);
-        _tip.transform.localPosition = new Vector3(tip.x, tip.y, _tip.transform.localPosition.z);
-        _tip.transform.localEulerAngles = new Vector3(0f, 0f, 180f + bend * 0.5f);
+        var tip = Fast.V2(ProbeX + s.x + Mathf.Sin(a) * len, gripY + 0.05f - Mathf.Cos(a) * len - 0.04f);
+        _tip.transform.localPosition = Fast.V3(tip.x, tip.y, _tip.transform.localPosition.z);
+        _tip.transform.localEulerAngles = Fast.V3(0f, 0f, 180f + bend * 0.5f);
         _grip.Angle = bend;
-        _rod.P.T.localEulerAngles = new Vector3(0f, 0f, bend * 0.5f);
-        _rod.Tint(_state == 2 ? Bent : Color.white);
+        _rod.P.T.localEulerAngles = Fast.V3(0f, 0f, bend * 0.5f);
+        _rod.Tint(_state == 2 ? Bent : Fast.White);
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
@@ -158,7 +158,7 @@ internal sealed class GbSnowprobeMechanic : IAtlasMechanic
                 {
                     _state = 3; Done = true;
                     _card.Punch(_ground);
-                    _card.T.localScale = new Vector3(1.08f, 1.08f, 1f);
+                    _card.T.localScale = Fast.V3(1.08f, 1.08f, 1f);
                     GbKit.Sfx("pop", 0.55f);
                     GbKit.Say(_msg, "DEPTH LOGGED");
                 }
@@ -177,7 +177,7 @@ internal sealed class GbSnowprobeMechanic : IAtlasMechanic
                 if (_stateT > 0.5f && _depth <= 0f && !down) { _state = 0; _stateT = 0f; }
                 break;
             case 3:
-                _card.T.localScale = Vector3.Lerp(_card.T.localScale, Vector3.one, dt * 8f);
+                _card.T.localScale = Vector3.Lerp(_card.T.localScale, Fast.One3, dt * 8f);
                 break;
         }
         Place();

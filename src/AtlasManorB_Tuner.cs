@@ -114,7 +114,7 @@ internal sealed class MbTunerMechanic : IAtlasMechanic
     private void Dim()
     {
         float k = 1f - _dimA;
-        var c = new Color(k, k, k * 1.05f, 1f);
+        var c = Fast.Rgba(k, k, k * 1.05f, 1f);
         _radio.Tint(c);
         _knobC.Tint(c);
         _knobF.Tint(c);
@@ -128,7 +128,7 @@ internal sealed class MbTunerMechanic : IAtlasMechanic
             if (_shake[i] > 0f)
             {
                 _shake[i] -= dt;
-                _chunk[i].Pos = ChunkAt[i] + new Vector2(Mathf.Sin(_t * 70f) * 0.05f * Mathf.Clamp01(_shake[i] / 0.2f), 0f);
+                _chunk[i].Pos = ChunkAt[i] + Fast.V2(Mathf.Sin(_t * 70f) * 0.05f * Mathf.Clamp01(_shake[i] / 0.2f), 0f);
             }
         var sys = Sys;
         if (!Done && !Leave && _live && sys != null && !sys.IsActive) Leave = true;
@@ -140,8 +140,8 @@ internal sealed class MbTunerMechanic : IAtlasMechanic
             if (pressed)
             {
                 for (int i = 0; i < Chunks; i++)
-                    if (_hits[i] < 2 && Vector2.Distance(mouse, ChunkAt[i]) < 0.42f) { Hit(i); break; }
-                if (Vector2.Distance(mouse, KC) < 0.65f || Vector2.Distance(mouse, KF) < 0.5f) _hint = 1.2f;
+                    if (_hits[i] < 2 && Fast.Dist(mouse, ChunkAt[i]) < 0.42f) { Hit(i); break; }
+                if (Fast.Dist(mouse, KC) < 0.65f || Fast.Dist(mouse, KF) < 0.5f) _hint = 1.2f;
             }
             MbKit.Say(_msg, _hint > 0f ? "FREE THE ANTENNA FIRST" : "KNOCK THE ICE OFF");
             ShowWave();
@@ -155,7 +155,7 @@ internal sealed class MbTunerMechanic : IAtlasMechanic
         _f = Mathf.Clamp(_f - _rf.Delta / 360f, -1f, 1f);
         _knobC.Rot = -_c * 720f;
         _knobF.Rot = -_f * 360f;
-        MbKit.Place(_marker, BandAt + new Vector2(-BandW / 2f + BandW * _c, 0f));
+        MbKit.Place(_marker, BandAt + Fast.V2(-BandW / 2f + BandW * _c, 0f));
         ShowWave();
 
         bool clear = Mathf.Abs(_c - _tc) < CoarseTol && Mathf.Abs(_f - _tf) < FineTol;
@@ -179,14 +179,14 @@ internal sealed class MbTunerMechanic : IAtlasMechanic
         if (n == 9) AtlasTasks.DiagShotIn(0.18f, "tuner", "bits");     // die Splitter fliegen nur 0,6 s
         for (int k = 0; k < n; k++)
         {
-            var b = MatchKit.Box(_root, ChunkAt[i], new Vector2(0.07f, 0.07f), AtlasTaskKit.Tint("#bits", new Color(0.8f, 0.93f, 1f)), 8);
-            b.transform.localEulerAngles = new Vector3(0f, 0f, Random.Range(0f, 90f));
-            _bits.Add(b, new Vector2(Random.Range(-1.6f, 1.6f), Random.Range(0.4f, 2.2f)), 0.6f, Random.Range(-300f, 300f));
+            var b = MatchKit.Box(_root, ChunkAt[i], Fast.V2(0.07f, 0.07f), AtlasTaskKit.Tint("#bits", Fast.Rgba(0.8f, 0.93f, 1f)), 8);
+            b.transform.localEulerAngles = Fast.V3(0f, 0f, Random.Range(0f, 90f));
+            _bits.Add(b, Fast.V2(Random.Range(-1.6f, 1.6f), Random.Range(0.4f, 2.2f)), 0.6f, Random.Range(-300f, 300f));
         }
         if (_hits[i] == 1)
         {
             // Sprung im Eis: heller, etwas kleiner
-            _chunk[i].Tint(AtlasTaskKit.Tint("#crack", new Color(0.85f, 0.95f, 1f, 0.8f)));
+            _chunk[i].Tint(AtlasTaskKit.Tint("#crack", Fast.Rgba(0.85f, 0.95f, 1f, 0.8f)));
             _chunk[i].Scale = 0.85f;
             return;
         }
@@ -207,10 +207,10 @@ internal sealed class MbTunerMechanic : IAtlasMechanic
             y += noise * 0.42f * (Mathf.PerlinNoise(x * 7f + 3f, _t * 13f) * 2f - 1f);
             if (noise > 0.3f) y += noise * 0.12f * Random.Range(-1f, 1f);
             y = Mathf.Clamp(y, -ScreenSize.y / 2f + 0.07f, ScreenSize.y / 2f - 0.07f);
-            MatchKit.Set(_wave, k, ScreenAt + new Vector2(x, y), 5);
+            MatchKit.Set(_wave, k, ScreenAt + Fast.V2(x, y), 5);
         }
-        var col = Color.Lerp(new Color(0.55f, 0.85f, 0.6f), new Color(0.65f, 1f, 0.7f), voice);
-        _wave.startColor = _wave.endColor = Tuning ? col : new Color(0.4f, 0.55f, 0.45f, 0.6f);
+        var col = Color.Lerp(Fast.Rgba(0.55f, 0.85f, 0.6f), Fast.Rgba(0.65f, 1f, 0.7f), voice);
+        _wave.startColor = _wave.endColor = Tuning ? col : Fast.Rgba(0.4f, 0.55f, 0.45f, 0.6f);
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)

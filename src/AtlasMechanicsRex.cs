@@ -36,9 +36,9 @@ internal static class RexKit
     public static void UpdateBar((SpriteRenderer Fill, TextMeshPro Text) bar)
     {
         float w = Mathf.Max(0.01f, 6.0f * Mathf.Clamp01(AtlasRex.Sleep / 100f));
-        bar.Fill.transform.localScale = new Vector3(w / 0.16f, 0.24f / 0.16f, 1f);
+        bar.Fill.transform.localScale = Fast.V3(w / 0.16f, 0.24f / 0.16f, 1f);
         var p = bar.Fill.transform.localPosition;
-        bar.Fill.transform.localPosition = new Vector3(-3.0f + w / 2f, p.y, p.z);
+        bar.Fill.transform.localPosition = Fast.V3(-3.0f + w / 2f, p.y, p.z);
         bar.Text.text = $"REX ASLEEP {Mathf.FloorToInt(AtlasRex.Sleep)}%     {Mathf.CeilToInt(AtlasRex.TimeLeft)}s";
     }
 
@@ -164,8 +164,8 @@ internal sealed class MusicBoxMechanic : IAtlasMechanic
                 float pitch = _omega > AtlasRex.CrankMax ? 1f + (_omega - AtlasRex.CrankMax) * 0.35f
                             : _omega < AtlasRex.CrankMin ? 1f - (AtlasRex.CrankMin - _omega) * 0.12f : 1f;
                 AtlasRex.PlayNextNote(0.55f, pitch);
-                var s = MatchKit.Symbol(_root, Box + new Vector2(Random.Range(-1.2f, 1.2f), 0.55f), 2, 0.12f,
-                                        inZone ? new Color(1f, 0.85f, 0.45f) : new Color(0.7f, 0.72f, 0.78f), 9);
+                var s = MatchKit.Symbol(_root, Box + Fast.V2(Random.Range(-1.2f, 1.2f), 0.55f), 2, 0.12f,
+                                        inZone ? Fast.Rgba(1f, 0.85f, 0.45f) : Fast.Rgba(0.7f, 0.72f, 0.78f), 9);
                 _sparks.Add((s, 1f));
             }
         }
@@ -175,32 +175,32 @@ internal sealed class MusicBoxMechanic : IAtlasMechanic
             life -= dt * 0.9f;
             if (life <= 0f || r == null) { if (r != null) Object.Destroy(r.gameObject); _sparks.RemoveAt(i); continue; }
             var p = r.transform.localPosition;
-            r.transform.localPosition = new Vector3(p.x + Mathf.Sin(life * 9f) * 0.004f, p.y + dt * 0.8f, p.z);
+            r.transform.localPosition = Fast.V3(p.x + Mathf.Sin(life * 9f) * 0.004f, p.y + dt * 0.8f, p.z);
             var c = r.color; c.a = life; r.color = c;
             _sparks[i] = (r, life);
         }
         _msg.text = _stun > 0f ? "THE REX SHAKES IT!" : _omega < 0.05f ? "KEEP WINDING" : _omega < AtlasRex.CrankMin ? "FASTER"
                   : _omega > AtlasRex.CrankMax ? "TOO FAST" : "IN TIME";
-        _msg.color = inZone ? new Color(0.5f, 1f, 0.6f) : _stun > 0f ? new Color(1f, 0.55f, 0.5f) : new Color(1f, 0.75f, 0.35f);
+        _msg.color = inZone ? Fast.Rgba(0.5f, 1f, 0.6f) : _stun > 0f ? Fast.Rgba(1f, 0.55f, 0.5f) : Fast.Rgba(1f, 0.75f, 0.35f);
         Apply();
     }
 
     private void Apply()
     {
         float a = _ang * Mathf.Deg2Rad;
-        var k = C + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Arm;
+        var k = C + Fast.V2(Mathf.Cos(a), Mathf.Sin(a)) * Arm;
         MatchKit.Set(_arm, 0, C, 6);
         MatchKit.Set(_arm, 1, k, 6);
-        _knob.localPosition = new Vector3(k.x, k.y, -0.08f);
+        _knob.localPosition = Fast.V3(k.x, k.y, -0.08f);
         float na = (180f - Mathf.Clamp(_omega, 0f, GaugeMax) / GaugeMax * 180f) * Mathf.Deg2Rad;
         MatchKit.Set(_needle, 0, G, 6);
-        MatchKit.Set(_needle, 1, G + new Vector2(Mathf.Cos(na), Mathf.Sin(na)) * (GaugeR - 0.05f), 6);
+        MatchKit.Set(_needle, 1, G + Fast.V2(Mathf.Cos(na), Mathf.Sin(na)) * (GaugeR - 0.05f), 6);
         // Walze dreht mit: Stifte laufen von oben nach unten durch
         float phase = -_ang / 360f;
         foreach (var (r, col, row) in _pins)
         {
             float y = Mathf.Repeat(row / 3f + phase + col * 0.137f, 1f);
-            r.transform.localPosition = new Vector3(Box.x - 1.3f + col * 0.153f, Box.y - 0.2f + (y - 0.5f) * 0.44f, r.transform.localPosition.z);
+            r.transform.localPosition = Fast.V3(Box.x - 1.3f + col * 0.153f, Box.y - 0.2f + (y - 0.5f) * 0.44f, r.transform.localPosition.z);
             var c = r.color; c.a = y < 0.08f || y > 0.92f ? 0f : 1f; r.color = c;
         }
         RexKit.UpdateBar(_bar);
@@ -377,8 +377,8 @@ internal sealed class NightLightMechanic : IAtlasMechanic
         {
             _noiseNext = Time.time + 0.08f;
             var px = new Color32[80 * 54];
-            for (int i = 0; i < px.Length; i++) { byte g = (byte)Random.Range(20, 200); px[i] = new Color32(g, g, g, 255); }
-            _noise.SetPixels32(px);
+            for (int i = 0; i < px.Length; i++) { byte g = (byte)Random.Range(20, 200); px[i] = Fast.C32(g, g, g, 255); }
+            Fast.Pixels(_noise, px);
             _noise.Apply(false);
         }
         if (_camMat.mainTexture != _noise) _camMat.mainTexture = _noise;
@@ -415,16 +415,16 @@ internal sealed class NightLightMechanic : IAtlasMechanic
         _grace = inZone ? 0.25f : _grace - dt;
         AtlasRex.SetInput(AtlasRex.Light, _grace > 0f);
         _dev.text = $"OFF BY {Mathf.RoundToInt(dev)}";
-        _dev.color = inZone ? new Color(0.5f, 1f, 0.6f) : new Color(1f, 0.75f, 0.35f);
+        _dev.color = inZone ? Fast.Rgba(0.5f, 1f, 0.6f) : Fast.Rgba(1f, 0.75f, 0.35f);
         _msg.text = inZone ? "STARS IN PLACE" : AtlasRex.WarnPhase > 0f ? "HE IS ABOUT TO ROAR" : "TURN THE PROJECTOR";
-        _msg.color = inZone ? new Color(0.5f, 1f, 0.6f) : AtlasRex.WarnPhase > 0f ? new Color(1f, 0.55f, 0.5f) : Color.white;
+        _msg.color = inZone ? Fast.Rgba(0.5f, 1f, 0.6f) : AtlasRex.WarnPhase > 0f ? Fast.Rgba(1f, 0.55f, 0.5f) : Fast.White;
         Apply();
     }
 
     private static Vector2 Rot(Vector2 p, float deg)
     {
         float a = deg * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a);
-        return Sky + new Vector2(p.x * c - p.y * s, p.x * s + p.y * c);
+        return Sky + Fast.V2(p.x * c - p.y * s, p.x * s + p.y * c);
     }
 
     private void Apply()
@@ -433,9 +433,9 @@ internal sealed class NightLightMechanic : IAtlasMechanic
         for (int i = 0; i < Stars.Length; i++)
         {
             var t = Rot(Stars[i], _target); var s = Rot(Stars[i], _rot);
-            _rings[i].localPosition = new Vector3(t.x, t.y, _rings[i].localPosition.z);
-            _stars[i].localPosition = new Vector3(s.x, s.y, _stars[i].localPosition.z);
-            _stars[i].localScale = Vector3.one * (ok ? 0.5f : 0.42f);
+            _rings[i].localPosition = Fast.V3(t.x, t.y, _rings[i].localPosition.z);
+            _stars[i].localPosition = Fast.V3(s.x, s.y, _stars[i].localPosition.z);
+            _stars[i].localScale = Fast.One3 * (ok ? 0.5f : 0.42f);
         }
         for (int k = 0; k < Links.Length / 2; k++)
         {
@@ -444,7 +444,7 @@ internal sealed class NightLightMechanic : IAtlasMechanic
             MatchKit.Set(_targetLines[k], 1, Rot(Stars[b], _target), 2);
             MatchKit.Set(_starLines[k], 0, Rot(Stars[a], _rot), 4);
             MatchKit.Set(_starLines[k], 1, Rot(Stars[b], _rot), 4);
-            var c = new Color(1f, 0.92f, 0.62f, ok ? 0.85f : 0.3f);
+            var c = Fast.Rgba(1f, 0.92f, 0.62f, ok ? 0.85f : 0.3f);
             _starLines[k].startColor = _starLines[k].endColor = c;
         }
         RexKit.UpdateBar(_bar);

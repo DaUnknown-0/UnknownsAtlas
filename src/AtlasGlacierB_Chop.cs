@@ -89,7 +89,7 @@ internal sealed class GbChopMechanic : IAtlasMechanic
         if (_hint > 0f) { _hint -= dt; if (_hint <= 0f && !Done && _state != 2) GbKit.Say(_msg, "CLICK TO SPLIT ON THE MARK"); }
         TickHalves(dt);
         _zone.On = _log.T.gameObject.activeSelf && _state != 4 && !Done;
-        if (_zone.P.T.gameObject.activeSelf) _zone.Pos = new Vector2(_logX, LogTop + 0.02f);
+        if (_zone.P.T.gameObject.activeSelf) _zone.Pos = Fast.V2(_logX, LogTop + 0.02f);
 
         switch (_state)
         {
@@ -103,7 +103,7 @@ internal sealed class GbChopMechanic : IAtlasMechanic
                     _hit = off <= HitHalf;
                     _strikeY = off <= LogHalf ? LogTop : Mathf.Abs(_axeX - StumpC.x) <= 0.7f ? StumpTop : -1.9f;
                     _state = 1; _stateT = 0f;
-                    _freeFrom = new Vector2(_axeX, _axeY);
+                    _freeFrom = Fast.V2(_axeX, _axeY);
                 }
                 break;
             case 1:
@@ -118,15 +118,15 @@ internal sealed class GbChopMechanic : IAtlasMechanic
                 {
                     _split++;
                     GbKit.CountOn(_marks[_split - 1], 0.34f);
-                    _chips.From = new Vector2(_logX, LogTop); _chips.Rate = 80f; _chips.Tick(0.12f); _chips.Rate = 0f;
+                    _chips.From = Fast.V2(_logX, LogTop); _chips.Rate = 80f; _chips.Tick(0.12f); _chips.Rate = 0f;
                     _log.On = false;
                     _halfL.On = _halfR.On = true;
-                    _halfL.Pos = new Vector2(_logX - 0.2f, LogY); _halfR.Pos = new Vector2(_logX + 0.2f, LogY);
+                    _halfL.Pos = Fast.V2(_logX - 0.2f, LogY); _halfR.Pos = Fast.V2(_logX + 0.2f, LogY);
                     _splitT = 0f;
                     GbKit.Sfx("pop", 0.4f);
                     if (_split >= Logs) { Done = true; GbKit.Say(_msg, "FIREWOOD READY"); }
                     _state = 3; _stateT = 0f;
-                    _freeFrom = new Vector2(_axeX, _axeY);
+                    _freeFrom = Fast.V2(_axeX, _axeY);
                 }
                 else
                 {
@@ -139,8 +139,8 @@ internal sealed class GbChopMechanic : IAtlasMechanic
             case 2:
             {
                 // festgesteckt: fassen und schnell nach oben ziehen
-                var grip = new Vector2(_axeX, _strikeY + 0.9f);
-                if (pressed && Vector2.Distance(mouse, grip) < 0.9f) { _grab = true; _grabY = mouse.y; _grabT = 0f; }
+                var grip = Fast.V2(_axeX, _strikeY + 0.9f);
+                if (pressed && Fast.Dist(mouse, grip) < 0.9f) { _grab = true; _grabY = mouse.y; _grabT = 0f; }
                 if (_grab && down)
                 {
                     _grabT += dt;
@@ -150,8 +150,8 @@ internal sealed class GbChopMechanic : IAtlasMechanic
                     {
                         _grab = false;
                         _state = 3; _stateT = 0f;
-                        _freeFrom = new Vector2(_axeX, _axeY);
-                        _chips.From = new Vector2(_axeX, _strikeY); _chips.Rate = 40f; _chips.Tick(0.1f); _chips.Rate = 0f;
+                        _freeFrom = Fast.V2(_axeX, _axeY);
+                        _chips.From = Fast.V2(_axeX, _strikeY); _chips.Rate = 40f; _chips.Tick(0.1f); _chips.Rate = 0f;
                         GbKit.Sfx("click", 0.5f);
                         GbKit.Say(_msg, "CLICK TO SPLIT ON THE MARK");
                     }
@@ -165,7 +165,7 @@ internal sealed class GbChopMechanic : IAtlasMechanic
                 // Axt hebt sich zurueck in den Schwung
                 float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_stateT / 0.3f));
                 float s = Mathf.Sin(_phase);
-                var to = new Vector2(SwingX + SwingAmp * s, SwingY + 0.1f * s * s);
+                var to = Fast.V2(SwingX + SwingAmp * s, SwingY + 0.1f * s * s);
                 _axeX = Mathf.Lerp(_freeFrom.x, to.x, k);
                 _axeY = Mathf.Lerp(_freeFrom.y, to.y, k);
                 if (k >= 1f)
@@ -182,13 +182,13 @@ internal sealed class GbChopMechanic : IAtlasMechanic
                 _phase += dt * Speed;
                 SwingPos();
                 float k = Mathf.Clamp01(_stateT / 0.25f);
-                _log.Pos = new Vector2(_logX, Mathf.Lerp(1.5f, LogY, k * k));
+                _log.Pos = Fast.V2(_logX, Mathf.Lerp(1.5f, LogY, k * k));
                 if (k >= 1f) { _state = 0; _stateT = 0f; GbKit.Sfx("thud", 0.3f); }
                 break;
             }
         }
         var sh = WmcKit.Shake(_shake, _t, 0.05f);
-        _axe.Pos = new Vector2(_axeX, _axeY) + sh;
+        _axe.Pos = Fast.V2(_axeX, _axeY) + sh;
     }
 
     private void TickHalves(float dt)
@@ -197,8 +197,8 @@ internal sealed class GbChopMechanic : IAtlasMechanic
         _splitT += dt;
         float k = Mathf.Clamp01(_splitT / 0.5f);
         float y = LogY + Mathf.Sin(k * Mathf.PI) * 0.35f - k * 0.35f;
-        _halfL.Pos = new Vector2(_logX - 0.2f - k * 0.9f, y);
-        _halfR.Pos = new Vector2(_logX + 0.2f + k * 0.9f, y);
+        _halfL.Pos = Fast.V2(_logX - 0.2f - k * 0.9f, y);
+        _halfR.Pos = Fast.V2(_logX + 0.2f + k * 0.9f, y);
         _halfL.Angle = k * 70f;
         _halfR.Angle = -k * 70f;
         if (_splitT > 0.75f && !Done) { _halfL.On = _halfR.On = false; _splitT = -1f; }

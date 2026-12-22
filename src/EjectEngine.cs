@@ -529,18 +529,18 @@ internal static class EjectEngine {
                 sx = ((float)_rng.NextDouble() * 2f - 1f) * _shakeAmp * k; sy = ((float)_rng.NextDouble() * 2f - 1f) * _shakeAmp * k;
             }
             float s = _base * z;
-            World.localScale = new Vector3(s, s, 1f);
-            World.localPosition = new Vector3((-cx + sx) * s, (-cy + sy) * s, 1f);
+            World.localScale = Fast.V3(s, s, 1f);
+            World.localPosition = Fast.V3((-cx + sx) * s, (-cy + sy) * s, 1f);
 
             var map = new Dictionary<string, Xf>();
             void Put(ObjDef o, Transform tr, SpriteRenderer sr, int i, Xf W) {
-                tr.localPosition = new Vector3(W.X, W.Y, -i * 0.0005f);
-                tr.localEulerAngles = new Vector3(0f, 0f, W.Rot);
-                tr.localScale = new Vector3(W.Sx, W.Sy, 1f);
+                tr.localPosition = Fast.V3(W.X, W.Y, -i * 0.0005f);
+                tr.localEulerAngles = Fast.V3(0f, 0f, W.Rot);
+                tr.localScale = Fast.V3(W.Sx, W.Sy, 1f);
                 if (sr != null) {
                     float a = Mathf.Clamp01(W.A);
                     sr.enabled = a > 0.003f;
-                    sr.color = new Color(o.Tint.r * W.B, o.Tint.g * W.B, o.Tint.b * W.B, a);
+                    sr.color = Fast.Rgba(o.Tint.r * W.B, o.Tint.g * W.B, o.Tint.b * W.B, a);
                 }
             }
             foreach (var (o, tr, sr, i) in _objs) {
@@ -558,12 +558,12 @@ internal static class EjectEngine {
             if (P != null) {
                 if (hidden && !_pHidden) { _pHidden = true; P.gameObject.SetActive(false); }
                 if (!hidden) {
-                    P.localScale = new Vector3(_pBase.x * PW.Sx, _pBase.y * PW.Sy, _pBase.z);
-                    P.localEulerAngles = new Vector3(0f, 0f, PW.Rot);
+                    P.localScale = Fast.V3(_pBase.x * PW.Sx, _pBase.y * PW.Sy, _pBase.z);
+                    P.localEulerAngles = Fast.V3(0f, 0f, PW.Rot);
                     float r = PW.Rot * Mathf.Deg2Rad, ox = _pOff.x * PW.Sx, oy = _pOff.y * PW.Sy;
-                    P.localPosition = new Vector3(PW.X - (ox * Mathf.Cos(r) - oy * Mathf.Sin(r)), PW.Y - (ox * Mathf.Sin(r) + oy * Mathf.Cos(r)), P.localPosition.z);
+                    P.localPosition = Fast.V3(PW.X - (ox * Mathf.Cos(r) - oy * Mathf.Sin(r)), PW.Y - (ox * Mathf.Sin(r) + oy * Mathf.Cos(r)), P.localPosition.z);
                     float a = Mathf.Clamp01(PW.A);
-                    foreach (var pr in _pRenderers) if (pr != null) { var c = pr.color; if (Mathf.Abs(c.a - a) > 0.004f) pr.color = new Color(c.r, c.g, c.b, a); }
+                    foreach (var pr in _pRenderers) if (pr != null) { var c = pr.color; if (Mathf.Abs(c.a - a) > 0.004f) pr.color = Fast.Rgba(c.r, c.g, c.b, a); }
                 }
             }
             foreach (var (o, tr, sr, i) in _objs) {
@@ -580,17 +580,17 @@ internal static class EjectEngine {
                 float rot = p.Rot;
                 if (em.Stretch && (p.Vx != 0f || p.Vy != 0f)) rot = Mathf.Atan2(p.Vx, -p.Vy) * Mathf.Rad2Deg;
                 var tr = p.R.transform;
-                tr.localPosition = new Vector3(p.X, p.Y, -0.3f);
-                tr.localEulerAngles = new Vector3(0f, 0f, rot);
-                tr.localScale = new Vector3(k, k, 1f);
-                p.R.color = new Color(em.Tint.r, em.Tint.g, em.Tint.b, Mathf.Clamp01(a));
+                tr.localPosition = Fast.V3(p.X, p.Y, -0.3f);
+                tr.localEulerAngles = Fast.V3(0f, 0f, rot);
+                tr.localScale = Fast.V3(k, k, 1f);
+                p.R.color = Fast.Rgba(em.Tint.r, em.Tint.g, em.Tint.b, Mathf.Clamp01(a));
             }
             // Blitz und Balken
             float fk = 1f - (t - _flashAt) / Mathf.Max(0.001f, _flashDur);
-            _flash.color = fk > 0f && fk <= 1f ? new Color(_flashCol.r, _flashCol.g, _flashCol.b, _flashA * fk) : Color.clear;
+            _flash.color = fk > 0f && fk <= 1f ? Fast.Rgba(_flashCol.r, _flashCol.g, _flashCol.b, _flashA * fk) : Fast.Clear;
             float bi = Ease("out", Mathf.Clamp01(t / Mathf.Max(0.01f, Doc.In)));
-            _top.transform.localScale = new Vector3(40f / 0.16f, Doc.Top * bi / 0.16f, 1f);
-            _bot.transform.localScale = new Vector3(40f / 0.16f, Doc.Bottom * bi / 0.16f, 1f);
+            _top.transform.localScale = Fast.V3(40f / 0.16f, Doc.Top * bi / 0.16f, 1f);
+            _bot.transform.localScale = Fast.V3(40f / 0.16f, Doc.Bottom * bi / 0.16f, 1f);
         }
 
         private bool _released;
@@ -620,7 +620,7 @@ internal static class EjectEngine {
         _live = run;
         var ec = run.Ec;
         var hud = HudManager.Instance;
-        if (hud != null) hud.StartCoroutine(hud.CoFadeFullScreen(Color.black, Color.clear, 0.2f, false));
+        if (hud != null) hud.StartCoroutine(hud.CoFadeFullScreen(Color.black, Fast.Clear, 0.2f, false));
         ec.StartCoroutine(ec.HandleText(run.Def.TextAt, run.Def.TextDur));
         float len = run.Def.Length;
         while (run.T < len) {
@@ -636,12 +636,12 @@ internal static class EjectEngine {
             if (imp) {
                 float k = Mathf.Clamp01(u / 0.3f);
                 float sc = k < 1f ? Mathf.Lerp(0.2f, 1.1f, k) : Mathf.Lerp(1.1f, 1f, Mathf.Clamp01((u - 0.3f) / 0.2f));
-                ec.ImpostorText.transform.localScale = Vector3.one * sc;
+                ec.ImpostorText.transform.localScale = Fast.One3 * sc;
             }
             try { run.Step(Mathf.Min(0.05f, Time.deltaTime)); } catch { }
             yield return null;
         }
-        if (hud != null) hud.StartCoroutine(hud.CoFadeFullScreen(Color.clear, Color.black, 0.2f, false));
+        if (hud != null) hud.StartCoroutine(hud.CoFadeFullScreen(Fast.Clear, Color.black, 0.2f, false));
         for (float u = 0f; u < 0.25f; u += Time.deltaTime) yield return null;
         run.Release();
         if (_live == run) _live = null;
@@ -668,7 +668,7 @@ internal static class EjectSynth {
                 if (s == null || s.Length < 2) return;
                 c = AudioClip.Create("eject_" + name, s.Length, 1, Sr, false);
                 c.hideFlags |= HideFlags.HideAndDontSave;
-                c.SetData(s, 0);
+                ClipFill.SetData(c, s, 1);
                 Clips[name] = c;
             }
             SoundManager.Instance.PlaySound(c, false, vol * 0.8f);

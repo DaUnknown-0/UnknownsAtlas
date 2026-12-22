@@ -113,7 +113,7 @@ internal sealed class GaGearTrainMechanic : IAtlasMechanic
             GaKit.Rotate(_pulley, _rot * R[0] / R[2] * 0.4f);
             foreach (var c in _chairs)
             {
-                var p = (Vector2)c.localPosition + new Vector2(-spin / Spin0 * 1.1f * dt, 0f);
+                var p = (Vector2)c.localPosition + Fast.V2(-spin / Spin0 * 1.1f * dt, 0f);
                 if (p.x < -3.1f) p.x += 6.25f;
                 GaKit.Move(c, p);
                 c.gameObject.SetActive(p.x < PulleyAt.x - 0.2f);
@@ -127,7 +127,7 @@ internal sealed class GaGearTrainMechanic : IAtlasMechanic
 
         if (pressed && _drag < 0)
         {
-            if (Vector2.Distance(mouse, ButtonAt) < 0.45f)
+            if (Fast.Dist(mouse, ButtonAt) < 0.45f)
             {
                 _push = 1f;
                 if (AllSeated) { _run = 0f; GaKit.Sfx("click", 0.6f); GaKit.Say(_msg, "STARTING..."); }
@@ -136,7 +136,7 @@ internal sealed class GaGearTrainMechanic : IAtlasMechanic
             }
             for (int i = N - 1; i >= 0; i--)
             {
-                if (_seated[i] || Vector2.Distance(mouse, _gear[i].localPosition) > R[i] * 0.95f) continue;
+                if (_seated[i] || Fast.Dist(mouse, _gear[i].localPosition) > R[i] * 0.95f) continue;
                 _drag = i;
                 _grabOff = (Vector2)_gear[i].localPosition - mouse;
                 break;
@@ -145,15 +145,15 @@ internal sealed class GaGearTrainMechanic : IAtlasMechanic
         if (_drag < 0) return;
         var g = _gear[_drag];
         GaKit.Move(g, mouse + _grabOff);
-        g.localScale = Vector3.one * 1.06f;
+        g.localScale = Fast.One3 * 1.06f;
         if (down) return;
-        g.localScale = Vector3.one;
+        g.localScale = Fast.One3;
         int at = -1;
         float best = 0.55f;
         for (int k = 0; k < N; k++)
         {
             if (_seated[k]) continue;
-            float d = Vector2.Distance(g.localPosition, Axle[k]);
+            float d = Fast.Dist(g.localPosition, Axle[k]);
             if (d < best) { best = d; at = k; }
         }
         if (at == _drag)
@@ -193,7 +193,7 @@ internal sealed class GaGearTrainMechanic : IAtlasMechanic
         if (_flyT < 0f || _flyGear < 0) return;
         _flyT = Mathf.Min(1f, _flyT + dt / 0.3f);
         float k = Mathf.SmoothStep(0f, 1f, _flyT);
-        GaKit.Move(_gear[_flyGear], Vector2.Lerp(_flyFrom, _home[_flyGear], k) + new Vector2(0f, Mathf.Sin(k * Mathf.PI) * 0.4f));
+        GaKit.Move(_gear[_flyGear], Vector2.Lerp(_flyFrom, _home[_flyGear], k) + Fast.V2(0f, Mathf.Sin(k * Mathf.PI) * 0.4f));
         if (_flyT >= 1f) { _flyT = -1f; _flyGear = -1; }
     }
 
@@ -201,9 +201,9 @@ internal sealed class GaGearTrainMechanic : IAtlasMechanic
     {
         bool ready = AllSeated && _run < 0f;
         float a = ready ? 0.35f + 0.3f * Mathf.Sin(_t * 6f) : _run >= 0f ? 0.25f : 0f;
-        _buttonGlow.color = new Color(1f, _run >= 0f ? 0.9f : 0.4f, 0.3f, a);
+        _buttonGlow.color = Fast.Rgba(1f, _run >= 0f ? 0.9f : 0.4f, 0.3f, a);
         float s = 1f - 0.12f * _push;
-        _button.transform.localScale = new Vector3(s, s, 1f);
+        _button.transform.localScale = Fast.V3(s, s, 1f);
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)

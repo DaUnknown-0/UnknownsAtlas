@@ -94,19 +94,21 @@ internal static class AtlasDusk
 
     public static void Tick(float dt)
     {
-        if (!Wald || _root == null) return;
+        if (!Wald || !Fast.Alive(_root)) return;
         try
         {
-            float lv = Level, t = Time.time;
+            float lv = Level, t = AtlasFrame.Now;
+            float night = Mathf.Clamp01(lv * 1.4f - 0.2f);
+            if (night <= 0f) return;                                                  // am Abend leuchtet noch keins
             foreach (var f in Flies)
             {
-                if (f.R == null) continue;
-                float s = f.Seed;
-                var off = new Vector2(Mathf.PerlinNoise(s, t * 0.12f) - 0.5f, Mathf.PerlinNoise(s + 31f, t * 0.12f) - 0.5f) * (2f * f.Range);
-                f.R.transform.position = new Vector3(f.Home.x + off.x, f.Home.y + off.y, -1.5f);
+                if (!Fast.Alive(f.R)) continue;
+                float s = f.Seed, reach = 2f * f.Range;
+                f.R.transform.position = Fast.V3(f.Home.x + (Fast.Noise(s, t * 0.12f) - 0.5f) * reach,
+                    f.Home.y + (Fast.Noise(s + 31f, t * 0.12f) - 0.5f) * reach, -1.5f);
                 // Leuchten in Pulsen: an, kurz halten, aus
                 float pulse = Mathf.Clamp01(Mathf.Sin(t * (1.1f + (s % 1f)) + s) * 1.6f - 0.3f);
-                f.R.color = new Color(0.85f, 1f, 0.45f, Mathf.Clamp01(lv * 1.4f - 0.2f) * (0.35f + 0.65f * pulse));
+                f.R.color = Fast.Rgba(0.85f, 1f, 0.45f, night * (0.35f + 0.65f * pulse));
             }
         }
         catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} tick: {e.Message}"); }
@@ -131,13 +133,13 @@ internal static class AtlasDusk
                 float dx = (x - 15.5f) / 16f, dy = (y - 15.5f) / 16f, r = Mathf.Sqrt(dx * dx + dy * dy);
                 float a = Mathf.Clamp01(1f - r);
                 a = Mathf.Max(a * a * a * 0.9f, Mathf.Clamp01((0.16f - r) * 14f)); // heller Kern, weicher Schein
-                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                px[y * n + x] = Fast.C32(255, 255, 255, (byte)(a * 255));
             }
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.filterMode = FilterMode.Bilinear;
         tex.Apply(false, true);
         tex.hideFlags |= HideFlags.HideAndDontSave;
-        var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+        var s = Sprite.Create(tex, new Rect(0, 0, n, n), Fast.V2(0.5f, 0.5f), 100f);
         s.hideFlags |= HideFlags.HideAndDontSave;
         return s;
     }

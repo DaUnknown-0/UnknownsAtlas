@@ -106,7 +106,7 @@ internal sealed class BulbsMechanic : IAtlasMechanic
         Paint();
     }
 
-    private Vector2 BulbPos(int i) => _socket[i] + new Vector2(0f, -Hang);
+    private Vector2 BulbPos(int i) => _socket[i] + Fast.V2(0f, -Hang);
 
     private SpriteRenderer MakeBulb(Transform parent, Vector2 pos, bool dead)
     {
@@ -136,16 +136,16 @@ internal sealed class BulbsMechanic : IAtlasMechanic
         for (int i = 0; i < Count; i++)
         {
             var b = _bulb[i];
-            if (b == null) { _glow[i].color = new Color(1f, 1f, 1f, 0f); continue; }
+            if (b == null) { _glow[i].color = Fast.Rgba(1f, 1f, 1f, 0f); continue; }
             bool on = Lit(i);
             if (_flick[i] > 0f) on = Mathf.Repeat(_flick[i], 0.12f) < 0.06f ? !on : on;
             if (Done) on = Mathf.Repeat(_t * 3f + i * 0.37f, 1f) < 0.85f;
             var hue = Hue[i % Hue.Length];
-            if (_state[i] == State.Dead) b.color = _tested[i] ? new Color(0.45f, 0.38f, 0.33f) : new Color(0.36f, 0.36f, 0.4f);
-            else b.color = on ? Color.Lerp(hue, Color.white, 0.25f) : new Color(hue.r * 0.32f, hue.g * 0.32f, hue.b * 0.32f + 0.05f);
-            _glow[i].color = on && _state[i] == State.Good ? new Color(hue.r, hue.g, hue.b, 0.35f) : new Color(1f, 1f, 1f, 0f);
+            if (_state[i] == State.Dead) b.color = _tested[i] ? Fast.Rgba(0.45f, 0.38f, 0.33f) : Fast.Rgba(0.36f, 0.36f, 0.4f);
+            else b.color = on ? Color.Lerp(hue, Fast.White, 0.25f) : Fast.Rgba(hue.r * 0.32f, hue.g * 0.32f, hue.b * 0.32f + 0.05f);
+            _glow[i].color = on && _state[i] == State.Good ? Fast.Rgba(hue.r, hue.g, hue.b, 0.35f) : Fast.Rgba(1f, 1f, 1f, 0f);
             float sp = _spin[i];
-            b.transform.localEulerAngles = new Vector3(0f, 0f, sp > 0f ? Mathf.Sin(sp * 40f) * 18f * sp : 0f);
+            b.transform.localEulerAngles = Fast.V3(0f, 0f, sp > 0f ? Mathf.Sin(sp * 40f) * 18f * sp : 0f);
         }
     }
 
@@ -161,9 +161,9 @@ internal sealed class BulbsMechanic : IAtlasMechanic
         {
             var (t, v, age) = _falling[i];
             age += dt;
-            v += new Vector2(0f, -9f * dt);
-            t.localPosition += new Vector3(v.x * dt, v.y * dt, 0f);
-            t.localEulerAngles += new Vector3(0f, 0f, 300f * dt);
+            v += Fast.V2(0f, -9f * dt);
+            t.localPosition += Fast.V3(v.x * dt, v.y * dt, 0f);
+            t.localEulerAngles += Fast.V3(0f, 0f, 300f * dt);
             _falling[i] = (t, v, age);
             if (age > 0.9f) { Object.Destroy(t.gameObject); _falling.RemoveAt(i); }
         }
@@ -178,7 +178,7 @@ internal sealed class BulbsMechanic : IAtlasMechanic
             for (int i = 0; i < Count; i++)
             {
                 if (_bulb[i] == null) continue;
-                float d = Vector2.Distance(mouse, BulbPos(i));
+                float d = Fast.Dist(mouse, BulbPos(i));
                 if (d < best) { best = d; hit = i; }
             }
             if (hit >= 0)
@@ -191,13 +191,13 @@ internal sealed class BulbsMechanic : IAtlasMechanic
                     _held = _bulb[hit].transform;
                     _heldFrom = hit;
                     _spin[hit] = 1f;
-                    var spark = ManorKitA.Glow(_root, BulbPos(hit), 0.6f, new Color(1f, 0.95f, 0.7f, 0.9f), 9);
-                    _falling.Add((spark.transform, new Vector2(0f, 3f), 0.5f));
+                    var spark = ManorKitA.Glow(_root, BulbPos(hit), 0.6f, Fast.Rgba(1f, 0.95f, 0.7f, 0.9f), 9);
+                    _falling.Add((spark.transform, Fast.V2(0f, 3f), 0.5f));
                     ManorKitA.Sfx("spark", 0.4f);
                     Say("BURNT OUT! PULL IT OUT");
                 }
             }
-            else if (MatchKit.In(mouse, BoxAt, new Vector2(0.8f, 0.5f)) && Empty() >= 0)
+            else if (MatchKit.In(mouse, BoxAt, Fast.V2(0.8f, 0.5f)) && Empty() >= 0)
             {
                 _held = MakeBulb(_root, mouse, false).transform;
                 _heldFrom = -1;
@@ -213,28 +213,28 @@ internal sealed class BulbsMechanic : IAtlasMechanic
             var home = BulbPos(_heldFrom);
             var off = mouse - home;
             ManorKitA.Move(_held, home + off);
-            _held.localEulerAngles = new Vector3(0f, 0f, Mathf.Clamp(off.magnitude / Pull, 0f, 1f) * 200f);
+            _held.localEulerAngles = Fast.V3(0f, 0f, Mathf.Clamp(off.magnitude / Pull, 0f, 1f) * 200f);
             if (down) return;
             if (off.magnitude >= Pull)
             {
                 _state[_heldFrom] = State.Empty;
-                _falling.Add((_held, new Vector2(off.x * 2f, 1f), 0f));
+                _falling.Add((_held, Fast.V2(off.x * 2f, 1f), 0f));
                 _bulb[_heldFrom] = null;
                 ManorKitA.Sfx("click", 0.5f);
                 Say("SCREW IN A SPARE");
             }
-            else { ManorKitA.Move(_held, home); _held.localEulerAngles = Vector3.zero; }
+            else { ManorKitA.Move(_held, home); _held.localEulerAngles = Fast.Zero3; }
             _held = null;
             _heldFrom = -1;
             return;
         }
 
         // Ersatzbirne in eine leere Fassung
-        _held.GetComponent<SpriteRenderer>().color = Color.white;
+        _held.GetComponent<SpriteRenderer>().color = Fast.White;
         ManorKitA.Move(_held, mouse);
         if (down) return;
         int slot = -1;
-        for (int i = 0; i < Count; i++) if (_state[i] == State.Empty && Vector2.Distance(mouse, BulbPos(i)) < 0.5f) slot = i;
+        for (int i = 0; i < Count; i++) if (_state[i] == State.Empty && Fast.Dist(mouse, BulbPos(i)) < 0.5f) slot = i;
         if (slot >= 0)
         {
             ManorKitA.Move(_held, BulbPos(slot));
@@ -250,7 +250,7 @@ internal sealed class BulbsMechanic : IAtlasMechanic
             if (all) { Done = true; ManorKitA.Say(_msg, "MERRY AND BRIGHT"); }
             else Say("ANOTHER ONE IS BROKEN");
         }
-        else _falling.Add((_held, new Vector2(0f, 0.5f), 0.3f));
+        else _falling.Add((_held, Fast.V2(0f, 0.5f), 0.3f));
         _held = null;
     }
 

@@ -33,6 +33,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -47,6 +48,7 @@ internal static class AtlasLive
     internal const string None = "none";
     private const string OwnRepo = "DaUnknown-0/UnknownsAtlas-Assets";
     private const float ResolveEvery = 90f;
+    private const int StallMs = 15000;
     private const int MaxJsonBytes = 4 << 20, MaxFileBytes = 8 << 20, MaxFiles = 32;
 
     private static readonly Regex RepoRx = new(@"^DaUnknown-0/[A-Za-z0-9_.-]+$");
@@ -75,8 +77,11 @@ internal static class AtlasLive
     /// <summary>Bild-Ersatz: voller Ressourcenname -> Bytes (von Apply gesetzt).</summary>
     private static readonly Dictionary<string, byte[]> Images = new(StringComparer.Ordinal);
 
-    private static Task<Patch> _job;
-    private static string _jobKey, _jobFor;          // _jobFor: Ziel-Hash bei Gaesten, null beim Host
+    /// <summary>Laufende Abfragen je Karte; Want = Ziel-Hash bei Gaesten, null beim Host. Frueher gab es nur EINE fuer
+    /// alles: eine haengende oder aus der letzten Lobby stammende Abfrage hielt jede andere Karte auf.</summary>
+    private static readonly Dictionary<string, (Task<Patch> Task, string Want)> Jobs = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly List<string> JobsDone = new();
+    private static float _nextTick;
     private static readonly Dictionary<string, float> ResolvedAt = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Tried = new(StringComparer.OrdinalIgnoreCase);
     private static string _hostKey, _hostSha, _hostHash;   // Vorgabe des Hosts (Gast)
@@ -138,6 +143,9 @@ internal static class AtlasLive
     internal static void AmongUsClient_OnGameJoined_Postfix()
     {
         _hostKey = _hostSha = _hostHash = null;
+        // Ergebnisse der letzten Lobby gehoeren zu einem anderen Host: die Aufgaben enden von selbst, ihr Ergebnis verfaellt
+        Jobs.Clear();
+        ResolvedAt.Clear();
         if (AmongUsClient.Instance != null && !AmongUsClient.Instance.AmHost) Tried.Clear();
     }
 
@@ -150,19 +158,21 @@ internal static class AtlasLive
     {
         try
         {
+            float now = Time.realtimeSinceStartup;
+            if (now < _nextTick) return;
+            _nextTick = now + 0.2f;
             // Ab dem Countdown und in der Runde bleibt der Stand stehen: ein spaet fertiger Download wartet bis zur Lobby.
             if (g != null && g.startState == GameStartManager.StartingStates.Countdown) return;
             if (ShipStatus.Instance != null && !Freeplay) return;
             Collect();
-            if (_job != null) return;
             string key = AtlasSelection.CurrentKey;
-            if (key == null || !Repos.TryGetValue(key, out var repo)) return;
+            if (key == null || Jobs.ContainsKey(key) || !Repos.TryGetValue(key, out var repo)) return;
             if (Decides)
             {
                 // Schalter aus: dieser Host gibt die eingebaute Karte vor (Gaeste folgen immer dem Host)
                 if (!Enabled) { if (HashOf(key) != None) Store(new Patch { Key = key, Hash = None }); return; }
-                if (ResolvedAt.TryGetValue(key, out float at) && Time.realtimeSinceStartup - at < ResolveEvery) return;
-                ResolvedAt[key] = Time.realtimeSinceStartup;
+                if (ResolvedAt.TryGetValue(key, out float at) && now - at < ResolveEvery) return;
+                ResolvedAt[key] = now;
                 string local = Freeplay ? _localFolder?.Value : null;
                 string branch = string.IsNullOrWhiteSpace(_branch?.Value) ? "main" : _branch.Value.Trim();
                 string have = Loaded.TryGetValue(key, out var cur) ? cur.Sha : null;
@@ -174,8 +184,8 @@ internal static class AtlasLive
                 if (hash == None) { Store(new Patch { Key = key, Hash = None }); return; }
                 // fehlgeschlagene Downloads hoechstens alle 5 s wiederholen
                 string slot = key + "@" + hash;
-                if (ResolvedAt.TryGetValue(slot, out float at) && Time.realtimeSinceStartup - at < 5f) return;
-                ResolvedAt[slot] = Time.realtimeSinceStartup;
+                if (ResolvedAt.TryGetValue(slot, out float at) && now - at < 5f) return;
+                ResolvedAt[slot] = now;
                 Start(key, hash, () => Fetch(key, repo, sha, hash));
             }
         }
@@ -184,15 +194,24 @@ internal static class AtlasLive
 
     private static void Start(string key, string forHash, Func<Patch> work)
     {
-        _jobKey = key; _jobFor = forHash;
-        _job = Task.Run(work);
+        Jobs[key] = (Task.Run(work), forHash);
     }
 
     private static void Collect()
     {
-        if (_job == null || !_job.IsCompleted) return;
-        var job = _job; string key = _jobKey, want = _jobFor;
-        _job = null; _jobKey = null; _jobFor = null;
+        if (Jobs.Count == 0) return;
+        JobsDone.Clear();
+        foreach (var kv in Jobs) if (kv.Value.Task.IsCompleted) JobsDone.Add(kv.Key);
+        foreach (string key in JobsDone)
+        {
+            var (task, want) = Jobs[key];
+            Jobs.Remove(key);
+            Finish(key, task, want);
+        }
+    }
+
+    private static void Finish(string key, Task<Patch> job, string want)
+    {
         Tried.Add(key);
         if (job.IsFaulted)
         {
@@ -280,12 +299,18 @@ internal static class AtlasLive
         using var res = Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
         if (allowMissing && res.StatusCode == HttpStatusCode.NotFound) return null;
         if (!res.IsSuccessStatusCode) throw new IOException($"HTTP {(int)res.StatusCode} for {url}");
+        // HttpClient.Timeout gilt mit ResponseHeadersRead nur bis zu den Kopfzeilen. Bricht die Leitung danach ein, wartete
+        // Read ohne Ende, und der Host kam nie ueber "checking the map for corrections" hinaus (Start gesperrt). Jetzt
+        // bricht jede Lesepause ueber 15 s ab; eine langsame, aber laufende Leitung bleibt erlaubt.
+        using var stall = new CancellationTokenSource();
         using var s = res.Content.ReadAsStream();
         using var ms = new MemoryStream();
         var buf = new byte[81920];
-        int n;
-        while ((n = s.Read(buf, 0, buf.Length)) > 0)
+        while (true)
         {
+            stall.CancelAfter(StallMs);
+            int n = s.ReadAsync(buf, 0, buf.Length, stall.Token).GetAwaiter().GetResult();
+            if (n <= 0) break;
             ms.Write(buf, 0, n);
             if (ms.Length > max) throw new IOException("download too large");
         }

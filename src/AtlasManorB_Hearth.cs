@@ -101,7 +101,7 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
         _match.Pos = head;
         _match.Rot = rot;
         MbKit.Place(_headGlow, head);
-        _matchFlame.Pos = head + new Vector2(0f, 0.02f);
+        _matchFlame.Pos = head + Fast.V2(0f, 0.02f);
     }
 
     private Vector2 Head => _match.Pos;
@@ -143,8 +143,8 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
         {
             _dragLog = -1;
             for (int i = Logs - 1; i >= 0; i--)
-                if (_slotOf[i] < 0 && _fly[i] >= 1f && Vector2.Distance(mouse, _logs[i].Pos) < 0.5f) { _dragLog = i; break; }
-            if (_dragLog < 0 && (Vector2.Distance(mouse, MatchHome) < 0.5f || MatchKit.In(mouse, BellowsAt + new Vector2(0f, 0.35f), new Vector2(0.9f, 0.45f))))
+                if (_slotOf[i] < 0 && _fly[i] >= 1f && Fast.Dist(mouse, _logs[i].Pos) < 0.5f) { _dragLog = i; break; }
+            if (_dragLog < 0 && (Fast.Dist(mouse, MatchHome) < 0.5f || MatchKit.In(mouse, BellowsAt + Fast.V2(0f, 0.35f), Fast.V2(0.9f, 0.45f))))
                 Hint("STACK THE LOGS FIRST");
         }
         if (_dragLog < 0) return;
@@ -157,26 +157,26 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
         log.R.sortingOrder = 4 + (_placed == 2 ? 1 : 0);
         _flyFrom[i2] = mouse;
         _fly[i2] = 0f;
-        if (MatchKit.In(mouse, Grate + new Vector2(0f, 0.4f), new Vector2(1.3f, 0.8f)))
+        if (MatchKit.In(mouse, Grate + Fast.V2(0f, 0.4f), Fast.V2(1.3f, 0.8f)))
         {
             _slotOf[i2] = _placed;
             log.Rot = SlotRot[_placed];
             log.R.sortingOrder = 4 + (_placed == 2 ? 1 : 0);
             _placed++;
-            for (int k = 0; k < 4; k++) Ash(Slot[_slotOf[i2]] + new Vector2(Random.Range(-0.3f, 0.3f), -0.1f));
+            for (int k = 0; k < 4; k++) Ash(Slot[_slotOf[i2]] + Fast.V2(Random.Range(-0.3f, 0.3f), -0.1f));
             if (_placed == Logs) _stage = 1;
         }
     }
 
     private void Ash(Vector2 p)
     {
-        var b = MatchKit.Box(_root, p, new Vector2(0.05f, 0.05f), new Color(0.55f, 0.52f, 0.5f, 0.9f), 9);
-        _bits.Add(b, new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(0.3f, 0.8f)), 0.5f);
+        var b = MatchKit.Box(_root, p, Fast.V2(0.05f, 0.05f), Fast.Rgba(0.55f, 0.52f, 0.5f, 0.9f), 9);
+        _bits.Add(b, Fast.V2(Random.Range(-0.4f, 0.4f), Random.Range(0.3f, 0.8f)), 0.5f);
     }
 
     private void TickMatch(float dt, Vector2 mouse, bool down, bool pressed)
     {
-        if (pressed && !_dragMatch && (Vector2.Distance(mouse, Head) < 0.6f || (!_lit && Vector2.Distance(mouse, MatchHome) < 0.5f)))
+        if (pressed && !_dragMatch && (Fast.Dist(mouse, Head) < 0.6f || (!_lit && Fast.Dist(mouse, MatchHome) < 0.5f)))
         {
             _dragMatch = true;
             _inStrip = false;
@@ -186,7 +186,7 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
             _matchT += dt;
             float f = 1f + 0.15f * Mathf.Sin(_t * 31f);
             _matchFlame.Scale2(f, f * (1f + 0.1f * Mathf.Sin(_t * 23f)));
-            _headGlow.color = new Color(1f, 0.7f, 0.3f, 0.55f);
+            _headGlow.color = Fast.Rgba(1f, 0.7f, 0.3f, 0.55f);
             if (_matchT > MatchLife) { Hint("THE MATCH BURNT OUT"); Reset(); return; }
         }
         if (!_dragMatch) return;
@@ -195,7 +195,7 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
         if (!_lit)
         {
             // Strich ueber die Reibflaeche: Kopf in der Flaeche, Weg und Tempo messen
-            bool inside = MatchKit.In(mouse, StripAt, StripHalf + new Vector2(0.05f, 0.1f));
+            bool inside = MatchKit.In(mouse, StripAt, StripHalf + Fast.V2(0.05f, 0.1f));
             if (inside && !_inStrip) { _inStrip = true; _stripX0 = mouse.x; _stripT = 0f; }
             if (_inStrip)
             {
@@ -212,7 +212,7 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
         }
         if (down) return;
         _dragMatch = false;
-        if (_lit && MatchKit.In(mouse, FireAt + new Vector2(0f, 0.1f), new Vector2(1.2f, 0.75f)))
+        if (_lit && MatchKit.In(mouse, FireAt + Fast.V2(0f, 0.1f), Fast.V2(1.2f, 0.75f)))
         {
             _fire = Kindle;
             _stage = 2;
@@ -223,7 +223,7 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
             return;
         }
         if (_lit) Hint("HOLD IT TO THE LOGS");
-        if (!_lit) PlaceMatch(MatchHome + new Vector2(MatchLen / 2f, 0f), 0f);
+        if (!_lit) PlaceMatch(MatchHome + Fast.V2(MatchLen / 2f, 0f), 0f);
     }
 
     private void Light()
@@ -233,15 +233,15 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
         _matchFlame.Scale = 1f;
         for (int k = 0; k < 6; k++)
         {
-            var b = MatchKit.Box(_root, Head, new Vector2(0.05f, 0.05f), new Color(1f, 0.8f, 0.3f), 15);
-            _bits.Add(b, new Vector2(Random.Range(-1.2f, 1.2f), Random.Range(0.2f, 1.4f)), 0.35f);
+            var b = MatchKit.Box(_root, Head, Fast.V2(0.05f, 0.05f), Fast.Rgba(1f, 0.8f, 0.3f), 15);
+            _bits.Add(b, Fast.V2(Random.Range(-1.2f, 1.2f), Random.Range(0.2f, 1.4f)), 0.35f);
         }
     }
 
     private void Smoke(Vector2 p)
     {
-        var g = MbKit.Glow(_root, p, 0.35f, new Color(0.8f, 0.8f, 0.8f, 0.6f), 15);
-        _bits.Add(g, new Vector2(Random.Range(-0.1f, 0.1f), 0.6f), 0.6f);
+        var g = MbKit.Glow(_root, p, 0.35f, Fast.Rgba(0.8f, 0.8f, 0.8f, 0.6f), 15);
+        _bits.Add(g, Fast.V2(Random.Range(-0.1f, 0.1f), 0.6f), 0.6f);
     }
 
     /// <summary>Streichholz zurueck in die Schachtel (ausgegangen): neu anreissen.</summary>
@@ -250,13 +250,13 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
         _lit = false;
         _dragMatch = false;
         _matchFlame.Scale = 0f;
-        _headGlow.color = new Color(1f, 0.7f, 0.3f, 0f);
-        PlaceMatch(MatchHome + new Vector2(MatchLen / 2f, 0f), 0f);
+        _headGlow.color = Fast.Rgba(1f, 0.7f, 0.3f, 0f);
+        PlaceMatch(MatchHome + Fast.V2(MatchLen / 2f, 0f), 0f);
     }
 
     private void TickBellows(float dt, Vector2 mouse, bool down, bool pressed)
     {
-        if (pressed && MatchKit.In(mouse, BellowsAt + new Vector2(0f, 0.35f), new Vector2(1.0f, 0.55f))) { _bellowsHeld = true; _pressY = mouse.y; }
+        if (pressed && MatchKit.In(mouse, BellowsAt + Fast.V2(0f, 0.35f), Fast.V2(1.0f, 0.55f))) { _bellowsHeld = true; _pressY = mouse.y; }
         if (!down) _bellowsHeld = false;
         float want = _bellowsHeld ? Mathf.Clamp01((_pressY - mouse.y) / Squeeze) : 0f;
         _squeeze = _bellowsHeld ? want : Mathf.MoveTowards(_squeeze, 0f, dt * 5f);
@@ -268,8 +268,8 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
             _fire = Mathf.Min(1f, _fire + Puff);
             for (int k = 0; k < 3; k++)
             {
-                var g = MbKit.Glow(_root, Nozzle, 0.3f, new Color(1f, 1f, 1f, 0.5f), 9);
-                _bits.Add(g, new Vector2(-2.2f + Random.Range(-0.3f, 0.3f), Random.Range(-0.2f, 0.4f)), 0.4f);
+                var g = MbKit.Glow(_root, Nozzle, 0.3f, Fast.Rgba(1f, 1f, 1f, 0.5f), 9);
+                _bits.Add(g, Fast.V2(-2.2f + Random.Range(-0.3f, 0.3f), Random.Range(-0.2f, 0.4f)), 0.4f);
             }
             if (_fire >= 1f)
             {
@@ -293,11 +293,11 @@ internal sealed class MbHearthMechanic : IAtlasMechanic
             float s = k <= 0f ? 0f : (0.45f + 1.15f * k) * wob;
             _flames[i].Scale2(s * (0.9f + 0.1f * Mathf.Sin(_t * 13f + i)), s);
         }
-        _glow.color = new Color(1f, 0.55f, 0.15f, Mathf.Clamp01(lvl) * (0.55f + 0.05f * Mathf.Sin(_t * 9f)));
+        _glow.color = Fast.Rgba(1f, 0.55f, 0.15f, Mathf.Clamp01(lvl) * (0.55f + 0.05f * Mathf.Sin(_t * 9f)));
         if (lvl > 0.5f && Random.value < dt * 8f * lvl)
         {
-            var b = MatchKit.Box(_root, FireAt + new Vector2(Random.Range(-0.5f, 0.5f), 0.4f), new Vector2(0.04f, 0.04f), new Color(1f, 0.75f, 0.3f), 8);
-            _bits.Add(b, new Vector2(Random.Range(-0.2f, 0.2f), Random.Range(0.6f, 1.2f)), 0.7f);
+            var b = MatchKit.Box(_root, FireAt + Fast.V2(Random.Range(-0.5f, 0.5f), 0.4f), Fast.V2(0.04f, 0.04f), Fast.Rgba(1f, 0.75f, 0.3f), 8);
+            _bits.Add(b, Fast.V2(Random.Range(-0.2f, 0.2f), Random.Range(0.6f, 1.2f)), 0.7f);
         }
     }
 

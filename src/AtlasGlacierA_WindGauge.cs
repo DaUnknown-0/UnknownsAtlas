@@ -107,7 +107,7 @@ internal sealed class GaWindGaugeMechanic : IAtlasMechanic
             if (pressed)
                 for (int i = 0; i < N; i++)
                 {
-                    if (_hp[i] <= 0 || Vector2.Distance(mouse, CupAt(i)) > CupR) continue;
+                    if (_hp[i] <= 0 || Fast.Dist(mouse, CupAt(i)) > CupR) continue;
                     _hp[i]--;
                     _knock[i] = 1f;
                     if (_hp[i] == 1) { _crackR[i].gameObject.SetActive(true); _iceR[i].gameObject.SetActive(false); GaKit.Sfx("click", 0.55f); }
@@ -158,7 +158,7 @@ internal sealed class GaWindGaugeMechanic : IAtlasMechanic
         GaKit.Rotate(_rotor, _angle);
         for (int i = 0; i < N; i++)
         {
-            var p = CupAt(i) + new Vector2(_knock[i] > 0f ? Mathf.Sin(_t * 70f) * 0.05f * _knock[i] : 0f, 0f);
+            var p = CupAt(i) + Fast.V2(_knock[i] > 0f ? Mathf.Sin(_t * 70f) * 0.05f * _knock[i] : 0f, 0f);
             GaKit.Move(_cup[i], p);
             GaKit.Rotate(_cup[i], _angle + i * 120f);
             GaKit.Move(_iceR[i].transform, p);
@@ -177,12 +177,12 @@ internal sealed class GaWindGaugeMechanic : IAtlasMechanic
             lr.enabled = _running;
             if (!_running) continue;
             float u = Mathf.Repeat(_t * 0.9f + i * 0.33f, 1f);
-            var dir = GaKit.Polar(Vector2.zero, 1f, _windAng);
-            var side = new Vector2(-dir.y, dir.x) * ((i - 1) * 0.55f);
+            var dir = GaKit.Polar(Fast.Zero2, 1f, _windAng);
+            var side = Fast.V2(-dir.y, dir.x) * ((i - 1) * 0.55f);
             var a = VaneAt + side + dir * Mathf.Lerp(-1.4f, 1.0f, u);
             MatchKit.Set(lr, 0, a, 10);
             MatchKit.Set(lr, 1, a + dir * 0.45f, 10);
-            lr.startColor = lr.endColor = new Color(1f, 1f, 1f, 0.6f * Mathf.Sin(u * Mathf.PI));
+            lr.startColor = lr.endColor = Fast.Rgba(1f, 1f, 1f, 0.6f * Mathf.Sin(u * Mathf.PI));
         }
     }
 

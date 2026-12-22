@@ -147,38 +147,38 @@ internal sealed class PatchboardMechanic : IAtlasMechanic
 
     private void UpdateCable()
     {
-        var end = (Vector2)_plug.localPosition + new Vector2(-PlugLen, 0f);
+        var end = (Vector2)_plug.localPosition + Fast.V2(-PlugLen, 0f);
         ManorKitA.Sag(_cable, Anchor, end, 0.25f + 0.1f * Mathf.Abs(end.x - Anchor.x) / 5f, 6);
     }
 
     private void TickBoard(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _red = Mathf.Max(0f, _red - dt * 2f);
-        if (_redIdx >= 0) _jacks[_redIdx].R.color = Color.Lerp(Color.white, new Color(1f, 0.4f, 0.35f), _red);
+        if (_redIdx >= 0) _jacks[_redIdx].R.color = Color.Lerp(Fast.White, Fast.Rgba(1f, 0.4f, 0.35f), _red);
         if (_fall >= 0f)
         {
             _fall += dt;
             float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_fall / 0.35f));
-            ManorKitA.Move(_plug, Vector2.Lerp(_fallFrom, PlugHome, k) + new Vector2(0f, -Mathf.Sin(k * Mathf.PI) * 0.3f));
+            ManorKitA.Move(_plug, Vector2.Lerp(_fallFrom, PlugHome, k) + Fast.V2(0f, -Mathf.Sin(k * Mathf.PI) * 0.3f));
             if (k >= 1f) _fall = -1f;
             UpdateCable();
             return;
         }
         if (Done) return;
-        if (pressed && Vector2.Distance(mouse, (Vector2)_plug.localPosition + new Vector2(-PlugLen / 2f, 0f)) < 0.6f) _drag = true;
+        if (pressed && Fast.Dist(mouse, (Vector2)_plug.localPosition + Fast.V2(-PlugLen / 2f, 0f)) < 0.6f) _drag = true;
         if (!_drag) return;
-        ManorKitA.Move(_plug, mouse + new Vector2(PlugLen / 2f, 0f));
+        ManorKitA.Move(_plug, mouse + Fast.V2(PlugLen / 2f, 0f));
         UpdateCable();
         if (down) return;
         _drag = false;
         var tip = (Vector2)_plug.localPosition;
         int hit = -1;
-        for (int i = 0; i < _jacks.Count; i++) if (Vector2.Distance(tip, _jacks[i].P) < 0.45f) hit = i;
+        for (int i = 0; i < _jacks.Count; i++) if (Fast.Dist(tip, _jacks[i].P) < 0.45f) hit = i;
         if (hit >= 0 && _jacks[hit].S == _target)
         {
             ManorKitA.Move(_plug, _jacks[hit].P);
-            _jacks[hit].L.color = new Color(0.45f, 1f, 0.5f);
-            _jacks[hit].R.color = new Color(0.75f, 1f, 0.75f);
+            _jacks[hit].L.color = Fast.Rgba(0.45f, 1f, 0.5f);
+            _jacks[hit].R.color = Fast.Rgba(0.75f, 1f, 0.75f);
             UpdateCable();
             Done = true;
             ManorKitA.Sfx("pop", 0.6f);
@@ -226,19 +226,19 @@ internal sealed class PatchboardMechanic : IAtlasMechanic
 
     private void SetLever()
     {
-        ManorKitA.Move(_handle, new Vector2(SlotX.x + _shakeX, _y));
-        MatchKit.Set(_rod, 0, new Vector2(SlotX.x, RestY - 0.02f), 4);
-        MatchKit.Set(_rod, 1, new Vector2(SlotX.x, _y), 4);
-        var c = _charge < 0.5f ? Color.Lerp(new Color(0.85f, 0.18f, 0.12f), new Color(1f, 0.85f, 0.2f), _charge * 2f)
-                               : Color.Lerp(new Color(1f, 0.85f, 0.2f), new Color(0.35f, 1f, 0.4f), (_charge - 0.5f) * 2f);
+        ManorKitA.Move(_handle, Fast.V2(SlotX.x + _shakeX, _y));
+        MatchKit.Set(_rod, 0, Fast.V2(SlotX.x, RestY - 0.02f), 4);
+        MatchKit.Set(_rod, 1, Fast.V2(SlotX.x, _y), 4);
+        var c = _charge < 0.5f ? Color.Lerp(Fast.Rgba(0.85f, 0.18f, 0.12f), Fast.Rgba(1f, 0.85f, 0.2f), _charge * 2f)
+                               : Color.Lerp(Fast.Rgba(1f, 0.85f, 0.2f), Fast.Rgba(0.35f, 1f, 0.4f), (_charge - 0.5f) * 2f);
         _lamp.color = c;
-        _lampGlow.color = new Color(c.r, c.g, c.b, 0.15f + 0.35f * _charge);
+        _lampGlow.color = Fast.Rgba(c.r, c.g, c.b, 0.15f + 0.35f * _charge);
     }
 
     private void TickLever(float dt, Vector2 mouse, bool down, bool pressed)
     {
         if (Done) { SetLever(); return; }
-        if (pressed && MatchKit.In(mouse, (Vector2)_handle.localPosition, new Vector2(0.65f, 0.4f))) _grab = true;
+        if (pressed && MatchKit.In(mouse, (Vector2)_handle.localPosition, Fast.V2(0.65f, 0.4f))) _grab = true;
         if (!down) _grab = false;
         if (_grab)
         {

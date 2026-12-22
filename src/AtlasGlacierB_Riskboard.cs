@@ -73,14 +73,14 @@ internal sealed class GbRiskboardMechanic : IAtlasMechanic
 
     private void Place()
     {
-        _pointer.Pos = new Vector2(_px - BoardC.x, RailY - BoardC.y);
-        _bolt.Pos = new Vector2(_bx - BoardC.x, BoltY - BoardC.y);
+        _pointer.Pos = Fast.V2(_px - BoardC.x, RailY - BoardC.y);
+        _bolt.Pos = Fast.V2(_bx - BoardC.x, BoltY - BoardC.y);
         var s = WmcKit.Shake(_shake, _t, 0.08f);
-        _board.localPosition = new Vector3(BoardC.x + s.x, BoardC.y + s.y, 0f);
-        _frame.Pos = new Vector2(FieldX[_at] - BoardC.x, FieldY - BoardC.y);
+        _board.localPosition = Fast.V3(BoardC.x + s.x, BoardC.y + s.y, 0f);
+        _frame.Pos = Fast.V2(FieldX[_at] - BoardC.x, FieldY - BoardC.y);
         float pulse = Done ? Mathf.Abs(Mathf.Sin((_t - _doneAt) * 6f)) * Mathf.Clamp01(1.5f - (_t - _doneAt)) : 0f;
         _frame.P.Scale = 1f + 0.12f * pulse;
-        _frame.Tint(Done ? new Color(0.6f, 1f, 0.6f, 1f) : Color.white);
+        _frame.Tint(Done ? Fast.Rgba(0.6f, 1f, 0.6f, 1f) : Fast.White);
     }
 
     // Griffe in Tafel-Koordinaten (die Tafel wackelt nur sichtbar)
@@ -96,7 +96,7 @@ internal sealed class GbRiskboardMechanic : IAtlasMechanic
         {
             if (pressed)
             {
-                if (Vector2.Distance(mouse, BoltGrip) < 0.55f) _dragB = true;
+                if (Fast.Dist(mouse, BoltGrip) < 0.55f) _dragB = true;
                 else if (Mathf.Abs(mouse.x - _px) < 0.5f && Mathf.Abs(mouse.y - RailY) < 0.55f) _dragP = true;
                 else if (mouse.y > FieldY - 0.45f && mouse.y < FieldY + 0.45f)
                 {

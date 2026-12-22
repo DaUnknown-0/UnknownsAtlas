@@ -110,7 +110,7 @@ internal static class MatchKit
 
     public static bool In(Vector2 p, Vector2 c, Vector2 half) => Mathf.Abs(p.x - c.x) <= half.x && Mathf.Abs(p.y - c.y) <= half.y;
 
-    public static void SetZ(Transform t, int order) { var p = t.localPosition; t.localPosition = new Vector3(p.x, p.y, -order * 0.01f); }
+    public static void SetZ(Transform t, int order) { var p = t.localPosition; t.localPosition = Fast.V3(p.x, p.y, -order * 0.01f); }
 
     private static Material _lineMat;
     public static LineRenderer Line(Transform parent, Color c, float width, int order, int points = 2)
@@ -129,7 +129,7 @@ internal static class MatchKit
         return lr;
     }
 
-    public static void Set(LineRenderer lr, int i, Vector2 p, int order) => lr.SetPosition(i, new Vector3(p.x, p.y, -order * 0.01f));
+    public static void Set(LineRenderer lr, int i, Vector2 p, int order) => lr.SetPosition(i, Fast.V3(p.x, p.y, -order * 0.01f));
 
     /// <summary>Farbiges Rechteck (Balken, Fuellstand) aus einer weissen Textur.</summary>
     public static SpriteRenderer Box(Transform parent, Vector2 center, Vector2 size, Color c, int order)
@@ -173,17 +173,17 @@ internal static class MatchKit
                             break;
                     }
                     float alpha = Mathf.Clamp01(0.5f - d * N / 2f / 1.5f);
-                    px[y * N + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+                    px[y * N + x] = Fast.C32(255, 255, 255, (byte)(alpha * 255f));
                 }
-            tex.SetPixels32(px);
+            Fast.Pixels(tex, px);
             tex.Apply(false, true);
-            _symbols[shape] = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+            _symbols[shape] = Sprite.Create(tex, new Rect(0, 0, N, N), Fast.V2(0.5f, 0.5f), N);
             _symbols[shape].hideFlags = HideFlags.HideAndDontSave;
         }
         var go = new GameObject("symbol") { layer = 5 };
         go.transform.SetParent(parent, false);
-        go.transform.localPosition = new Vector3(pos.x, pos.y, -order * 0.01f);
-        go.transform.localScale = Vector3.one * size;
+        go.transform.localPosition = Fast.V3(pos.x, pos.y, -order * 0.01f);
+        go.transform.localScale = Fast.One3 * size;
         var sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = _symbols[shape];
         sr.color = c;
@@ -228,7 +228,7 @@ internal sealed class Rotary
     public void Tick(Vector2 m, bool down, bool pressed)
     {
         Delta = 0f;
-        float d = Vector2.Distance(m, C);
+        float d = Fast.Dist(m, C);
         if (pressed && d >= R0 && d <= R1) { Active = true; _last = Ang(m); }
         if (!down) Active = false;
         if (!Active) return;
@@ -279,12 +279,12 @@ internal sealed class TillMechanic : IAtlasMechanic
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _red = Mathf.Max(0f, _red - dt * 2f);
-        _tray.color = Color.Lerp(Color.white, new Color(1f, 0.5f, 0.5f), _red);
+        _tray.color = Color.Lerp(Fast.White, Fast.Rgba(1f, 0.5f, 0.5f), _red);
         if (Done) return;
         if (pressed && _dragging == null)
         {
             foreach (var m in Money)
-                if (Vector2.Distance(mouse, m.Pos) < m.R)
+                if (Fast.Dist(mouse, m.Pos) < m.R)
                 {
                     _dragging = AtlasTaskKit.Sprite(_root, m.File, 100f, mouse, 6).gameObject;
                     _dragValue = m.Value;
@@ -293,7 +293,7 @@ internal sealed class TillMechanic : IAtlasMechanic
         }
         if (_dragging != null)
         {
-            _dragging.transform.localPosition = new Vector3(mouse.x, mouse.y, _dragging.transform.localPosition.z);
+            _dragging.transform.localPosition = Fast.V3(mouse.x, mouse.y, _dragging.transform.localPosition.z);
             if (!down)
             {
                 if (MatchKit.In(mouse, TrayC, TrayHalf))
@@ -404,7 +404,7 @@ internal sealed class SortMechanic : IAtlasMechanic
         for (int b = 0; b < _red.Length; b++)
         {
             _red[b] = Mathf.Max(0f, _red[b] - dt * 2f);
-            _binRends[b].R.color = Color.Lerp(Color.white, new Color(1f, 0.45f, 0.45f), _red[b]);
+            _binRends[b].R.color = Color.Lerp(Fast.White, Fast.Rgba(1f, 0.45f, 0.45f), _red[b]);
         }
         if (Done) return;
         if (pressed && _drag < 0)
@@ -413,17 +413,17 @@ internal sealed class SortMechanic : IAtlasMechanic
             for (int i = 0; i < _items.Count; i++)
             {
                 if (_items[i].T == null) continue;
-                float d = Vector2.Distance(mouse, _items[i].T.localPosition);
+                float d = Fast.Dist(mouse, _items[i].T.localPosition);
                 if (d < best) { best = d; _drag = i; _grabOff = (Vector2)_items[i].T.localPosition - mouse; }
             }
         }
         if (_drag < 0) return;
         var it = _items[_drag];
         var p = mouse + _grabOff;
-        it.T.localPosition = new Vector3(p.x, p.y, it.T.localPosition.z);
+        it.T.localPosition = Fast.V3(p.x, p.y, it.T.localPosition.z);
         if (down) return;
         int hit = -1;
-        for (int b = 0; b < _binRends.Count; b++) if (MatchKit.In(p, _binRends[b].C, new Vector2(0.85f, 1.1f))) hit = b;
+        for (int b = 0; b < _binRends.Count; b++) if (MatchKit.In(p, _binRends[b].C, Fast.V2(0.85f, 1.1f))) hit = b;
         if (hit == it.Bin)
         {
             Object.Destroy(it.T.gameObject);
@@ -433,7 +433,7 @@ internal sealed class SortMechanic : IAtlasMechanic
         else
         {
             if (hit >= 0) { _red[hit] = 1f; Errors++; }
-            it.T.localPosition = new Vector3(it.Home.x, it.Home.y, it.T.localPosition.z);
+            it.T.localPosition = Fast.V3(it.Home.x, it.Home.y, it.T.localPosition.z);
         }
         _drag = -1;
     }
@@ -482,17 +482,17 @@ internal sealed class HoldLeverMechanic : IAtlasMechanic
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
-        bool holding = down && Vector2.Distance(mouse, Pivot) < 2.6f && mouse.x < Pivot.x + 1.4f;
+        bool holding = down && Fast.Dist(mouse, Pivot) < 2.6f && mouse.x < Pivot.x + 1.4f;
         _angle = Mathf.MoveTowards(_angle, holding ? -40f : 0f, 220f * dt);
-        _lever.localEulerAngles = new Vector3(0, 0, _angle);
+        _lever.localEulerAngles = Fast.V3(0, 0, _angle);
         if (Done) return;
         if (holding && _angle <= -35f)
         {
             _held += dt;
-            var s = new Vector2(Mathf.Sin(Time.time * 55f), Mathf.Cos(Time.time * 43f)) * 0.05f;
-            _container.localPosition = new Vector3(_c0.x + s.x, _c0.y + s.y, _container.localPosition.z);
+            var s = Fast.V2(Mathf.Sin(Time.time * 55f), Mathf.Cos(Time.time * 43f)) * 0.05f;
+            _container.localPosition = Fast.V3(_c0.x + s.x, _c0.y + s.y, _container.localPosition.z);
         }
-        else _container.localPosition = new Vector3(_c0.x, _c0.y, _container.localPosition.z);
+        else _container.localPosition = Fast.V3(_c0.x, _c0.y, _container.localPosition.z);
         _pct.text = _held > 0f ? $"{Mathf.RoundToInt(Progress * 100f)}%" : "HOLD THE LEVER";
         if (_held >= Need) { Done = true; MatchKit.PlayVisual(TaskTypes.EmptyGarbage); }
     }
@@ -547,13 +547,13 @@ internal sealed class FuseMechanic : IAtlasMechanic
         if (_shakeIdx >= 0)
         {
             var p = _pos[_shakeIdx];
-            _slots[_shakeIdx].transform.localPosition = new Vector3(p.x + Mathf.Sin(Time.time * 60f) * 0.04f * _shake, p.y, -0.02f);
+            _slots[_shakeIdx].transform.localPosition = Fast.V3(p.x + Mathf.Sin(Time.time * 60f) * 0.04f * _shake, p.y, -0.02f);
         }
         if (_old != null)
         {
             _oldT += dt;
-            _old.localPosition += new Vector3(1.8f * dt, 3f * dt - 9f * _oldT * dt, 0f);
-            _old.localEulerAngles = new Vector3(0, 0, _oldT * 400f);
+            _old.localPosition += Fast.V3(1.8f * dt, 3f * dt - 9f * _oldT * dt, 0f);
+            _old.localEulerAngles = Fast.V3(0, 0, _oldT * 400f);
             if (_oldT > 1f) { Object.Destroy(_old.gameObject); _old = null; }
         }
         if (Done) return;
@@ -561,23 +561,23 @@ internal sealed class FuseMechanic : IAtlasMechanic
         {
             for (int i = 0; i < _pos.Count; i++)
             {
-                if (!MatchKit.In(mouse, _pos[i], new Vector2(0.34f, 0.48f))) continue;
+                if (!MatchKit.In(mouse, _pos[i], Fast.V2(0.34f, 0.48f))) continue;
                 if (i == _dead && !_removed) { _removed = true; _old = _slots[i].transform; _slots[i] = null; }
                 else if (_slots[i] != null) { _shakeIdx = i; _shake = 1f; }
             }
-            if (_removed && Vector2.Distance(mouse, _new.localPosition) < 0.5f) _dragging = true;
+            if (_removed && Fast.Dist(mouse, _new.localPosition) < 0.5f) _dragging = true;
         }
         if (!_dragging) return;
-        _new.localPosition = new Vector3(mouse.x, mouse.y, _new.localPosition.z);
+        _new.localPosition = Fast.V3(mouse.x, mouse.y, _new.localPosition.z);
         if (down) return;
         _dragging = false;
-        if (Vector2.Distance(mouse, _pos[_dead]) < 0.5f)
+        if (Fast.Dist(mouse, _pos[_dead]) < 0.5f)
         {
-            _new.localPosition = new Vector3(_pos[_dead].x, _pos[_dead].y, -0.02f);
-            foreach (var s in _slots) if (s != null) s.color = new Color(1f, 1f, 0.8f);
+            _new.localPosition = Fast.V3(_pos[_dead].x, _pos[_dead].y, -0.02f);
+            foreach (var s in _slots) if (s != null) s.color = Fast.Rgba(1f, 1f, 0.8f);
             Done = true;
         }
-        else _new.localPosition = new Vector3(Tray.x, Tray.y, _new.localPosition.z);
+        else _new.localPosition = Fast.V3(Tray.x, Tray.y, _new.localPosition.z);
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)
@@ -631,7 +631,7 @@ internal sealed class SwitchMechanic : IAtlasMechanic
             if (n >= _lamps.Count) Done = true;
             return;
         }
-        if (pressed && Vector2.Distance(mouse, Tip) < 0.6f) _grab = true;
+        if (pressed && Fast.Dist(mouse, Tip) < 0.6f) _grab = true;
         if (!down) _grab = false;
         if (_grab)
         {
@@ -640,8 +640,8 @@ internal sealed class SwitchMechanic : IAtlasMechanic
             _angle = Mathf.DeltaAngle(0f, Mathf.Atan2(-d.x, d.y) * Mathf.Rad2Deg);
         }
         else if (Mathf.Abs(_angle) > 20f) _angle = Mathf.MoveTowards(_angle, _angle >= 0f ? 180f : -180f, 400f * dt);
-        _lever.localEulerAngles = new Vector3(0, 0, _angle);
-        if (Mathf.Abs(_angle) <= 20f) { _angle = 0f; _lever.localEulerAngles = Vector3.zero; _lampT = 0f; }
+        _lever.localEulerAngles = Fast.V3(0, 0, _angle);
+        if (Mathf.Abs(_angle) <= 20f) { _angle = 0f; _lever.localEulerAngles = Fast.Zero3; _lampT = 0f; }
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)
@@ -708,34 +708,34 @@ internal sealed class RouteMechanic : IAtlasMechanic
 
     private void UpdateCable()
     {
-        _cable.SetPosition(0, new Vector3(Anchor.x, Anchor.y, -0.05f));
-        _cable.SetPosition(1, new Vector3(_plug.localPosition.x, _plug.localPosition.y, -0.05f));
+        _cable.SetPosition(0, Fast.V3(Anchor.x, Anchor.y, -0.05f));
+        _cable.SetPosition(1, Fast.V3(_plug.localPosition.x, _plug.localPosition.y, -0.05f));
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         _red = Mathf.Max(0f, _red - dt * 2f);
-        if (_redIdx >= 0) _sockets[_redIdx].R.color = Color.Lerp(Color.white, new Color(1f, 0.4f, 0.4f), _red);
+        if (_redIdx >= 0) _sockets[_redIdx].R.color = Color.Lerp(Fast.White, Fast.Rgba(1f, 0.4f, 0.4f), _red);
         if (Done) return;
-        if (pressed && Vector2.Distance(mouse, (Vector2)_plug.localPosition + new Vector2(0.3f, 0f)) < 0.55f) _drag = true;
+        if (pressed && Fast.Dist(mouse, (Vector2)_plug.localPosition + Fast.V2(0.3f, 0f)) < 0.55f) _drag = true;
         if (_drag)
         {
-            _plug.localPosition = new Vector3(mouse.x - 0.3f, mouse.y, _plug.localPosition.z);
+            _plug.localPosition = Fast.V3(mouse.x - 0.3f, mouse.y, _plug.localPosition.z);
             if (!down)
             {
                 _drag = false;
                 int hit = -1;
-                for (int i = 0; i < _sockets.Count; i++) if (Vector2.Distance(mouse, _sockets[i].P) < 0.5f) hit = i;
+                for (int i = 0; i < _sockets.Count; i++) if (Fast.Dist(mouse, _sockets[i].P) < 0.5f) hit = i;
                 if (hit >= 0 && _sockets[hit].S == _target)
                 {
-                    _plug.localPosition = new Vector3(_sockets[hit].P.x - 0.62f, _sockets[hit].P.y, _plug.localPosition.z);
-                    _sockets[hit].R.color = new Color(0.7f, 1f, 0.7f);
+                    _plug.localPosition = Fast.V3(_sockets[hit].P.x - 0.62f, _sockets[hit].P.y, _plug.localPosition.z);
+                    _sockets[hit].R.color = Fast.Rgba(0.7f, 1f, 0.7f);
                     Done = true;
                 }
                 else
                 {
                     if (hit >= 0) { _redIdx = hit; _red = 1f; Errors++; }
-                    _plug.localPosition = new Vector3(PlugHome.x, PlugHome.y, _plug.localPosition.z);
+                    _plug.localPosition = Fast.V3(PlugHome.x, PlugHome.y, _plug.localPosition.z);
                 }
             }
         }
@@ -775,7 +775,7 @@ internal sealed class LightMechanic : IAtlasMechanic
     public float Progress => _lit / 3f;
     public bool Done { get; private set; }
 
-    private static Vector2 CellPos(int r, int c) => Origin + new Vector2(c * Cell, -r * Cell);
+    private static Vector2 CellPos(int r, int c) => Origin + Fast.V2(c * Cell, -r * Cell);
     private static int Rot(int m, int k)
     {
         for (int i = 0; i < ((k % 4) + 4) % 4; i++)
@@ -883,7 +883,7 @@ internal sealed class LightMechanic : IAtlasMechanic
             if (_targets.Count > r) _targets[r].sprite = on ? _lampOn : _lampOff;
             if (on) lit++;
             for (int c = 0; c < 3; c++)
-                if (_tiles[r, c] != null) _tiles[r, c].color = seen[r, c] ? new Color(1f, 0.92f, 0.55f) : new Color(0.55f, 0.58f, 0.66f);
+                if (_tiles[r, c] != null) _tiles[r, c].color = seen[r, c] ? Fast.Rgba(1f, 0.92f, 0.55f) : Fast.Rgba(0.55f, 0.58f, 0.66f);
         }
         return lit;
     }
@@ -898,12 +898,12 @@ internal sealed class LightMechanic : IAtlasMechanic
                 int baseRot = int.Parse(_tiles[r, c].gameObject.name);
                 float target = (baseRot + _rot[r, c]) * 90f;
                 _shown[r, c] = Mathf.MoveTowardsAngle(_shown[r, c], target, 900f * dt);
-                _tiles[r, c].transform.localEulerAngles = new Vector3(0, 0, _shown[r, c]);
+                _tiles[r, c].transform.localEulerAngles = Fast.V3(0, 0, _shown[r, c]);
             }
         if (Done || !pressed) return;
         for (int r = 0; r < 3; r++)
             for (int c = 0; c < 3; c++)
-                if (MatchKit.In(mouse, CellPos(r, c), new Vector2(Cell / 2f, Cell / 2f)))
+                if (MatchKit.In(mouse, CellPos(r, c), Fast.V2(Cell / 2f, Cell / 2f)))
                 {
                     _rot[r, c] = (_rot[r, c] + 3) % 4;                  // eine Vierteldrehung im Uhrzeigersinn
                     Refresh();

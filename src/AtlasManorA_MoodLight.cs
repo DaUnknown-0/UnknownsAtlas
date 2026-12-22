@@ -121,7 +121,7 @@ internal sealed class MoodLightMechanic : IAtlasMechanic
     {
         // additiv: Farbe skaliert (Partikel-Shader: 2 x Tint 0,5 x Farbe), sonst Deckkraft
         var c = _tint[i];
-        sr.color = _add != null ? new Color(c.r * v * 0.75f, c.g * v * 0.75f, c.b * v * 0.75f, 1f) : new Color(c.r, c.g, c.b, v * 0.9f);
+        sr.color = _add != null ? Fast.Rgba(c.r * v * 0.75f, c.g * v * 0.75f, c.b * v * 0.75f, 1f) : Fast.Rgba(c.r, c.g, c.b, v * 0.9f);
     }
 
     private void Apply()
@@ -129,9 +129,9 @@ internal sealed class MoodLightMechanic : IAtlasMechanic
         for (int i = 0; i < N; i++)
         {
             SetLayer(_liveLayer[i], i, _live[i]);
-            ManorKitA.Move(_knob[i], new Vector2(KnobX(_live[i]), RowY[i]));
+            ManorKitA.Move(_knob[i], Fast.V2(KnobX(_live[i]), RowY[i]));
             bool ok = Mathf.Abs(_live[i] - _target[i]) <= Tol;
-            _lamp[i].color = ok ? new Color(0.4f, 1f, 0.45f) : new Color(0.2f, 0.18f, 0.16f);
+            _lamp[i].color = ok ? Fast.Rgba(0.4f, 1f, 0.45f) : Fast.Rgba(0.2f, 0.18f, 0.16f);
         }
     }
 
@@ -142,7 +142,7 @@ internal sealed class MoodLightMechanic : IAtlasMechanic
         {
             _snap += dt;
             float a = Mathf.Clamp01(1f - _snap / 0.5f) * 0.55f;
-            _flashL.color = _flashR.color = new Color(1f, 1f, 0.9f, a);
+            _flashL.color = _flashR.color = Fast.Rgba(1f, 1f, 0.9f, a);
             return;
         }
         if (Done) return;
@@ -150,16 +150,16 @@ internal sealed class MoodLightMechanic : IAtlasMechanic
         {
             _grab = -1;
             for (int i = 0; i < N; i++)
-                if (ManorKitA.Dist(mouse, _knob[i]) < 0.38f || MatchKit.In(mouse, new Vector2((X0 + X1) / 2f, RowY[i]), new Vector2((X1 - X0) / 2f + 0.1f, 0.18f)))
+                if (ManorKitA.Dist(mouse, _knob[i]) < 0.38f || MatchKit.In(mouse, Fast.V2((X0 + X1) / 2f, RowY[i]), Fast.V2((X1 - X0) / 2f + 0.1f, 0.18f)))
                     _grab = i;
         }
         if (!down) _grab = -1;
         if (_grab >= 0)
         {
             _live[_grab] = Mathf.Clamp01(Mathf.InverseLerp(X0, X1, mouse.x));
-            _knob[_grab].localScale = Vector3.one * 1.08f;
+            _knob[_grab].localScale = Fast.One3 * 1.08f;
         }
-        for (int i = 0; i < N; i++) if (i != _grab) _knob[i].localScale = Vector3.one;
+        for (int i = 0; i < N; i++) if (i != _grab) _knob[i].localScale = Fast.One3;
         Apply();
 
         bool all = true;

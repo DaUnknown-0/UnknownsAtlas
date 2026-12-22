@@ -50,7 +50,7 @@ internal static class AtlasFigure
             bool neutral = offset.sqrMagnitude < 1e-8f && Mathf.Abs(factor - 1f) < 1e-4f;
             if (neutral && !OurScale.ContainsKey(id)) return;
             float sc = neutral ? s0 : s0 * factor;
-            root.localScale = new Vector3(sc, sc, 1f);
+            root.localScale = Fast.V3(sc, sc, 1f);
             if (neutral) OurScale.Remove(id); else OurScale[id] = sc;
             float f = neutral ? 1f : factor;
             foreach (var name in Parts)
@@ -60,17 +60,17 @@ internal static class AtlasFigure
                 var key = (id, name);
                 if (!BasePos.TryGetValue(key, out var b)) { b = t.localPosition; BasePos[key] = b; }
                 // Versatz in Weltmetern, deshalb durch die Spielergroesse teilen
-                t.localPosition = new Vector3(b.x + offset.x / sc, b.y + offset.y / sc, b.z);
-                if (name == "Names") t.localScale = Vector3.one / f;       // Namen bleiben lesbar
+                t.localPosition = Fast.V3(b.x + offset.x / sc, b.y + offset.y / sc, b.z);
+                if (name == "Names") t.localScale = Fast.One3 / f;       // Namen bleiben lesbar
             }
             var light = pc.transform.Find("Light(Clone)");
             if (light != null)
             {
-                light.localScale = Vector3.one / f;                           // Sicht nicht mitschrumpfen
+                light.localScale = Fast.One3 / f;                           // Sicht nicht mitschrumpfen
                 var key = (id, "Light(Clone)");
                 if (!BasePos.TryGetValue(key, out var lb)) { lb = light.localPosition; BasePos[key] = lb; }
-                var lo = !neutral ? offset * lightShare / sc : Vector2.zero;
-                light.localPosition = new Vector3(lb.x + lo.x, lb.y + lo.y, lb.z);
+                var lo = !neutral ? offset * lightShare / sc : Fast.Zero2;
+                light.localPosition = Fast.V3(lb.x + lo.x, lb.y + lo.y, lb.z);
             }
         }
         catch { }
@@ -81,9 +81,10 @@ internal static class AtlasFigure
     {
         try
         {
+            byte id = pc.PlayerId;
+            if (on && !NoCollide.Contains(id)) return;                  // der Normalfall, jeden Frame fuer jeden Spieler
             var col = pc.Collider;
             if (col == null) return;
-            byte id = pc.PlayerId;
             if (!on)
             {
                 if (col.enabled) { col.enabled = false; NoCollide.Add(id); }

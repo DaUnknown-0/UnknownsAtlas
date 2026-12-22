@@ -277,7 +277,7 @@ public static class AtlasCinematic
     {
         public static void Postfix()
         {
-            if (_root == null || _deadline < 0f || Time.time < _deadline) return;
+            if (_deadline < 0f || _root == null || Time.time < _deadline) return;
             Warn("intro was cut off, overlay removed by the watchdog");
             Cleanup();
             _playing = false;

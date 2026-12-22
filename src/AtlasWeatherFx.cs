@@ -30,7 +30,14 @@ internal static class AtlasWeatherFx
     private static LineRenderer _bolt;
     private static float _boltT;
     private static readonly Dictionary<string, AudioClip> Clips = new();
-    private static AudioSource _ambience, _rain, _fire;
+    // Lautstaerke zusaetzlich verwaltet gespiegelt: volume lesen und schreiben kostete drei Schleifen je Frame
+    private struct Loop { public AudioSource Src; public float Vol; }
+    private static Loop _ambience, _rain, _fire;
+    private static Camera _cam;
+    private static int _camIn;                    // Frames bis zum naechsten Nachsehen (Kamera, Seitenverhaeltnis, Massstab)
+    private static float _aspect = 1.78f, _scale = 1f;
+    private static Color _tintShown;
+    private static bool _flashShown;
     private static float _nextOneShot;
     private static bool _dropsPlaced;
     private static readonly List<(float At, float Vol)> ThunderQueue = new();
@@ -55,6 +62,7 @@ internal static class AtlasWeatherFx
         _screen = null; _tint = _flash = null; _bolt = null; _dropsPlaced = false;
         Array.Clear(DropA, 0, DropA.Length); _dropsLit = 0; _dropRot = float.NaN; _screenShown = true; _fullScale = default;
         Drops.Clear(); Flames.Clear(); ThunderQueue.Clear();
+        _cam = null; _camIn = 0; _tintShown = default; _flashShown = false;
         _weather = AtlasWorld.Weather.Clear; _tintNow = Color.clear; _flashT = 0f; _boltT = 0f;
         StopLoop(ref _ambience); StopLoop(ref _rain); StopLoop(ref _fire);
     }
@@ -65,12 +73,13 @@ internal static class AtlasWeatherFx
 
     private static bool EnsureScreen()
     {
-        if (_screen != null) return true;
+        if (Fast.Alive(_screen)) return true;
+        _camIn = 0; _tintShown = default; _flashShown = false; _fullScale = default;
         var cam = Camera.main;
         if (cam == null) return false;
         var go = new GameObject("Atlas_WeatherScreen") { layer = 5 };
         go.transform.SetParent(cam.transform, false);
-        go.transform.localPosition = new Vector3(0f, 0f, -30f);
+        go.transform.localPosition = Fast.V3(0f, 0f, -30f);
         _screen = go.transform;
         _tint = Quad("tint", 0);
         _flash = Quad("flash", 2);
@@ -79,13 +88,13 @@ internal static class AtlasWeatherFx
             var d = new GameObject("drop") { layer = 5 };
             d.transform.SetParent(_screen, false);
             var sr = d.AddComponent<SpriteRenderer>();
-            sr.sprite = AtlasAssets.TaskSprite("task_raindrop.png", 100f, new Vector2(0.5f, 0.5f));
-            sr.color = new Color(0.75f, 0.85f, 1f, 0f);
-            DropP[i] = new Vector3(Random.Range(-7f, 7f), Random.Range(-4f, 4f), -0.01f);
+            sr.sprite = AtlasAssets.TaskSprite("task_raindrop.png", 100f, Fast.V2(0.5f, 0.5f));
+            sr.color = Fast.Rgba(0.75f, 0.85f, 1f, 0f);
+            DropP[i] = Fast.V3(Random.Range(-7f, 7f), Random.Range(-4f, 4f), -0.01f);
             DropA[i] = 0f;
             d.transform.localPosition = DropP[i];
-            d.transform.localScale = Vector3.one * Random.Range(0.5f, 0.9f);
-            d.transform.localEulerAngles = new Vector3(0f, 0f, 12f);
+            d.transform.localScale = Fast.One3 * Random.Range(0.5f, 0.9f);
+            d.transform.localEulerAngles = Fast.V3(0f, 0f, 12f);
             Drops.Add(sr);
         }
         return true;
@@ -95,11 +104,11 @@ internal static class AtlasWeatherFx
     {
         var go = new GameObject(name) { layer = 5 };
         go.transform.SetParent(_screen, false);
-        go.transform.localPosition = new Vector3(0f, 0f, -order * 0.01f);
-        go.transform.localScale = new Vector3(30f / 0.16f, 20f / 0.16f, 1f);    // task_white = 16 px bei 100 ppu
+        go.transform.localPosition = Fast.V3(0f, 0f, -order * 0.01f);
+        go.transform.localScale = Fast.V3(30f / 0.16f, 20f / 0.16f, 1f);    // task_white = 16 px bei 100 ppu
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = AtlasAssets.TaskSprite("task_white.png", 100f, new Vector2(0.5f, 0.5f));
-        sr.color = Color.clear;
+        sr.sprite = AtlasAssets.TaskSprite("task_white.png", 100f, Fast.V2(0.5f, 0.5f));
+        sr.color = Fast.Clear;
         return sr;
     }
 
@@ -108,7 +117,7 @@ internal static class AtlasWeatherFx
         _flashT = 1f;
         var cam = Camera.main;
         var lp = PlayerControl.LocalPlayer;
-        float dist = lp != null ? Vector2.Distance(lp.GetTruePosition(), p) : 10f;
+        float dist = lp != null ? Fast.Dist(lp.GetTruePosition(), p) : 10f;
         // Donner kommt mit der Entfernung spaeter und leiser (Schall: hier 1 m = 1 "Schritt" Verzoegerung)
         ThunderQueue.Add((Time.time + Mathf.Clamp(dist * 0.06f, 0.1f, 2.5f), Mathf.Lerp(0.9f, 0.35f, Mathf.Clamp01(dist / 30f))));
         if (cam == null || AtlasMuseumBuilder.D.Key != "wald") return;
@@ -122,12 +131,12 @@ internal static class AtlasWeatherFx
             _bolt.sharedMaterial = new Material(Shader.Find("Sprites/Default")) { hideFlags = HideFlags.HideAndDontSave };
             _bolt.startWidth = 0.12f; _bolt.endWidth = 0.05f;
         }
-        var top = p + new Vector2(Random.Range(-1.5f, 1.5f), 9f);
+        var top = p + Fast.V2(Random.Range(-1.5f, 1.5f), 9f);
         for (int i = 0; i < 9; i++)
         {
             float k = i / 8f;
-            var q = Vector2.Lerp(top, p, k) + (i > 0 && i < 8 ? new Vector2(Random.Range(-0.6f, 0.6f), 0f) : Vector2.zero);
-            _bolt.SetPosition(i, new Vector3(q.x, q.y, -3f));
+            var q = Vector2.Lerp(top, p, k) + (i > 0 && i < 8 ? Fast.V2(Random.Range(-0.6f, 0.6f), 0f) : Fast.Zero2);
+            _bolt.SetPosition(i, Fast.V3(q.x, q.y, -3f));
         }
         _boltT = 0.35f;
         _bolt.gameObject.SetActive(true);
@@ -152,16 +161,23 @@ internal static class AtlasWeatherFx
     {
         if (!EnsureScreen()) return;
         // Rauswurf-Szenen (Atlas wie UC-Void) bringen ihr eigenes Wetter mit; der Schleier lag sonst darueber
-        bool cutscene = ExileController.Instance != null;
+        bool cutscene = AtlasFrame.Meeting && Fast.Alive(ExileController.Instance);
         if (_screenShown == cutscene) { _screenShown = !cutscene; _screen.gameObject.SetActive(!cutscene); }
-        var cam = Camera.main;
+        if (--_camIn < 0 || !Fast.Alive(_cam))
+        {
+            _camIn = 20;
+            _cam = Camera.main;
+            _aspect = Fast.Alive(_cam) ? _cam.aspect : 1.78f;
+            _scale = Mathf.Max(0.01f, _screen.lossyScale.y);
+        }
+        var cam = Fast.Alive(_cam) ? _cam : null;
         // Kamera-Kind: lokale Einheiten koennen skaliert sein, also die Sichtflaeche in den lokalen Raum umrechnen
-        float sc = Mathf.Max(0.01f, _screen.lossyScale.y);
-        float halfH = (cam != null ? cam.orthographicSize : 3f) / sc, halfW = halfH * (cam != null ? cam.aspect : 1.78f);
+        float sc = _scale;
+        float halfH = (cam is not null ? cam.orthographicSize : 3f) / sc, halfW = halfH * _aspect;
         // Tint and flash cover the real view, like the drops do. A fixed 30 x 20 left bare strips at
         // the sides on an ultrawide screen with the lookout's zoom (32:9 at zoom 6 is 42 wide).
-        var full = new Vector3(Mathf.Max(30f, halfW * 2.3f) / 0.16f, Mathf.Max(20f, halfH * 2.3f) / 0.16f, 1f);
-        if (full != _fullScale)
+        var full = Fast.V3(Mathf.Max(30f, halfW * 2.3f) / 0.16f, Mathf.Max(20f, halfH * 2.3f) / 0.16f, 1f);
+        if (full.x != _fullScale.x || full.y != _fullScale.y)
         {
             _fullScale = full;
             if (_tint != null) _tint.transform.localScale = full;
@@ -170,10 +186,10 @@ internal static class AtlasWeatherFx
         if (!_dropsPlaced)
         {
             _dropsPlaced = true;
-            AtlasPlugin.Logger.LogInfo($"[Atlas/Fx] weather screen: ortho {(cam != null ? cam.orthographicSize : -1f):F2}, scale {sc:F3}");
+            AtlasPlugin.Logger.LogInfo($"[Atlas/Fx] weather screen: ortho {(cam is not null ? cam.orthographicSize : -1f):F2}, scale {sc:F3}");
             for (int i = 0; i < Drops.Count && i < DropCount; i++)
             {
-                DropP[i] = new Vector3(Random.Range(-halfW, halfW), Random.Range(-halfH, halfH), -0.01f);
+                DropP[i] = Fast.V3(Random.Range(-halfW, halfW), Random.Range(-halfH, halfH), -0.01f);
                 if (Drops[i] != null) Drops[i].transform.localPosition = DropP[i];
             }
         }
@@ -181,7 +197,7 @@ internal static class AtlasWeatherFx
         // Grundfarbe: Wald nachts leicht blau, Wetter legt nach
         // Daemmerung (AtlasDusk): der Grundschleier wird ueber die Runde tiefer
         float dusk = AtlasDusk.Level;
-        Color want = wald ? new Color(0.02f, 0.04f - 0.015f * dusk, 0.12f + 0.04f * dusk, 0.12f + 0.26f * dusk) : Color.clear;
+        Color want = wald ? Fast.Rgba(0.02f, 0.04f - 0.015f * dusk, 0.12f + 0.04f * dusk, 0.12f + 0.26f * dusk) : Fast.Clear;
         if (wald && _weather != AtlasWorld.Weather.Clear)
         {
             // Das Wetter liegt UEBER der Daemmerung, statt sie zu ersetzen: nachts wurde es sonst bei Regen
@@ -189,29 +205,33 @@ internal static class AtlasWeatherFx
             // nie unter die der Daemmerung.
             var w = _weather switch
             {
-                AtlasWorld.Weather.Rain => new Color(0.03f, 0.06f, 0.14f, 0.28f),
-                AtlasWorld.Weather.Fog => new Color(0.72f, 0.76f, 0.82f, 0.30f),
-                _ => new Color(0.0f, 0.02f, 0.08f, 0.40f),
+                AtlasWorld.Weather.Rain => Fast.Rgba(0.03f, 0.06f, 0.14f, 0.28f),
+                AtlasWorld.Weather.Fog => Fast.Rgba(0.72f, 0.76f, 0.82f, 0.30f),
+                _ => Fast.Rgba(0.0f, 0.02f, 0.08f, 0.40f),
             };
-            var night = Color.Lerp(new Color(w.r, w.g, w.b), new Color(want.r, want.g, want.b), dusk * 0.6f);
-            want = new Color(night.r, night.g, night.b, Mathf.Max(w.a, want.a + 0.08f));
+            float nk = Mathf.Clamp01(dusk * 0.6f);
+            want = Fast.Rgba(w.r + (want.r - w.r) * nk, w.g + (want.g - w.g) * nk, w.b + (want.b - w.b) * nk, Mathf.Max(w.a, want.a + 0.08f));
         }
-        _tintNow = Color.Lerp(_tintNow, want, Mathf.Clamp01(dt * 0.6f));
-        _tint.color = _tintNow;
+        float tk = Mathf.Clamp01(dt * 0.6f);
+        _tintNow = Fast.Rgba(_tintNow.r + (want.r - _tintNow.r) * tk, _tintNow.g + (want.g - _tintNow.g) * tk,
+            _tintNow.b + (want.b - _tintNow.b) * tk, _tintNow.a + (want.a - _tintNow.a) * tk);
+        // erst schreiben, wenn sich ein Kanal um mehr als ein Viertel einer 8-Bit-Stufe bewegt hat
+        if (Apart(_tintNow, _tintShown)) { _tintShown = _tintNow; _tint.color = _tintNow; }
 
         // Blitz: zweimaliges Flackern
         if (_flashT > 0f)
         {
             _flashT = Mathf.Max(0f, _flashT - dt * 2.2f);
             float f = _flashT > 0.75f ? 0.85f : _flashT > 0.6f ? 0.1f : _flashT * 0.9f;
-            _flash.color = new Color(0.9f, 0.95f, 1f, f);
+            _flash.color = Fast.Rgba(0.9f, 0.95f, 1f, f);
+            _flashShown = true;
         }
-        else _flash.color = Color.clear;
-        if (_bolt != null && _boltT > 0f)
+        else if (_flashShown) { _flashShown = false; _flash.color = Fast.Clear; }
+        if (_boltT > 0f && Fast.Alive(_bolt))
         {
             _boltT -= dt;
             float a = Mathf.Clamp01(_boltT / 0.35f);
-            _bolt.startColor = _bolt.endColor = new Color(0.85f, 0.9f, 1f, a);
+            _bolt.startColor = _bolt.endColor = Fast.Rgba(0.85f, 0.9f, 1f, a);
             if (_boltT <= 0f) _bolt.gameObject.SetActive(false);
         }
 
@@ -229,28 +249,34 @@ internal static class AtlasWeatherFx
             for (int i = 0; i < Drops.Count && i < DropCount; i++)
             {
                 var d = Drops[i];
-                if (d == null) continue;
+                if (!Fast.Alive(d)) continue;
                 float target = i < visible ? 0.55f : 0f;
                 bool was = DropA[i] > 0.001f;
                 float a = Mathf.MoveTowards(DropA[i], target, dt * 0.8f);
-                if (a != DropA[i]) { DropA[i] = a; d.color = new Color(0.75f, 0.85f, 1f, a); }
+                if (a != DropA[i]) { DropA[i] = a; d.color = Fast.Rgba(0.75f, 0.85f, 1f, a); }
                 if (a <= 0.001f) continue;
                 lit++;
                 var p = DropP[i];
-                p += new Vector3(-slant * dt, -14f * dt, 0f);
+                p.x -= slant * dt; p.y -= 14f * dt;
                 if (p.y < -halfH - 0.5f) { p.y += halfH * 2f + 1f + Random.Range(0f, 0.8f); p.x = Random.Range(-halfW - 1f, halfW + 3f); }
                 if (p.x < -halfW - 1f) p.x += halfW * 2f + 2f;
                 DropP[i] = p;
                 var t = d.transform;
                 t.localPosition = p;
-                if (turn || !was) t.localEulerAngles = new Vector3(0f, 0f, rot);
+                if (turn || !was) t.localEulerAngles = Fast.V3(0f, 0f, rot);
             }
             _dropsLit = lit;
             if (lit == 0) _dropRot = float.NaN;       // next shower sets the angle again
         }
 
-        FireTick(dt, wald);
+        if (wald || Flames.Count > 0) FireTick(dt, wald);
         AudioTick(dt, wald, raining);
+    }
+
+    private static bool Apart(Color a, Color b)
+    {
+        const float tol = 0.001f;
+        return Mathf.Abs(a.r - b.r) > tol || Mathf.Abs(a.g - b.g) > tol || Mathf.Abs(a.b - b.b) > tol || Mathf.Abs(a.a - b.a) > tol;
     }
 
     // ------------------------------------------------------------------ Waldbrand
@@ -268,13 +294,13 @@ internal static class AtlasWeatherFx
                 foreach (var q in r.Area) { x0 = Mathf.Min(x0, q.x); y0 = Mathf.Min(y0, q.y); x1 = Mathf.Max(x1, q.x); y1 = Mathf.Max(y1, q.y); }
                 for (int i = 0; i < 16; i++)
                 {
-                    var p = new Vector2(Random.Range(x0 + 0.5f, x1 - 0.5f), Random.Range(y0 + 0.5f, y1 - 0.5f));
+                    var p = Fast.V2(Random.Range(x0 + 0.5f, x1 - 0.5f), Random.Range(y0 + 0.5f, y1 - 0.5f));
                     var go = new GameObject("Atlas_Fire") { layer = 11 };
                     go.transform.SetParent(ShipStatus.Instance.transform, false);
-                    go.transform.position = new Vector3(p.x, p.y, (p.y + 0.36f) / 1000f - 0.003f);
-                    go.transform.localScale = Vector3.one * Random.Range(0.4f, 0.8f);
+                    go.transform.position = Fast.V3(p.x, p.y, (p.y + 0.36f) / 1000f - 0.003f);
+                    go.transform.localScale = Fast.One3 * Random.Range(0.4f, 0.8f);
                     var sr = go.AddComponent<SpriteRenderer>();
-                    sr.sprite = AtlasAssets.TaskSprite("task_flame.png", 100f, new Vector2(0.5f, 0.1f));
+                    sr.sprite = AtlasAssets.TaskSprite("task_flame.png", 100f, Fast.V2(0.5f, 0.1f));
                     Flames.Add(sr);
                 }
             }
@@ -284,16 +310,19 @@ internal static class AtlasWeatherFx
             foreach (var f in Flames) if (f != null) Object.Destroy(f.gameObject);
             Flames.Clear();
         }
+        float now = AtlasFrame.Now;
         for (int i = 0; i < Flames.Count; i++)
         {
             var f = Flames[i];
-            if (f == null) continue;
-            float k = Mathf.PerlinNoise(Time.time * 4f, i * 1.7f);
+            if (!Fast.Alive(f)) continue;
+            float k = Fast.Noise(now * 4f, i * 1.7f);
             // Regen daempft das Feuer sichtbar (und laesst dem Team mehr Zeit, siehe AtlasWorld)
             bool wet = _weather == AtlasWorld.Weather.Rain || _weather == AtlasWorld.Weather.Storm;
-            f.color = new Color(1f, 0.75f + k * 0.25f, 0.5f, wet ? 0.55f + k * 0.2f : 0.85f + k * 0.15f);
-            f.transform.localScale = new Vector3(1.1f + k * 0.4f, 1.0f + k * 0.8f, 1f) * (wet ? 0.8f : 1f);
-            if (Random.value < dt * 0.6f) Smoke(f.transform.position);
+            f.color = Fast.Rgba(1f, 0.75f + k * 0.25f, 0.5f, wet ? 0.55f + k * 0.2f : 0.85f + k * 0.15f);
+            float damp = wet ? 0.8f : 1f;
+            var ft = f.transform;
+            ft.localScale = Fast.V3((1.1f + k * 0.4f) * damp, (1.0f + k * 0.8f) * damp, damp);
+            if (Random.value < dt * 0.6f) Smoke(ft.position);
         }
     }
 
@@ -301,11 +330,11 @@ internal static class AtlasWeatherFx
     {
         var go = new GameObject("smoke") { layer = 11 };
         go.transform.SetParent(ShipStatus.Instance.transform, false);
-        go.transform.position = at + new Vector3(0f, 0.5f, -0.5f);
-        go.transform.localScale = Vector3.one * 0.6f;
+        go.transform.position = at + Fast.V3(0f, 0.5f, -0.5f);
+        go.transform.localScale = Fast.One3 * 0.6f;
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = AtlasAssets.TaskSprite("task_steam.png", 100f, new Vector2(0.5f, 0.5f));
-        sr.color = new Color(0.25f, 0.22f, 0.2f, 0.45f);
+        sr.sprite = AtlasAssets.TaskSprite("task_steam.png", 100f, Fast.V2(0.5f, 0.5f));
+        sr.color = Fast.Rgba(0.25f, 0.22f, 0.2f, 0.45f);
         ShipStatus.Instance.StartCoroutine(AtlasWorldFxRise(sr));
     }
 
@@ -317,9 +346,9 @@ internal static class AtlasWeatherFx
         {
             t += Time.deltaTime;
             float k = t / 2.5f;
-            sr.transform.position = p0 + new Vector3(Mathf.Sin(t * 2f) * 0.15f, k * 1.8f, 0f);
-            sr.transform.localScale = Vector3.one * (0.6f + k * 0.9f);
-            sr.color = new Color(0.25f, 0.22f, 0.2f, 0.45f * (1f - k));
+            sr.transform.position = p0 + Fast.V3(Mathf.Sin(t * 2f) * 0.15f, k * 1.8f, 0f);
+            sr.transform.localScale = Fast.One3 * (0.6f + k * 0.9f);
+            sr.color = Fast.Rgba(0.25f, 0.22f, 0.2f, 0.45f * (1f - k));
             yield return null;
         }
         if (sr != null) Object.Destroy(sr.gameObject);
@@ -329,8 +358,7 @@ internal static class AtlasWeatherFx
 
     private static void AudioTick(float dt, bool wald, bool raining)
     {
-        if (SoundManager.Instance == null) return;
-        bool inGame = MeetingHud.Instance == null && ExileController.Instance == null;
+        bool inGame = !AtlasFrame.Meeting;
         // Karten anderer Plugins: kein Museums-Raumton als Rueckfall, laufende Schleifen ausblenden
         if (!AtlasMuseumBuilder.D.BuiltInEffects) inGame = false;
         bool museum = AtlasMuseumBuilder.D.Key == "museum";
@@ -341,42 +369,48 @@ internal static class AtlasWeatherFx
         EnsureLoop(ref _rain, "rain", inGame && raining ? (_weather == AtlasWorld.Weather.Storm ? 0.55f : 0.4f) : 0f, dt);
         bool fire = Flames.Count > 0;
         float fireVol = 0f;
-        if (fire && PlayerControl.LocalPlayer != null && Flames[0] != null)
-            fireVol = Mathf.Lerp(0.45f, 0.05f, Mathf.Clamp01(Vector2.Distance(PlayerControl.LocalPlayer.GetTruePosition(), Flames[0].transform.position) / 18f));
+        if (fire && AtlasFrame.Me != null && Fast.Alive(Flames[0]))
+            fireVol = Mathf.Lerp(0.45f, 0.05f, Mathf.Clamp01(Fast.Dist(AtlasFrame.MePos, Fast.To2(Flames[0].transform.position)) / 18f));
         EnsureLoop(ref _fire, "fire", inGame ? fireVol : 0f, dt);
 
+        float now = AtlasFrame.Now;
         for (int i = ThunderQueue.Count - 1; i >= 0; i--)
-            if (Time.time >= ThunderQueue[i].At) { Play("thunder", ThunderQueue[i].Vol); ThunderQueue.RemoveAt(i); }
+            if (now >= ThunderQueue[i].At) { Play("thunder", ThunderQueue[i].Vol); ThunderQueue.RemoveAt(i); }
 
         // gelegentliche Einzelgeraeusche
-        if (inGame && Time.time >= _nextOneShot)
+        if (inGame && now >= _nextOneShot)
         {
-            _nextOneShot = Time.time + Random.Range(14f, 30f);
+            _nextOneShot = now + Random.Range(14f, 30f);
             if (wald && _weather != AtlasWorld.Weather.Storm) Play(Random.value < 0.6f ? "owl" : "twig", 0.3f);
             if (museum) Play(Random.value < 0.5f ? "creak" : "clock", 0.22f);
             if (park) Play(Random.value < 0.5f ? "creak" : "chime", 0.12f);           // Schild im Wind, ferne Glocke
         }
     }
 
-    private static void EnsureLoop(ref AudioSource src, string clip, float vol, float dt)
+    private static void EnsureLoop(ref Loop l, string clip, float vol, float dt)
     {
         try
         {
-            if (src == null)
+            if (!Fast.Alive(l.Src))
             {
-                if (vol <= 0.001f) return;
-                src = SoundManager.Instance.PlaySound(Clip(clip), true, 0f);
-                if (src == null) return;
+                l.Src = null;
+                if (vol <= 0.001f || SoundManager.Instance == null) return;
+                l.Src = SoundManager.Instance.PlaySound(Clip(clip), true, 0f);
+                l.Vol = 0f;
+                if (l.Src == null) return;
             }
-            src.volume = Mathf.MoveTowards(src.volume, vol, dt * 0.35f);
+            if (l.Vol == vol) return;
+            l.Vol = Mathf.MoveTowards(l.Vol, vol, dt * 0.35f);
+            l.Src.volume = l.Vol;
         }
-        catch { src = null; }
+        catch { l.Src = null; }
     }
 
-    private static void StopLoop(ref AudioSource src)
+    private static void StopLoop(ref Loop l)
     {
+        var src = l.Src;
         try { if (src != null && SoundManager.Instance != null && src.clip != null) SoundManager.Instance.StopSound(src.clip); } catch { }
-        src = null;
+        l = default;
     }
 
     /// <summary>Einzelgeraeusch (auch fuer die Rauswurf-Szenen, AtlasEject).</summary>
@@ -415,7 +449,7 @@ internal static class AtlasWeatherFx
         };
         c = AudioClip.Create("atlas_" + name, s.Length, 1, Rate, false);
         c.hideFlags |= HideFlags.HideAndDontSave;
-        c.SetData(s, 0);
+        ClipFill.SetData(c, s, 1);
         Clips[name] = c;
         return c;
     }

@@ -51,7 +51,7 @@ internal static class AtlasStairs
     public static void Tick(float dt)
     {
         if (_stairs.Length == 0) return;
-        var lp = PlayerControl.LocalPlayer;
+        var lp = AtlasFrame.Me;
         if (_t0 >= 0f) { Run(lp); return; }
         if (lp == null) return;
         for (int i = 0; i < _stairs.Length; i++)
@@ -81,15 +81,15 @@ internal static class AtlasStairs
 
     private static void Run(PlayerControl lp)
     {
-        float el = Time.time - _t0;
-        bool abort = lp == null || lp.Data == null || lp.Data.IsDead || MeetingHud.Instance != null || ExileController.Instance != null;
+        float el = AtlasFrame.Now - _t0;
+        bool abort = lp == null || AtlasFrame.MeDead || AtlasFrame.Meeting;
         if (abort) { End(lp, "aborted"); return; }
         float a = el < FadeOut ? el / FadeOut : el < FadeOut + Hold ? 1f : 1f - (el - FadeOut - Hold) / FadeIn;
         Veil(Mathf.Clamp01(a));
         if (!_moved && el >= FadeOut)
         {
             _moved = true;
-            try { lp.NetTransform.RpcSnapTo(_dest + new Vector2(0f, AtlasMuseumBuilder.FeetOffset())); }
+            try { lp.NetTransform.RpcSnapTo(_dest + Fast.V2(0f, AtlasMuseumBuilder.FeetOffset())); }
             catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} snap: {e.Message}"); }
         }
         if (el >= FadeOut + Hold + FadeIn) { _uses++; End(lp, "arrived"); }
@@ -120,7 +120,7 @@ internal static class AtlasStairs
         }
         bool on = alpha > 0.001f;
         if (_veil.gameObject.activeSelf != on) _veil.gameObject.SetActive(on);
-        if (on) _veil.color = new Color(0.02f, 0.02f, 0.03f, alpha);
+        if (on) _veil.color = Fast.Rgba(0.02f, 0.02f, 0.03f, alpha);
     }
 
     // ------------------------------------------------------------------ Diagnose (AtlasWorld.Diag "stairs", "stairsback")

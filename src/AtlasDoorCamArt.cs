@@ -29,6 +29,8 @@ internal static class AtlasDoorCamArt
     private sealed class DoorEntry
     {
         public OpenableDoor Door;
+        public PlainDoor Plain;      // einmal gecastet: TryCast legt je Aufruf einen Wrapper an
+        public int Shown = -1;       // gezeigtes Bild
         public SpriteRenderer Art;
         public Sprite[] Frames;      // [0] zu .. [n] offen
         public bool WasOpen;
@@ -73,7 +75,7 @@ internal static class AtlasDoorCamArt
         }
         foreach (var r in d.GetComponentsInChildren<SpriteRenderer>(true))
             if (r != art) r.enabled = false;
-        Doors.Add(new DoorEntry { Door = d, Art = art, Frames = frames, WasOpen = open });
+        Doors.Add(new DoorEntry { Door = d, Plain = d.TryCast<PlainDoor>(), Art = art, Frames = frames, WasOpen = open });
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} door {slot.Label}: {frames.Length} frame(s)");
     }
 
@@ -112,17 +114,19 @@ internal static class AtlasDoorCamArt
     internal static void HudManager_Update_Postfix()
     {
         if (Doors.Count == 0) return;
-        float now = Time.time;
+        float now = AtlasFrame.Now;
         for (int i = 0; i < Doors.Count; i++)
         {
             var e = Doors[i];
-            if (e.Door == null || e.Art == null) continue;
-            bool open = IsOpen(e.Door);
+            if (!Fast.Alive(e.Door) || !Fast.Alive(e.Art)) continue;
+            bool open = e.Plain is null || e.Plain.Open;
             if (open != e.WasOpen) { e.WasOpen = open; e.Since = now; }
             int n = e.Frames.Length - 1;
             int k = Mathf.Min(n, (int)((now - e.Since) / FrameSecs));
-            var sp = e.Frames[open ? k : n - k];
-            if (e.Art.sprite != sp) e.Art.sprite = sp;
+            int at = open ? k : n - k;
+            if (at == e.Shown) continue;
+            e.Shown = at;
+            e.Art.sprite = e.Frames[at];
         }
     }
 

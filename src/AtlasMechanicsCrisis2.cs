@@ -129,12 +129,12 @@ internal sealed class VcSparkMechanic : IAtlasMechanic
         _t += dt;
         var soft = AtlasVanillaCrisis.SoftSprite();
         _th = Mathf.Repeat(_th - (185f + 95f * _meter.Value) * dt, 360f);
-        _sparkT.localEulerAngles = new Vector3(0f, 0f, _th);
-        _winT.localEulerAngles = new Vector3(0f, 0f, _phi);
+        _sparkT.localEulerAngles = Fast.V3(0f, 0f, _th);
+        _winT.localEulerAngles = Fast.V3(0f, 0f, _phi);
         var sp = E + VcKit.Dir(_th) * Ro;
         bool inWin = Mathf.Abs(Mathf.DeltaAngle(_th, _phi)) <= Win + 4f;
         if (Random.value < dt * 45f)
-            _bits.Add(soft, sp, Random.insideUnitCircle * 0.25f, 0.28f, 0.13f, 0.02f, new Color(1f, 0.9f, 0.5f, 0.9f), new Color(1f, 0.5f, 0.1f, 0f), 10);
+            _bits.Add(soft, sp, Random.insideUnitCircle * 0.25f, 0.28f, 0.13f, 0.02f, Fast.Rgba(1f, 0.9f, 0.5f, 0.9f), Fast.Rgba(1f, 0.5f, 0.1f, 0f), 10);
 
         if (pressed)
         {
@@ -143,12 +143,12 @@ internal sealed class VcSparkMechanic : IAtlasMechanic
                 _hitT = _t;
                 _streak = Mathf.Min(4, _streak + 1);
                 _meter.Value = Mathf.Min(1f, _meter.Value + 0.3f);
-                _bits.Add(soft, E, Vector2.zero, 0.3f, 1.2f, 2.6f, new Color(1f, 0.75f, 0.3f, 0.85f), new Color(1f, 0.4f, 0.1f, 0f), 9);
-                _bits.Add(VcArt.Ring(0.1f), sp, Vector2.zero, 0.3f, 0.2f, 1.2f, new Color(1f, 1f, 0.7f, 0.9f), new Color(1f, 0.6f, 0.2f, 0f), 12);
+                _bits.Add(soft, E, Fast.Zero2, 0.3f, 1.2f, 2.6f, Fast.Rgba(1f, 0.75f, 0.3f, 0.85f), Fast.Rgba(1f, 0.4f, 0.1f, 0f), 9);
+                _bits.Add(VcArt.Ring(0.1f), sp, Fast.Zero2, 0.3f, 0.2f, 1.2f, Fast.Rgba(1f, 1f, 0.7f, 0.9f), Fast.Rgba(1f, 0.6f, 0.2f, 0f), 12);
                 for (int i = 0; i < 9; i++)
                 {
                     var d = VcKit.Dir(Random.Range(0f, 360f));
-                    _bits.Add(VcArt.Flame(), E + d * 0.3f, d * Random.Range(1.2f, 2.4f), 0.4f, 0.45f, 0.1f, Color.white, new Color(1f, 0.4f, 0.1f, 0f), 9,
+                    _bits.Add(VcArt.Flame(), E + d * 0.3f, d * Random.Range(1.2f, 2.4f), 0.4f, 0.45f, 0.1f, Fast.White, Fast.Rgba(1f, 0.4f, 0.1f, 0f), 9,
                         0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90f);
                 }
                 AtlasMaps.Sfx("pop", 0.3f);
@@ -159,23 +159,23 @@ internal sealed class VcSparkMechanic : IAtlasMechanic
                 _missT = _t; _streak = 0; _shake = 0.2f;
                 _meter.Value = Mathf.Max(0f, _meter.Value - 0.35f);
                 for (int i = 0; i < 4; i++)
-                    _bits.Add(AtlasVanillaCrisis.SmokeSprite(i % 2), sp + Random.insideUnitCircle * 0.15f, Random.insideUnitCircle * 0.3f + new Vector2(0f, 0.3f), 0.9f, 0.3f, 0.9f,
-                        new Color(0.25f, 0.25f, 0.27f, 0.75f), new Color(0.2f, 0.2f, 0.22f, 0f), 12);
+                    _bits.Add(AtlasVanillaCrisis.SmokeSprite(i % 2), sp + Random.insideUnitCircle * 0.15f, Random.insideUnitCircle * 0.3f + Fast.V2(0f, 0.3f), 0.9f, 0.3f, 0.9f,
+                        Fast.Rgba(0.25f, 0.25f, 0.27f, 0.75f), Fast.Rgba(0.2f, 0.2f, 0.22f, 0f), 12);
                 AtlasMaps.Sfx("clack", 0.3f);
             }
         }
 
         float flash = Mathf.Clamp01(1f - (_t - _hitT) / 0.35f), v = _meter.Value;
         _blades.Rotate(0f, 0f, -(40f + 1100f * v) * dt);
-        _hot.color = new Color(1f, 0.5f, 0.1f, Mathf.Clamp01(0.08f + 0.5f * v + 0.4f * flash));
+        _hot.color = Fast.Rgba(1f, 0.5f, 0.1f, Mathf.Clamp01(0.08f + 0.5f * v + 0.4f * flash));
         float cs = 0.5f + 0.6f * v + 0.4f * flash + 0.06f * Mathf.Sin(_t * 22f);
-        _core.transform.localScale = new Vector3(cs, cs, 1f);
-        _core.color = new Color(1f, 0.7f + 0.3f * flash, 0.25f + 0.5f * flash, 0.35f + 0.5f * v);
-        var wc = inWin ? new Color(0.85f, 1f, 0.85f) : new Color(0.4f, 1f, 0.5f);
+        _core.transform.localScale = Fast.V3(cs, cs, 1f);
+        _core.color = Fast.Rgba(1f, 0.7f + 0.3f * flash, 0.25f + 0.5f * flash, 0.35f + 0.5f * v);
+        var wc = inWin ? Fast.Rgba(0.85f, 1f, 0.85f) : Fast.Rgba(0.4f, 1f, 0.5f);
         VcKit.Tint(_winArc, wc);
-        VcKit.Tint(_winGlow, new Color(wc.r, wc.g, wc.b, inWin ? 0.5f : 0.22f));
+        VcKit.Tint(_winGlow, Fast.Rgba(wc.r, wc.g, wc.b, inWin ? 0.5f : 0.22f));
         for (int i = 0; i < 4; i++)
-            _cyl[i].color = i < _streak ? new Color(0.35f, 1f, 0.5f) : _t - _missT < 0.6f ? new Color(0.9f, 0.2f, 0.15f) : new Color(0.2f, 0.22f, 0.25f);
+            _cyl[i].color = i < _streak ? Fast.Rgba(0.35f, 1f, 0.5f) : _t - _missT < 0.6f ? Fast.Rgba(0.9f, 0.2f, 0.15f) : Fast.Rgba(0.2f, 0.22f, 0.25f);
         _rpm.text = (Mathf.RoundToInt(v * 84f) * 50).ToString();
         VcKit.Shake(_f, ref _shake, dt);
         _bits.Tick(dt);
@@ -281,29 +281,29 @@ internal sealed class VcLeaksMechanic : IAtlasMechanic
         for (int i = _leaks.Count - 1; i >= 0; i--)
         {
             var l = _leaks[i];
-            bool held = down && Vector2.Distance(mouse, l.P) < 0.42f;
+            bool held = down && Fast.Dist(mouse, l.P) < 0.42f;
             any |= held;
             l.Seal = Mathf.Clamp01(l.Seal + (held ? dt / 0.85f : -dt * 0.4f));
             if (Random.value < dt * (held ? 12f : 48f))
                 _bits.Add(soft, l.P, VcKit.Dir(l.Ang + Random.Range(-22f, 22f)) * Random.Range(1.6f, 3.2f), 0.6f, 0.12f, 0.03f,
-                    new Color(1f, 0.74f, 0.16f, 0.95f), new Color(0.9f, 0.4f, 0.05f, 0f), 8, 3.5f);
+                    Fast.Rgba(1f, 0.74f, 0.16f, 0.95f), Fast.Rgba(0.9f, 0.4f, 0.05f, 0f), 8, 3.5f);
             if (held && Random.value < dt * 35f)
-                _bits.Add(soft, l.P + Random.insideUnitCircle * 0.1f, Random.insideUnitCircle * 1.8f, 0.25f, 0.08f, 0.01f, Color.white, new Color(0.6f, 0.8f, 1f, 0f), 12, 2f);
+                _bits.Add(soft, l.P + Random.insideUnitCircle * 0.1f, Random.insideUnitCircle * 1.8f, 0.25f, 0.08f, 0.01f, Fast.White, Fast.Rgba(0.6f, 0.8f, 1f, 0f), 12, 2f);
             l.Ring.enabled = l.Seal > 0.02f;
             if (l.Ring.enabled) VcKit.SetArc(l.Ring, l.P, 0.3f, 90f, 90f - 360f * l.Seal, 13);
-            l.Glow.color = new Color(1f, 0.7f, 0.15f, 0.55f * (1f - l.Seal) * (0.7f + 0.3f * Mathf.Sin(_t * 25f)));
+            l.Glow.color = Fast.Rgba(1f, 0.7f, 0.15f, 0.55f * (1f - l.Seal) * (0.7f + 0.3f * Mathf.Sin(_t * 25f)));
             if (l.Seal >= 1f)
             {
                 Object.Destroy(l.Crack.gameObject); Object.Destroy(l.Glow.gameObject); Object.Destroy(l.Ring.gameObject);
                 _leaks.RemoveAt(i);
-                _bits.Add(VcArt.Plate(0.38f, 0.32f, 0.05f, new Color(0.8f, 0.82f, 0.86f), new Color(0.45f, 0.47f, 0.52f)), l.P, Vector2.zero, 9f, 1f, 1f,
-                    Color.white, new Color(1f, 1f, 1f, 0.3f), 7, 0f, Random.Range(-14f, 14f));
-                _bits.Add(VcArt.Ring(0.1f), l.P, Vector2.zero, 0.3f, 0.3f, 1.2f, new Color(0.6f, 1f, 0.7f, 0.9f), new Color(0.6f, 1f, 0.7f, 0f), 12);
+                _bits.Add(VcArt.Plate(0.38f, 0.32f, 0.05f, Fast.Rgba(0.8f, 0.82f, 0.86f), Fast.Rgba(0.45f, 0.47f, 0.52f)), l.P, Fast.Zero2, 9f, 1f, 1f,
+                    Fast.White, Fast.Rgba(1f, 1f, 1f, 0.3f), 7, 0f, Random.Range(-14f, 14f));
+                _bits.Add(VcArt.Ring(0.1f), l.P, Fast.Zero2, 0.3f, 0.3f, 1.2f, Fast.Rgba(0.6f, 1f, 0.7f, 0.9f), Fast.Rgba(0.6f, 1f, 0.7f, 0f), 12);
                 AtlasMaps.Sfx("click", 0.35f);
             }
         }
-        _hand.transform.localPosition = new Vector3(mouse.x, mouse.y, _hand.transform.localPosition.z);
-        _hand.color = !VcKit.Inside(mouse) ? new Color(1f, 1f, 1f, 0f) : any ? new Color(0.6f, 1f, 0.7f, 0.8f) : new Color(1f, 1f, 1f, down ? 0.5f : 0.3f);
+        _hand.transform.localPosition = Fast.V3(mouse.x, mouse.y, _hand.transform.localPosition.z);
+        _hand.color = !VcKit.Inside(mouse) ? Fast.Rgba(1f, 1f, 1f, 0f) : any ? Fast.Rgba(0.6f, 1f, 0.7f, 0.8f) : Fast.Rgba(1f, 1f, 1f, down ? 0.5f : 0.3f);
         _bits.Tick(dt);
 
         int open = _leaks.Count;
@@ -395,7 +395,7 @@ internal sealed class VcVaneMechanic : IAtlasMechanic
         _vel += (_wind + pull - 3.2f * _vel) * dt;
         _ang += _vel * dt;
         if (Mathf.Abs(_ang) > 175f) { _ang = Mathf.Sign(_ang) * 175f; _vel = 0f; }
-        _vane.localEulerAngles = new Vector3(0f, 0f, _ang);
+        _vane.localEulerAngles = Fast.V3(0f, 0f, _ang);
 
         // Schnee: die Boee ist als Schwall von der Seite zu sehen
         float aw = Mathf.Abs(_wind);
@@ -404,18 +404,18 @@ internal sealed class VcVaneMechanic : IAtlasMechanic
             float vx = -Mathf.Sign(_wind) * (2.5f + aw / 55f);
             if (Random.value < dt * (15f + aw * 0.5f))
             {
-                var p = new Vector2(c.x - Mathf.Sign(vx) * (VcKit.HW - 0.3f), c.y + Random.Range(-VcKit.HH + 0.2f, VcKit.HH - 0.2f));
-                _bits.Add(AtlasVanillaCrisis.StreakSprite(), p, new Vector2(vx, Random.Range(-0.4f, 0.1f)), (VcKit.HW * 2f - 0.8f) / Mathf.Abs(vx), Random.Range(0.4f, 0.75f), 0.3f,
-                    new Color(1f, 1f, 1f, 0.75f), new Color(1f, 1f, 1f, 0f), 10, 0f, vx < 0f ? 180f : 0f);
+                var p = Fast.V2(c.x - Mathf.Sign(vx) * (VcKit.HW - 0.3f), c.y + Random.Range(-VcKit.HH + 0.2f, VcKit.HH - 0.2f));
+                _bits.Add(AtlasVanillaCrisis.StreakSprite(), p, Fast.V2(vx, Random.Range(-0.4f, 0.1f)), (VcKit.HW * 2f - 0.8f) / Mathf.Abs(vx), Random.Range(0.4f, 0.75f), 0.3f,
+                    Fast.Rgba(1f, 1f, 1f, 0.75f), Fast.Rgba(1f, 1f, 1f, 0f), 10, 0f, vx < 0f ? 180f : 0f);
             }
         }
         if (Random.value < dt * 9f)
-            _bits.Add(AtlasVanillaCrisis.SoftSprite(), new Vector2(c.x + Random.Range(-VcKit.HW + 0.2f, VcKit.HW - 0.2f), c.y + VcKit.HH - 0.25f), new Vector2(-_wind / 200f, -0.9f),
-                3f, 0.09f, 0.06f, new Color(1f, 1f, 1f, 0.8f), new Color(1f, 1f, 1f, 0f), 10);
+            _bits.Add(AtlasVanillaCrisis.SoftSprite(), Fast.V2(c.x + Random.Range(-VcKit.HW + 0.2f, VcKit.HW - 0.2f), c.y + VcKit.HH - 0.25f), Fast.V2(-_wind / 200f, -0.9f),
+                3f, 0.09f, 0.06f, Fast.Rgba(1f, 1f, 1f, 0.8f), Fast.Rgba(1f, 1f, 1f, 0f), 10);
 
         bool inZone = Mathf.Abs(_ang) <= Zone;
-        VcKit.Tint(_zoneArc, inZone ? new Color(0.8f, 1f, 0.85f) : new Color(0.4f, 1f, 0.5f));
-        VcKit.Tint(_zoneGlow, new Color(0.4f, 1f, 0.5f, inZone ? 0.5f : 0.2f));
+        VcKit.Tint(_zoneArc, inZone ? Fast.Rgba(0.8f, 1f, 0.85f) : Fast.Rgba(0.4f, 1f, 0.5f));
+        VcKit.Tint(_zoneGlow, Fast.Rgba(0.4f, 1f, 0.5f, inZone ? 0.5f : 0.2f));
         _bits.Tick(dt);
 
         _meter.Value = Mathf.Clamp01(_meter.Value + (inZone ? 0.28f : -0.3f) * dt);
@@ -518,7 +518,7 @@ internal sealed class VcHeaterMechanic : IAtlasMechanic
                 if (v > 0.35f) covered++;
                 float a = AtlasVanillaCrisis.Smooth(0.08f, 0.7f, v);
                 float sh = 0.78f + 0.22f * _n[i];
-                _pix[i] = new Color32((byte)(215f * sh + 30f), (byte)(235f * sh + 15f), 255, (byte)(245f * a));
+                _pix[i] = Fast.C32((byte)(215f * sh + 30f), (byte)(235f * sh + 15f), 255, (byte)(245f * a));
             }
         _tex.SetPixels32(_pix);
         _tex.Apply(false);
@@ -538,20 +538,20 @@ internal sealed class VcHeaterMechanic : IAtlasMechanic
             int py = Mathf.Clamp((int)((mouse.y - (VcKit.C.y - VcKit.HH)) / (VcKit.HH * 2f) * TH), 0, TH - 1);
             if (_ice[py * TW + px] > 0.2f)
                 _bits.Add(AtlasVanillaCrisis.SoftSprite(), mouse + Random.insideUnitCircle * 0.3f, Random.insideUnitCircle * 1.4f, 0.5f, 0.1f, 0.03f,
-                    new Color(1f, 1f, 1f, 0.95f), new Color(0.8f, 0.9f, 1f, 0f), 13, 3f);
+                    Fast.Rgba(1f, 1f, 1f, 0.95f), Fast.Rgba(0.8f, 0.9f, 1f, 0f), 13, 3f);
         }
         float heat = 1f - _cover;
         if (Random.value < dt * 6f * heat)
-            _bits.Add(AtlasVanillaCrisis.SmokeSprite(0), new Vector2(VcKit.C.x + Random.Range(-2f, 2f), VcKit.C.y - 0.6f), new Vector2(0f, 0.5f), 1.6f, 0.4f, 1.1f,
-                new Color(1f, 0.8f, 0.6f, 0.16f), new Color(1f, 0.8f, 0.6f, 0f), 6);
+            _bits.Add(AtlasVanillaCrisis.SmokeSprite(0), Fast.V2(VcKit.C.x + Random.Range(-2f, 2f), VcKit.C.y - 0.6f), Fast.V2(0f, 0.5f), 1.6f, 0.4f, 1.1f,
+                Fast.Rgba(1f, 0.8f, 0.6f, 0.16f), Fast.Rgba(1f, 0.8f, 0.6f, 0f), 6);
         for (int i = 0; i < _coils.Count; i++)
         {
             float k = Mathf.Clamp01(heat * 1.2f) * (0.9f + 0.1f * Mathf.Sin(_t * 6f + i));
-            _coils[i].color = Color.Lerp(new Color(0.3f, 0.2f, 0.2f), Color.white, k);
-            _glows[i].color = new Color(1f, 0.45f, 0.1f, 0.55f * k);
+            _coils[i].color = Color.Lerp(Fast.Rgba(0.3f, 0.2f, 0.2f), Fast.White, k);
+            _glows[i].color = Fast.Rgba(1f, 0.45f, 0.1f, 0.55f * k);
         }
-        _hand.transform.localPosition = new Vector3(mouse.x, mouse.y, _hand.transform.localPosition.z);
-        _hand.color = new Color(1f, 1f, 1f, !inside ? 0f : rub ? 0.75f : 0.35f);
+        _hand.transform.localPosition = Fast.V3(mouse.x, mouse.y, _hand.transform.localPosition.z);
+        _hand.color = Fast.Rgba(1f, 1f, 1f, !inside ? 0f : rub ? 0.75f : 0.35f);
         _bits.Tick(dt);
 
         bool on = _cover < 0.45f;
@@ -633,15 +633,15 @@ internal sealed class VcValvesMechanic : IAtlasMechanic
         for (int i = 0; i < 3; i++)
         {
             float h = Mathf.Max(0.01f, TubeH * Mathf.Clamp01(_p[i]));
-            var col = Color.Lerp(new Color(1f, 0.85f, 0.25f), new Color(1f, 0.25f, 0.08f), Mathf.Clamp01(_p[i]));
+            var col = Color.Lerp(Fast.Rgba(1f, 0.85f, 0.25f), Fast.Rgba(1f, 0.25f, 0.08f), Mathf.Clamp01(_p[i]));
             bool hot = _p[i] >= Danger;
-            if (hot) col = Color.Lerp(col, Color.white, 0.3f * Mathf.Abs(Mathf.Sin(_t * 12f)));
-            _fluid[i].transform.localScale = new Vector3(0.44f / 0.16f, h / 0.16f, 1f);
-            _fluid[i].transform.localPosition = new Vector3(X(i), Base + h / 2f, _fluid[i].transform.localPosition.z);
+            if (hot) col = Color.Lerp(col, Fast.White, 0.3f * Mathf.Abs(Mathf.Sin(_t * 12f)));
+            _fluid[i].transform.localScale = Fast.V3(0.44f / 0.16f, h / 0.16f, 1f);
+            _fluid[i].transform.localPosition = Fast.V3(X(i), Base + h / 2f, _fluid[i].transform.localPosition.z);
             _fluid[i].color = col;
-            _top[i].transform.localPosition = new Vector3(X(i), Base + h, _top[i].transform.localPosition.z);
-            _top[i].color = new Color(1f, 0.9f, 0.5f, 0.55f);
-            _warn[i].color = new Color(1f, 0.2f, 0.1f, hot ? 0.2f + 0.2f * Mathf.Abs(Mathf.Sin(_t * 8f)) : 0f);
+            _top[i].transform.localPosition = Fast.V3(X(i), Base + h, _top[i].transform.localPosition.z);
+            _top[i].color = Fast.Rgba(1f, 0.9f, 0.5f, 0.55f);
+            _warn[i].color = Fast.Rgba(1f, 0.2f, 0.1f, hot ? 0.2f + 0.2f * Mathf.Abs(Mathf.Sin(_t * 8f)) : 0f);
         }
     }
 
@@ -665,23 +665,23 @@ internal sealed class VcValvesMechanic : IAtlasMechanic
         float max = 0f;
         for (int i = 0; i < 3; i++)
         {
-            var topP = new Vector2(X(i), Base + TubeH + 0.2f);
+            var topP = Fast.V2(X(i), Base + TubeH + 0.2f);
             if (i == hold)
             {
                 _p[i] = Mathf.Max(0.04f, _p[i] - 0.75f * dt);
                 _wheel[i].Rotate(0f, 0f, -320f * dt);
                 if (Random.value < dt * 28f)
-                    _bits.Add(AtlasVanillaCrisis.SmokeSprite(Random.Range(0, 2)), topP + new Vector2(Random.Range(-0.1f, 0.1f), 0f), new Vector2(Random.Range(-0.3f, 0.3f), Random.Range(0.9f, 1.6f)),
-                        0.55f, 0.25f, 0.7f, new Color(1f, 1f, 1f, 0.6f), new Color(1f, 1f, 1f, 0f), 10);
+                    _bits.Add(AtlasVanillaCrisis.SmokeSprite(Random.Range(0, 2)), topP + Fast.V2(Random.Range(-0.1f, 0.1f), 0f), Fast.V2(Random.Range(-0.3f, 0.3f), Random.Range(0.9f, 1.6f)),
+                        0.55f, 0.25f, 0.7f, Fast.Rgba(1f, 1f, 1f, 0.6f), Fast.Rgba(1f, 1f, 1f, 0f), 10);
             }
             else _p[i] += _rate[i] * mul * dt;
             if (_p[i] >= 1f)
             {
                 _p[i] = 0.45f; _burstT = _t; _shake = 0.35f; _meter.Value = 0f;
                 for (int k = 0; k < 10; k++)
-                    _bits.Add(AtlasVanillaCrisis.SmokeSprite(k % 2), topP, Random.insideUnitCircle * 1.6f + new Vector2(0f, 0.6f), 0.9f, 0.4f, 1.3f,
-                        new Color(1f, 1f, 1f, 0.7f), new Color(1f, 1f, 1f, 0f), 12);
-                _bits.Burst(AtlasVanillaCrisis.SoftSprite(), topP, 12, 0.8f, 2.6f, 0.5f, 0.15f, 0.03f, new Color(1f, 0.8f, 0.3f), new Color(1f, 0.3f, 0.1f, 0f), 12, 3f);
+                    _bits.Add(AtlasVanillaCrisis.SmokeSprite(k % 2), topP, Random.insideUnitCircle * 1.6f + Fast.V2(0f, 0.6f), 0.9f, 0.4f, 1.3f,
+                        Fast.Rgba(1f, 1f, 1f, 0.7f), Fast.Rgba(1f, 1f, 1f, 0f), 12);
+                _bits.Burst(AtlasVanillaCrisis.SoftSprite(), topP, 12, 0.8f, 2.6f, 0.5f, 0.15f, 0.03f, Fast.Rgba(1f, 0.8f, 0.3f), Fast.Rgba(1f, 0.3f, 0.1f, 0f), 12, 3f);
                 AtlasMaps.Sfx("boom", 0.35f);
             }
             max = Mathf.Max(max, _p[i]);
@@ -784,13 +784,13 @@ internal sealed class VcHoseMechanic : IAtlasMechanic
         bool spray = down;
         if (spray) _sprayed = true;
         var aim = (target - n).normalized;
-        _gun.localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg);
+        _gun.localEulerAngles = Fast.V3(0f, 0f, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg);
         _jet.enabled = _jetCore.enabled = spray;
         if (spray)
         {
             var from = n + aim * 0.5f;
-            float len = Vector2.Distance(from, target);
-            var perp = new Vector2(-aim.y, aim.x);
+            float len = Fast.Dist(from, target);
+            var perp = Fast.V2(-aim.y, aim.x);
             for (int i = 0; i < 14; i++)
             {
                 float k = i / 13f;
@@ -798,7 +798,7 @@ internal sealed class VcHoseMechanic : IAtlasMechanic
                 MatchKit.Set(_jet, i, p, 9); MatchKit.Set(_jetCore, i, p, 10);
             }
             if (Random.value < dt * 55f)
-                _bits.Add(soft, target, Random.insideUnitCircle * 1.5f + aim * 0.6f, 0.35f, 0.13f, 0.03f, new Color(0.75f, 0.9f, 1f, 0.9f), new Color(0.6f, 0.8f, 1f, 0f), 11, 2.5f);
+                _bits.Add(soft, target, Random.insideUnitCircle * 1.5f + aim * 0.6f, 0.35f, 0.13f, 0.03f, Fast.Rgba(0.75f, 0.9f, 1f, 0.9f), Fast.Rgba(0.6f, 0.8f, 1f, 0f), 11, 2.5f);
         }
 
         _next -= dt;
@@ -812,16 +812,16 @@ internal sealed class VcHoseMechanic : IAtlasMechanic
         {
             var e = _embers[i];
             float size = 0.38f + 0.8f * e.Heat;
-            bool wet = spray && Vector2.Distance(target, e.P) < 0.28f + 0.36f * size;
+            bool wet = spray && Fast.Dist(target, e.P) < 0.28f + 0.36f * size;
             e.Heat += (wet ? -1f : 0.15f * mul) * dt;
             if (wet && Random.value < dt * 26f)
-                _bits.Add(AtlasVanillaCrisis.SmokeSprite(Random.Range(0, 2)), e.P + Random.insideUnitCircle * size * 0.3f, new Vector2(Random.Range(-0.2f, 0.2f), Random.Range(0.6f, 1.2f)),
-                    0.7f, 0.25f, 0.8f, new Color(1f, 1f, 1f, 0.6f), new Color(1f, 1f, 1f, 0f), 12);
+                _bits.Add(AtlasVanillaCrisis.SmokeSprite(Random.Range(0, 2)), e.P + Random.insideUnitCircle * size * 0.3f, Fast.V2(Random.Range(-0.2f, 0.2f), Random.Range(0.6f, 1.2f)),
+                    0.7f, 0.25f, 0.8f, Fast.Rgba(1f, 1f, 1f, 0.6f), Fast.Rgba(1f, 1f, 1f, 0f), 12);
             if (e.Heat <= 0f)
             {
-                _bits.Add(AtlasVanillaCrisis.RockSprite(), e.P, Vector2.zero, 6f, 0.42f, 0.42f, new Color(0.34f, 0.32f, 0.33f, 1f), new Color(0.34f, 0.32f, 0.33f, 0f), 4);
+                _bits.Add(AtlasVanillaCrisis.RockSprite(), e.P, Fast.Zero2, 6f, 0.42f, 0.42f, Fast.Rgba(0.34f, 0.32f, 0.33f, 1f), Fast.Rgba(0.34f, 0.32f, 0.33f, 0f), 4);
                 for (int k = 0; k < 5; k++)
-                    _bits.Add(AtlasVanillaCrisis.SmokeSprite(k % 2), e.P, Random.insideUnitCircle * 0.5f + new Vector2(0f, 0.7f), 1f, 0.3f, 1f, new Color(1f, 1f, 1f, 0.65f), new Color(1f, 1f, 1f, 0f), 12);
+                    _bits.Add(AtlasVanillaCrisis.SmokeSprite(k % 2), e.P, Random.insideUnitCircle * 0.5f + Fast.V2(0f, 0.7f), 1f, 0.3f, 1f, Fast.Rgba(1f, 1f, 1f, 0.65f), Fast.Rgba(1f, 1f, 1f, 0f), 12);
                 AtlasMaps.Sfx("splash", 0.25f);
                 Kill(i);
                 _meter.Value = Mathf.Min(1f, _meter.Value + 0.3f);
@@ -830,25 +830,25 @@ internal sealed class VcHoseMechanic : IAtlasMechanic
             if (e.Heat >= 1f)
             {
                 e.Heat = 0.5f; _flareT = _t; _shake = 0.3f; _meter.Value = 0f;
-                _bits.Add(soft, e.P, Vector2.zero, 0.25f, 1f, 2.6f, new Color(1f, 0.9f, 0.6f, 0.9f), new Color(1f, 0.4f, 0.1f, 0f), 12);
-                _bits.Add(VcArt.Ring(0.12f), e.P, Vector2.zero, 0.4f, 0.4f, 2.8f, new Color(1f, 0.7f, 0.3f, 0.9f), new Color(1f, 0.3f, 0.1f, 0f), 12);
+                _bits.Add(soft, e.P, Fast.Zero2, 0.25f, 1f, 2.6f, Fast.Rgba(1f, 0.9f, 0.6f, 0.9f), Fast.Rgba(1f, 0.4f, 0.1f, 0f), 12);
+                _bits.Add(VcArt.Ring(0.12f), e.P, Fast.Zero2, 0.4f, 0.4f, 2.8f, Fast.Rgba(1f, 0.7f, 0.3f, 0.9f), Fast.Rgba(1f, 0.3f, 0.1f, 0f), 12);
                 for (int k = 0; k < 10; k++)
                 {
                     var d = VcKit.Dir(Random.Range(0f, 360f));
-                    _bits.Add(VcArt.Flame(), e.P + d * 0.2f, d * Random.Range(1f, 2.2f), 0.5f, 0.5f, 0.1f, Color.white, new Color(1f, 0.4f, 0.1f, 0f), 12, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90f);
+                    _bits.Add(VcArt.Flame(), e.P + d * 0.2f, d * Random.Range(1f, 2.2f), 0.5f, 0.5f, 0.1f, Fast.White, Fast.Rgba(1f, 0.4f, 0.1f, 0f), 12, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90f);
                 }
                 AtlasMaps.Sfx("boom", 0.35f);
             }
             float pulse = 1f + 0.05f * Mathf.Sin(_t * 6f + i * 2f);
-            e.Sr.transform.localScale = new Vector3(size * pulse, size * pulse, 1f);
-            e.Sr.color = wet ? new Color(0.75f, 0.7f, 0.75f) : Color.white;
-            e.Glow.transform.localScale = new Vector3(size * 2.1f, size * 2.1f, 1f);
-            e.Glow.color = new Color(1f, 0.4f, 0.1f, (0.25f + 0.45f * e.Heat) * (wet ? 0.4f : 1f));
-            e.Core.transform.localScale = new Vector3(size * 1.15f * pulse, size * 1.15f * pulse, 1f);
-            e.Core.color = new Color(1f, 0.55f + 0.3f * e.Heat, 0.15f + 0.3f * e.Heat, (0.3f + 0.5f * e.Heat) * (wet ? 0.35f : 1f));
+            e.Sr.transform.localScale = Fast.V3(size * pulse, size * pulse, 1f);
+            e.Sr.color = wet ? Fast.Rgba(0.75f, 0.7f, 0.75f) : Fast.White;
+            e.Glow.transform.localScale = Fast.V3(size * 2.1f, size * 2.1f, 1f);
+            e.Glow.color = Fast.Rgba(1f, 0.4f, 0.1f, (0.25f + 0.45f * e.Heat) * (wet ? 0.4f : 1f));
+            e.Core.transform.localScale = Fast.V3(size * 1.15f * pulse, size * 1.15f * pulse, 1f);
+            e.Core.color = Fast.Rgba(1f, 0.55f + 0.3f * e.Heat, 0.15f + 0.3f * e.Heat, (0.3f + 0.5f * e.Heat) * (wet ? 0.35f : 1f));
             if (e.Heat > 0.75f && Random.value < dt * 20f)
-                _bits.Add(soft, e.P + Random.insideUnitCircle * size * 0.4f, new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(0.6f, 1.4f)), 0.6f, 0.09f, 0.02f,
-                    new Color(1f, 0.85f, 0.4f), new Color(1f, 0.3f, 0.1f, 0f), 8);
+                _bits.Add(soft, e.P + Random.insideUnitCircle * size * 0.4f, Fast.V2(Random.Range(-0.4f, 0.4f), Random.Range(0.6f, 1.4f)), 0.6f, 0.09f, 0.02f,
+                    Fast.Rgba(1f, 0.85f, 0.4f), Fast.Rgba(1f, 0.3f, 0.1f, 0f), 8);
         }
         VcKit.Shake(_f, ref _shake, dt);
         _bits.Tick(dt);
@@ -933,14 +933,14 @@ internal sealed class VcLevelMechanic : IAtlasMechanic
         if (Mathf.Abs(_tau) > 1.3f) { _tau = Mathf.Sign(_tau) * 1.3f; _w = 0f; }
 
         bool level = Mathf.Abs(_tau) < ZoneT;
-        _deck.localEulerAngles = new Vector3(0f, 0f, -_tau * 13f);
-        _crate.localPosition = new Vector3(_c * Rail, 0.46f, _crate.localPosition.z);
-        _bubble.transform.localPosition = new Vector3(L.x - Mathf.Clamp(_tau, -1f, 1f) * 1.55f, L.y, _bubble.transform.localPosition.z);
-        _bubble.color = level ? new Color(0.95f, 1f, 0.9f) : new Color(1f, 0.75f, 0.4f);
-        _liquid.color = level ? Color.white : new Color(1f, 0.85f, 0.7f);
+        _deck.localEulerAngles = Fast.V3(0f, 0f, -_tau * 13f);
+        _crate.localPosition = Fast.V3(_c * Rail, 0.46f, _crate.localPosition.z);
+        _bubble.transform.localPosition = Fast.V3(L.x - Mathf.Clamp(_tau, -1f, 1f) * 1.55f, L.y, _bubble.transform.localPosition.z);
+        _bubble.color = level ? Fast.Rgba(0.95f, 1f, 0.9f) : Fast.Rgba(1f, 0.75f, 0.4f);
+        _liquid.color = level ? Fast.White : Fast.Rgba(1f, 0.85f, 0.7f);
         if (Random.value < dt * 3.5f)
-            _bits.Add(AtlasVanillaCrisis.SmokeSprite(Random.Range(0, 2)), new Vector2(c.x + VcKit.HW - 0.5f, c.y + Random.Range(-0.9f, 0.6f)), new Vector2(-Random.Range(1.3f, 1.9f), 0f),
-                2.6f, Random.Range(0.5f, 0.9f), 1f, new Color(1f, 1f, 1f, 0.4f), new Color(1f, 1f, 1f, 0f), 3);
+            _bits.Add(AtlasVanillaCrisis.SmokeSprite(Random.Range(0, 2)), Fast.V2(c.x + VcKit.HW - 0.5f, c.y + Random.Range(-0.9f, 0.6f)), Fast.V2(-Random.Range(1.3f, 1.9f), 0f),
+                2.6f, Random.Range(0.5f, 0.9f), 1f, Fast.Rgba(1f, 1f, 1f, 0.4f), Fast.Rgba(1f, 1f, 1f, 0f), 3);
         VcKit.Shake(_f, ref _shake, dt);
         _bits.Tick(dt);
 
@@ -1031,7 +1031,7 @@ internal sealed class VcRopeMechanic : IAtlasMechanic
         if (_ten >= 1f)
         {
             _ten = 0.3f; _snapT = _t; _shake = 0.35f; _meter.Value = 0f;
-            _bits.Burst(AtlasVanillaCrisis.SoftSprite(), Drum + new Vector2(0f, 0.45f), 12, 0.8f, 2.6f, 0.45f, 0.14f, 0.02f, new Color(1f, 0.9f, 0.5f), new Color(1f, 0.4f, 0.1f, 0f), 12, 3f);
+            _bits.Burst(AtlasVanillaCrisis.SoftSprite(), Drum + Fast.V2(0f, 0.45f), 12, 0.8f, 2.6f, 0.45f, 0.14f, 0.02f, Fast.Rgba(1f, 0.9f, 0.5f), Fast.Rgba(1f, 0.4f, 0.1f, 0f), 12, 3f);
             AtlasMaps.Sfx("clack", 0.35f);
         }
         _ten = Mathf.Max(0f, _ten);
@@ -1040,26 +1040,26 @@ internal sealed class VcRopeMechanic : IAtlasMechanic
         float swing = _amp * Mathf.Sin(_t * 2.6f);
         if (_ten > 0.01f) _drum.Rotate(0f, 0f, (down ? -220f : 150f) * dt);
 
-        _band.transform.localPosition = new Vector3(Gx, G0 + _bc * GaugeH, _band.transform.localPosition.z);
-        _band.color = inBand ? new Color(0.5f, 1f, 0.6f) : new Color(0.3f, 0.7f, 0.4f);
-        _marker.localPosition = new Vector3(Gx, G0 + _ten * GaugeH, 0f);
+        _band.transform.localPosition = Fast.V3(Gx, G0 + _bc * GaugeH, _band.transform.localPosition.z);
+        _band.color = inBand ? Fast.Rgba(0.5f, 1f, 0.6f) : Fast.Rgba(0.3f, 0.7f, 0.4f);
+        _marker.localPosition = Fast.V3(Gx, G0 + _ten * GaugeH, 0f);
 
         // Seil: schlaff haengt es durch, zu straff zittert es rot
-        var a = Drum + new Vector2(0f, 0.43f);
-        var b = Pulley + new Vector2(-0.12f, 0.1f);
+        var a = Drum + Fast.V2(0f, 0.43f);
+        var b = Pulley + Fast.V2(-0.12f, 0.1f);
         float sag = Mathf.Max(0f, _bc - Band - _ten) * 1.6f, buzz = tight ? 0.025f * Mathf.Sin(_t * 70f) : 0f;
-        var dirAb = (b - a).normalized; var perp = new Vector2(-dirAb.y, dirAb.x);
+        var dirAb = (b - a).normalized; var perp = Fast.V2(-dirAb.y, dirAb.x);
         for (int i = 0; i < 14; i++)
         {
             float k = i / 13f, bow = 4f * k * (1f - k);
             MatchKit.Set(_rope1, i, Vector2.Lerp(a, b, k) + Vector2.down * sag * bow + perp * buzz * Mathf.Sin(k * Mathf.PI * 3f), 8);
         }
-        var ropeCol = tight ? Color.Lerp(new Color(0.85f, 0.72f, 0.5f), new Color(1f, 0.3f, 0.2f), Mathf.Clamp01((_ten - _bc - Band) / 0.2f + 0.4f)) : new Color(0.85f, 0.72f, 0.5f);
+        var ropeCol = tight ? Color.Lerp(Fast.Rgba(0.85f, 0.72f, 0.5f), Fast.Rgba(1f, 0.3f, 0.2f), Mathf.Clamp01((_ten - _bc - Band) / 0.2f + 0.4f)) : Fast.Rgba(0.85f, 0.72f, 0.5f);
         VcKit.Tint(_rope1, ropeCol); VcKit.Tint(_rope2, ropeCol);
         float len = 0.75f - 0.3f * _ten;
-        _load.localPosition = new Vector3(Pulley.x + 0.12f, Pulley.y, 0f) + Quaternion.Euler(0f, 0f, swing) * new Vector3(0f, -len, 0f);
-        _load.localEulerAngles = new Vector3(0f, 0f, swing);
-        MatchKit.Set(_rope2, 0, Pulley + new Vector2(0.12f, 0f), 8);
+        _load.localPosition = Fast.V3(Pulley.x + 0.12f, Pulley.y, 0f) + Fast.RotZ(swing) * Fast.V3(0f, -len, 0f);
+        _load.localEulerAngles = Fast.V3(0f, 0f, swing);
+        MatchKit.Set(_rope2, 0, Pulley + Fast.V2(0.12f, 0f), 8);
         MatchKit.Set(_rope2, 1, (Vector2)_load.localPosition, 8);
         VcKit.Shake(_f, ref _shake, dt);
         _bits.Tick(dt);
@@ -1163,7 +1163,7 @@ internal sealed class VcWaveMechanic : IAtlasMechanic
             float k = i / (float)(Pts - 1);
             float y = amp * Mathf.Sin(Mathf.PI * 2f * cyc * (k - 0.5f) + _t * 2.5f);
             if (noise > 0f) y = Mathf.Clamp(y + Random.Range(-1f, 1f) * noise, -SH / 2f + 0.08f, SH / 2f - 0.08f);
-            MatchKit.Set(lr, i, new Vector2(s.x - SW / 2f + 0.1f + k * (SW - 0.2f), s.y + y), order);
+            MatchKit.Set(lr, i, Fast.V2(s.x - SW / 2f + 0.1f + k * (SW - 0.2f), s.y + y), order);
         }
     }
 
@@ -1196,21 +1196,21 @@ internal sealed class VcWaveMechanic : IAtlasMechanic
         Wave(_target, _ta, _tf, 0f, 6);
         Wave(_mine, _a, _fq, nz * 0.22f, 8);
         for (int i = 0; i < Pts; i++) _glow.SetPosition(i, _mine.GetPosition(i));
-        var col = locked ? new Color(0.6f, 1f, 0.75f) : Color.Lerp(new Color(0.6f, 1f, 0.75f), new Color(1f, 0.55f, 0.35f), nz);
+        var col = locked ? Fast.Rgba(0.6f, 1f, 0.75f) : Color.Lerp(Fast.Rgba(0.6f, 1f, 0.75f), Fast.Rgba(1f, 0.55f, 0.35f), nz);
         VcKit.Tint(_mine, col);
-        VcKit.Tint(_glow, new Color(col.r, col.g, col.b, locked ? 0.3f : 0.14f));
+        VcKit.Tint(_glow, Fast.Rgba(col.r, col.g, col.b, locked ? 0.3f : 0.14f));
         var s = S;
         for (int i = 0; i < Dots; i++)
         {
-            _dots[i].transform.localPosition = new Vector3(s.x + Random.Range(-SW / 2f + 0.1f, SW / 2f - 0.1f), s.y + Random.Range(-SH / 2f + 0.1f, SH / 2f - 0.1f), _dots[i].transform.localPosition.z);
-            _dots[i].color = new Color(0.8f, 1f, 0.85f, nz * Random.Range(0.2f, 0.7f));
+            _dots[i].transform.localPosition = Fast.V3(s.x + Random.Range(-SW / 2f + 0.1f, SW / 2f - 0.1f), s.y + Random.Range(-SH / 2f + 0.1f, SH / 2f - 0.1f), _dots[i].transform.localPosition.z);
+            _dots[i].color = Fast.Rgba(0.8f, 1f, 0.85f, nz * Random.Range(0.2f, 0.7f));
         }
-        _lamp.color = locked ? new Color(0.3f, 1f, 0.5f) : new Color(1f, 0.25f, 0.2f, 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(_t * 6f)));
+        _lamp.color = locked ? Fast.Rgba(0.3f, 1f, 0.5f) : Fast.Rgba(1f, 0.25f, 0.2f, 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(_t * 6f)));
         var pa = PosA(_a); var pf = PosF(_fq);
-        _knobA.localPosition = new Vector3(pa.x, pa.y, 0f);
-        _knobF.localPosition = new Vector3(pf.x, pf.y, 0f);
-        _knobA.localScale = Vector3.one * (_grab == 0 ? 1.15f : 1f);
-        _knobF.localScale = Vector3.one * (_grab == 1 ? 1.15f : 1f);
+        _knobA.localPosition = Fast.V3(pa.x, pa.y, 0f);
+        _knobF.localPosition = Fast.V3(pf.x, pf.y, 0f);
+        _knobA.localScale = Fast.One3 * (_grab == 0 ? 1.15f : 1f);
+        _knobF.localScale = Fast.One3 * (_grab == 1 ? 1.15f : 1f);
 
         _meter.Value = Mathf.MoveTowards(_meter.Value, match, dt * 2f);
         string msg = locked ? "SIGNAL LOCKED" : !_ever ? "DRAG THE SLIDERS UNTIL THE WAVES MATCH" : da > df ? "ADJUST AMP" : "ADJUST FREQ";

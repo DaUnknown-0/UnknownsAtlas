@@ -32,13 +32,13 @@ internal static class AtlasBlockGuard
     /// <summary>Jeden Frame (AtlasWorld-Takt): Fussposition des eigenen Spielers mitschreiben.</summary>
     public static void Track()
     {
-        var lp = PlayerControl.LocalPlayer;
-        if (lp == null || Time.time < _next) return;
-        _next = Time.time + Every;
-        Vector2 p;
-        try { p = lp.GetTruePosition(); } catch { return; }
-        History.Add((Time.time, p));
-        while (History.Count > 0 && Time.time - History[0].T > Keep) History.RemoveAt(0);
+        float now = AtlasFrame.Now;
+        if (now < _next || AtlasFrame.Me == null) return;
+        _next = now + Every;
+        History.Add((now, AtlasFrame.MePos));
+        int old = 0;
+        while (old < History.Count && now - History[old].T > Keep) old++;
+        if (old > 0) History.RemoveRange(0, old);
     }
 
     /// <summary>Gleich schliesst sich eine achsparallele Sperre (Mitte, Groesse in Weltmetern): steht der eigene

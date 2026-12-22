@@ -134,22 +134,22 @@ internal sealed class GaSirenMechanic : IAtlasMechanic
     }
 
     private bool NearLever(Vector2 m) =>
-        Vector2.Distance(m, GaKit.LeverTip(LeverPivot, LeverLen * 0.9f, _leverAng)) < 0.55f
-        || Vector2.Distance(m, GaKit.LeverTip(LeverPivot, LeverLen * 0.5f, _leverAng)) < 0.35f;
+        Fast.Dist(m, GaKit.LeverTip(LeverPivot, LeverLen * 0.9f, _leverAng)) < 0.55f
+        || Fast.Dist(m, GaKit.LeverTip(LeverPivot, LeverLen * 0.5f, _leverAng)) < 0.35f;
 
     private void Show()
     {
         bool top = _level >= Top;
-        _bar.Set(_level, _ready || Done ? GaKit.LampGo : top ? new Color(1f, 0.6f, 0.25f) : new Color(1f, 0.85f, 0.35f));
+        _bar.Set(_level, _ready || Done ? GaKit.LampGo : top ? Fast.Rgba(1f, 0.6f, 0.25f) : Fast.Rgba(1f, 0.85f, 0.35f));
         _lamp.Color = _ready || Done ? GaKit.LampGo : top ? (Mathf.Repeat(_t * 4f, 1f) < 0.5f ? GaKit.LampNext : GaKit.LampOff) : GaKit.LampOff;
         for (int i = 0; i < _waves.Length; i++)
         {
             float a = Mathf.Clamp01(_level * 1.3f - i * 0.25f) * (0.55f + 0.45f * Mathf.Sin(_t * 14f - i * 1.3f));
-            _waves[i].startColor = _waves[i].endColor = new Color(1f, 1f, 1f, a);
+            _waves[i].startColor = _waves[i].endColor = Fast.Rgba(1f, 1f, 1f, a);
         }
         float shake = _shake > 0f ? Mathf.Sin(_t * 70f) * 4f * _shake : 0f;
         GaKit.Rotate(_lever, _leverAng + shake);
-        if (_leverPic != null) _leverPic.color = _ready || Done ? Color.white : new Color(0.7f, 0.7f, 0.72f);
+        if (_leverPic != null) _leverPic.color = _ready || Done ? Fast.White : Fast.Rgba(0.7f, 0.7f, 0.72f);
     }
 
     public void Simulate(float dt, out Vector2 mouse, out bool down)

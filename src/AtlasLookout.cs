@@ -75,7 +75,7 @@ internal static class AtlasLookout
     /// normalen Hoechstradius gehen, aber nicht bei Lichtsabotage oder Nebel (User 04.10.): von oben
     /// sieht man in die Dunkelheit und in den Nebel nicht weiter als unten.</summary>
     public static float VisionFactor =>
-        Wald && !LightsOut() && AtlasWorld.CurrentWeather != AtlasWorld.Weather.Fog
+        _p > 0f && Wald && !LightsOut() && AtlasWorld.CurrentWeather != AtlasWorld.Weather.Fog
             ? Mathf.Lerp(1f, Levels[Level].Vision, Smooth(_p)) : 1f;
 
     private static bool LightsOut() => AtlasWorld.LightsOut();
@@ -85,7 +85,7 @@ internal static class AtlasLookout
     private static float Feet => AtlasMuseumBuilder.FeetOffset();
     // Hub der Figur: Deckhoehe in Bildmetern, abzueglich dessen, was die Verkleinerung die Fuesse schon hebt
     private static float Lift => DeckHeight * ViewK - Feet * (1f - UpScale);
-    private static Vector2 ToTransform(Vector2 feet) => feet + new Vector2(0f, Feet);
+    private static Vector2 ToTransform(Vector2 feet) => feet + Fast.V2(0f, Feet);
     private static Rect WalkT => new(Walk.x, Walk.y + Feet, Walk.width, Walk.height);
 
     public static void Reset()
@@ -131,12 +131,12 @@ internal static class AtlasLookout
     public static void Tick(float dt)
     {
         if (!Wald) return;
-        var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.Data == null) return;
+        var lp = AtlasFrame.Me;
+        if (lp == null) return;
         if (!_partsSorted) SortParts();
 
         // Zwangsweise herunter: Tod, Meeting, Rauswurf, Minispiel
-        bool forced = lp.Data.IsDead || MeetingHud.Instance != null || ExileController.Instance != null;
+        bool forced = AtlasFrame.MeDead || AtlasFrame.Meeting;
         if (_state != St.Down && forced) Snap();
         else if (_state != St.Down && Minigame.Instance != null && _state != St.Descending) Descend();
 
@@ -254,11 +254,11 @@ internal static class AtlasLookout
     {
         var r = WalkT;
         Vector2 pos = lp.transform.position;
-        var c = new Vector2(Mathf.Clamp(pos.x, r.xMin, r.xMax), Mathf.Clamp(pos.y, r.yMin, r.yMax));
+        var c = Fast.V2(Mathf.Clamp(pos.x, r.xMin, r.xMax), Mathf.Clamp(pos.y, r.yMin, r.yMax));
         if ((c - pos).sqrMagnitude < 1e-8f) return;
         try
         {
-            lp.transform.position = new Vector3(c.x, c.y, lp.transform.position.z);
+            lp.transform.position = Fast.V3(c.x, c.y, lp.transform.position.z);
             var body = lp.MyPhysics != null ? lp.MyPhysics.body : null;
             if (body != null) body.position = c;
         }
@@ -279,10 +279,10 @@ internal static class AtlasLookout
         for (float x = r.xMin; x <= r.xMax + 0.001f; x += 0.08f)
         for (float y = r.yMin; y <= r.yMax + 0.001f; y += 0.08f)
         {
-            var q = new Vector2(x, y);
+            var q = Fast.V2(x, y);
             float free = 10f;
-            foreach (var o in taken) free = Mathf.Min(free, Vector2.Distance(o, q));
-            float score = Mathf.Min(free, SpotGap) * 10f - Vector2.Distance(q, hatch);   // erst Abstand, dann Naehe
+            foreach (var o in taken) free = Mathf.Min(free, Fast.Dist(o, q));
+            float score = Mathf.Min(free, SpotGap) * 10f - Fast.Dist(q, hatch);   // erst Abstand, dann Naehe
             if (score > bestScore) { bestScore = score; best = q; }
         }
         return best;
@@ -293,9 +293,9 @@ internal static class AtlasLookout
     {
         var r = WalkT;
         Vector2 pos = lp.transform.position;
-        var d = new Vector2((pos.x - r.center.x) / (r.width / 2f), (pos.y - r.center.y) / (r.height / 2f));
+        var d = Fast.V2((pos.x - r.center.x) / (r.width / 2f), (pos.y - r.center.y) / (r.height / 2f));
         if (d.sqrMagnitude > 1f) d.Normalize();
-        if (_state != St.Up) d = Vector2.zero;
+        if (_state != St.Up) d = Fast.Zero2;
         _look = Vector2.MoveTowards(_look, d, dt * 2.5f);
         AtlasView.Offset(_look * (Levels[Level].Look * Smooth(_p)));
     }
@@ -305,6 +305,7 @@ internal static class AtlasLookout
     /// <summary>Schattenkanten der vier Eckpfosten; nur beim Spieler aktiv, der oben steht.</summary>
     private static void SetPosts(bool on)
     {
+        if (_posts is null && !on) return;
         if (_posts == null)
         {
             if (!on) return;
@@ -313,7 +314,7 @@ internal static class AtlasLookout
             if (world == null) return;
             _posts = new GameObject("Atlas_LookoutPosts") { layer = 10 };            // Shadow
             _posts.transform.SetParent(world, false);
-            _posts.transform.localPosition = new Vector3(0f, 0f, 8f);               // Wandtiefe (Builder ColliderZ)
+            _posts.transform.localPosition = Fast.V3(0f, 0f, 8f);               // Wandtiefe (Builder ColliderZ)
             for (int i = 0; i < Posts.Length; i++)
             {
                 var r = Posts[i];
@@ -321,8 +322,8 @@ internal static class AtlasLookout
                 go.transform.SetParent(_posts.transform, false);
                 go.AddComponent<EdgeCollider2D>().points = new[]
                 {
-                    new Vector2(r.xMin, r.yMin), new Vector2(r.xMax, r.yMin), new Vector2(r.xMax, r.yMax),
-                    new Vector2(r.xMin, r.yMax), new Vector2(r.xMin, r.yMin),
+                    Fast.V2(r.xMin, r.yMin), Fast.V2(r.xMax, r.yMin), Fast.V2(r.xMax, r.yMax),
+                    Fast.V2(r.xMin, r.yMax), Fast.V2(r.xMin, r.yMin),
                 };
             }
             AtlasPlugin.Logger.LogInfo($"{LogPrefix} corner posts block vision ({Posts.Length})");
@@ -333,14 +334,9 @@ internal static class AtlasLookout
     /// <summary>Dach aus, solange jemand oben steht (oder man selbst unten dahinter).</summary>
     private static void RoofTick(PlayerControl lp, float dt)
     {
-        if (_roof == null) return;
-        bool behind = false;
-        try
-        {
-            var f = lp.GetTruePosition();
-            behind = _state == St.Down && f.x > 12.1f && f.x < 14.5f && f.y > 4.25f && f.y < 6.6f;
-        }
-        catch { }
+        if (!Fast.Alive(_roof)) return;
+        var f = AtlasFrame.MePos;
+        bool behind = _state == St.Down && f.x > 12.1f && f.x < 14.5f && f.y > 4.25f && f.y < 6.6f;
         // Someone who drops out while up top never announces "down"; without this the roof stayed
         // see-through for the rest of the round and wrongly said that somebody is up there.
         if (UpPlayers.Count > 0)
@@ -353,7 +349,7 @@ internal static class AtlasLookout
         if (Mathf.Approximately(_roofAlpha, target)) return;
         _roofAlpha = Mathf.MoveTowards(_roofAlpha, target, dt * 4f);
         var c = _roof.color;
-        _roof.color = new Color(c.r, c.g, c.b, _roofAlpha);
+        _roof.color = Fast.Rgba(c.r, c.g, c.b, _roofAlpha);
     }
 
     /// <summary>Front (Gelaender, Pfosten) und Dach vor alle Figuren auf dem Deck legen; der Unterbau bleibt
@@ -370,7 +366,7 @@ internal static class AtlasLookout
             else if (sr.name.StartsWith("Prop_hochsitz_roof_", StringComparison.Ordinal)) { line = 2.6f - 1.0f; _roof = sr; }
             else continue;
             var t = sr.transform;
-            t.position = new Vector3(t.position.x, t.position.y, AtlasMuseumBuilder.SortZ(line));
+            t.position = Fast.V3(t.position.x, t.position.y, AtlasMuseumBuilder.SortZ(line));
             AtlasPlugin.Logger.LogInfo($"{LogPrefix} {sr.name} sorted in front of the deck (z {t.position.z:F4})");
         }
         _partsSorted = true;                                        // Karte ohne Hochsitz: nicht weiter suchen
@@ -381,27 +377,32 @@ internal static class AtlasLookout
     private static void LiftTick(float dt, PlayerControl lp)
     {
         float lift = Lift;
-        foreach (var pc in PlayerControl.AllPlayerControls)
+        bool meeting = AtlasFrame.Meeting;
+        var players = AtlasFrame.Players;
+        int n = AtlasFrame.PlayerCount;
+        for (int i = 0; i < n; i++)
         {
-            if (pc == null || pc.Data == null) continue;
+            var pc = players[i].Pc;
+            byte id = players[i].Id;
+            bool me = players[i].Me, dead = players[i].Dead;
             // A canoe rider belongs to AtlasFerry, which switches his collider off and poses him every
             // frame; this tick runs after it and switched the collider back on and reset the pose, so
             // the rider hit the shoreline walls on every client (Opus audit 2026-10-02).
-            if (AtlasFerry.IsRiding(pc.PlayerId)) continue;
+            if (AtlasFerry.IsRiding(id)) continue;
             float target;
             bool up;
-            if (pc == lp) { target = Smooth(_p) * lift; up = _state != St.Down; }
+            if (me) { target = Smooth(_p) * lift; up = _state != St.Down; }
             else
             {
-                up = UpPlayers.Contains(pc.PlayerId) && !pc.Data.IsDead && MeetingHud.Instance == null;
-                Lifts.TryGetValue(pc.PlayerId, out var cur);
+                up = UpPlayers.Contains(id) && !dead && !meeting;
+                Lifts.TryGetValue(id, out var cur);
                 target = Mathf.MoveTowards(cur, up ? lift : 0f, dt * lift / ClimbTime);
             }
-            if (pc.Data.IsDead) { target = 0f; up = false; }
+            if (dead) { target = 0f; up = false; }
             // oben kein Kollider (die echte Position liegt in der Hochsitz-Grundflaeche), unten wieder an
             AtlasFigure.SetCollide(pc, !up);
             // TOR setzt die Spielergroesse in jedem FixedUpdate zurueck: solange angehoben, jeden Frame anwenden
-            if (target <= 0f && !AtlasFigure.Posed(pc.PlayerId)) { Lifts[pc.PlayerId] = 0f; continue; }
+            if (target <= 0f && !AtlasFigure.Posed(id)) { Lifts[id] = 0f; continue; }
             SetLift(pc, target);
         }
     }
@@ -410,7 +411,7 @@ internal static class AtlasLookout
     private static void SetLift(PlayerControl pc, float lift)
     {
         float k = Mathf.Clamp01(lift / Mathf.Max(0.01f, Lift));
-        AtlasFigure.Pose(pc, new Vector2(0f, lift), k <= 0f ? 1f : Mathf.Lerp(1f, UpScale, k));
+        AtlasFigure.Pose(pc, Fast.V2(0f, lift), k <= 0f ? 1f : Mathf.Lerp(1f, UpScale, k));
         Lifts[pc.PlayerId] = lift;
     }
 

@@ -97,9 +97,9 @@ internal sealed class WmChestnutsMechanic : IAtlasMechanic
         if (_rawS != null)
         {
             p.R.sprite = state == 0 ? _rawS : state == 1 ? _openS : _burntS;
-            p.R.color = state == 0 ? Color.Lerp(Color.white, new Color(1f, 0.85f, 0.7f), cook) : Color.white;
+            p.R.color = state == 0 ? Color.Lerp(Fast.White, Fast.Rgba(1f, 0.85f, 0.7f), cook) : Fast.White;
         }
-        else p.R.color = state == 0 ? Color.Lerp(Raw, Gold, cook) : state == 1 ? new Color(1f, 0.85f, 0.5f) : Char;
+        else p.R.color = state == 0 ? Color.Lerp(Raw, Gold, cook) : state == 1 ? Fast.Rgba(1f, 0.85f, 0.5f) : Char;
     }
 
     private Nut NewNut(int slot, float cook)
@@ -123,21 +123,21 @@ internal sealed class WmChestnutsMechanic : IAtlasMechanic
         _smoke.Tick(dt);
         _panKick = WmcKit.Decay(_panKick, dt, 3.5f);
         if (_hint > 0f) { _hint -= dt; if (_hint <= 0f && !Done) _msg.text = AtlasTaskKit.T("JERK THE PAN, PICK THE OPEN ONES"); }
-        _fire.T.localScale = new Vector3(1f + 0.03f * Mathf.Sin(_t * 9f), 1f + 0.05f * Mathf.Sin(_t * 13f), 1f);
+        _fire.T.localScale = Fast.V3(1f + 0.03f * Mathf.Sin(_t * 9f), 1f + 0.05f * Mathf.Sin(_t * 13f), 1f);
         // Pfanne: Ruck nach rechts und zurueck
         float kick = Mathf.Sin(_panKick * Mathf.PI) * 0.25f;
-        _pan.localPosition = new Vector3(PanC.x + kick, PanC.y + kick * 0.3f, 0f);
-        _pan.localEulerAngles = new Vector3(0f, 0f, kick * 12f);
+        _pan.localPosition = Fast.V3(PanC.x + kick, PanC.y + kick * 0.3f, 0f);
+        _pan.localEulerAngles = Fast.V3(0f, 0f, kick * 12f);
 
         if (!Done)
         {
             // Stiel greifen; ein schneller Zug (weit genug in kurzer Zeit) wirft die Maronen hoch
-            if (pressed && Vector2.Distance(mouse, Grip + new Vector2(kick, 0f)) < 0.7f) { _grab = true; _grabFrom = mouse; _grabT = 0f; }
+            if (pressed && Fast.Dist(mouse, Grip + Fast.V2(kick, 0f)) < 0.7f) { _grab = true; _grabFrom = mouse; _grabT = 0f; }
             if (!down) _grab = false;
             if (_grab)
             {
                 _grabT += dt;
-                if (Vector2.Distance(mouse, _grabFrom) >= JerkDist)
+                if (Fast.Dist(mouse, _grabFrom) >= JerkDist)
                 {
                     // weit genug, aber zu langsam: weiter halten und neu messen (vorher loeste sich der Griff dann ohne Wurf; RV2)
                     if (_grabT <= JerkTime) { Toss(); _grab = false; }
@@ -154,7 +154,7 @@ internal sealed class WmChestnutsMechanic : IAtlasMechanic
             if (n == null) continue;
             n.Hop = WmcKit.Decay(n.Hop, dt, 1f / HopT);
             float h = Mathf.Sin((1f - n.Hop) * Mathf.PI) * (n.Hop > 0f ? 0.55f : 0f);
-            n.Pic.Pos = SlotOff[i] + new Vector2(0f, h);
+            n.Pic.Pos = SlotOff[i] + Fast.V2(0f, h);
             if (n.Hop > 0f) n.Pic.Angle = n.Spin + (1f - n.Hop) * 180f;
             if (Done) continue;
             if (n.Burnt > 0f)
@@ -170,20 +170,20 @@ internal sealed class WmChestnutsMechanic : IAtlasMechanic
                 n.Side += dt;
                 var sc = n.Scorch.R.color;
                 float s = Mathf.Clamp01((n.Side - SideMax * 0.5f) / (SideMax * 0.5f));
-                n.Scorch.R.color = new Color(sc.r, sc.g, sc.b, s * 0.85f);
-                if (s > 0.4f) { _smoke.From = SlotPos(i) + new Vector2(0f, 0.2f); _smoke.Rate = 4f; }
+                n.Scorch.R.color = Fast.Rgba(sc.r, sc.g, sc.b, s * 0.85f);
+                if (s > 0.4f) { _smoke.From = SlotPos(i) + Fast.V2(0f, 0.2f); _smoke.Rate = 4f; }
                 if (n.Side >= SideMax) { Burn(n, "SCORCHED! TOSS MORE OFTEN"); continue; }
                 ShowNut(n.Pic, 0, Mathf.Clamp01(n.Cook));
-                if (n.Cook >= 1f) { n.Open = 0f; n.Hop = 0.6f; n.Scorch.R.color = new Color(0f, 0f, 0f, 0f); ShowNut(n.Pic, 1, 1f); }
+                if (n.Cook >= 1f) { n.Open = 0f; n.Hop = 0.6f; n.Scorch.R.color = Fast.Rgba(0f, 0f, 0f, 0f); ShowNut(n.Pic, 1, 1f); }
             }
             else
             {
                 n.Open += dt;
                 // offen: blinkt warm; zu lange liegen gelassen = verkohlt
                 float warn = Mathf.Clamp01((n.Open - OpenGrace * 0.5f) / (OpenGrace * 0.5f));
-                n.Pic.R.color = Color.Lerp(Color.white, new Color(0.45f, 0.35f, 0.3f), warn);
+                n.Pic.R.color = Color.Lerp(Fast.White, Fast.Rgba(0.45f, 0.35f, 0.3f), warn);
                 if (n.Open >= OpenGrace) { Burn(n, "BURNT! PICK THEM SOONER"); continue; }
-                if (pressed && Vector2.Distance(mouse, (Vector2)_pan.localPosition + SlotOff[i]) < 0.38f)
+                if (pressed && Fast.Dist(mouse, (Vector2)_pan.localPosition + SlotOff[i]) < 0.38f)
                 {
                     Object.Destroy(n.Pic.T.gameObject);
                     _nuts[i] = NewNut(i, 0f);                          // eine neue rohe faellt nach
@@ -200,7 +200,7 @@ internal sealed class WmChestnutsMechanic : IAtlasMechanic
     {
         _errors++;
         n.Burnt = 0.8f;
-        n.Scorch.R.color = new Color(0f, 0f, 0f, 0f);
+        n.Scorch.R.color = Fast.Rgba(0f, 0f, 0f, 0f);
         ShowNut(n.Pic, 2, 1f);
         _msg.text = AtlasTaskKit.T(msg); _hint = 1.5f;
     }
@@ -215,7 +215,7 @@ internal sealed class WmChestnutsMechanic : IAtlasMechanic
             n.Spin = n.Pic.T.localEulerAngles.z;
             n.Side = 0f;                                               // andere Seite liegt jetzt unten
             var sc = n.Scorch.R.color;
-            n.Scorch.R.color = new Color(sc.r, sc.g, sc.b, 0f);
+            n.Scorch.R.color = Fast.Rgba(sc.r, sc.g, sc.b, 0f);
         }
     }
 

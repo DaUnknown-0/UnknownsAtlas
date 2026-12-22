@@ -82,7 +82,7 @@ internal sealed class TicketPunchMechanic : IAtlasMechanic
             Apply();
             return;
         }
-        bool onGrip = down && MatchKit.In(mouse, Grip, new Vector2(0.9f, 0.6f));
+        bool onGrip = down && MatchKit.In(mouse, Grip, Fast.V2(0.9f, 0.6f));
         _hold = onGrip ? Mathf.Min(AtlasTicket.PunchHold, _hold + dt) : Mathf.Max(0f, _hold - dt * 2.5f);
         if (_hold >= AtlasTicket.PunchHold)
         {
@@ -91,19 +91,19 @@ internal sealed class TicketPunchMechanic : IAtlasMechanic
             if (!_asTask) AtlasTicket.Stamp();
         }
         _msg.text = _stamped ? "STAMPED" : onGrip ? "PUNCHING" : "HOLD THE GRIP";
-        _msg.color = _stamped ? new Color(0.5f, 1f, 0.6f) : onGrip ? new Color(1f, 0.85f, 0.45f) : Color.white;
+        _msg.color = _stamped ? Fast.Rgba(0.5f, 1f, 0.6f) : onGrip ? Fast.Rgba(1f, 0.85f, 0.45f) : Fast.White;
         Apply();
     }
 
     private void Apply()
     {
         float t = Progress;
-        _upper.localRotation = Quaternion.Euler(0f, 0f, -28f * (1f - t));
+        _upper.localRotation = Fast.RotZ(-28f * (1f - t));
         var c = _hole.color; c.a = _stamped ? 1f : 0f; _hole.color = c;
         float w = Mathf.Max(0.01f, 6.0f * t);
-        _fill.transform.localScale = new Vector3(w / 0.16f, 0.24f / 0.16f, 1f);
+        _fill.transform.localScale = Fast.V3(w / 0.16f, 0.24f / 0.16f, 1f);
         var p = _fill.transform.localPosition;
-        _fill.transform.localPosition = new Vector3(-3.0f + w / 2f, p.y, p.z);
+        _fill.transform.localPosition = Fast.V3(-3.0f + w / 2f, p.y, p.z);
         _timer.text = _asTask ? "" : $"CONDUCTOR IN {Mathf.CeilToInt(AtlasTicket.TimeLeft)}s";
         if (_stamped) _msg.text = "STAMPED";
     }

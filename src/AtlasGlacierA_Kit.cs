@@ -108,10 +108,10 @@ internal sealed class GaBits
             var t = b.R.transform;
             b.P += (Vector3)(b.V * dt);
             t.localPosition = b.P;
-            if (b.Spin != 0f) { b.Ang += b.Spin * dt; t.localEulerAngles = new Vector3(0f, 0f, b.Ang); }
+            if (b.Spin != 0f) { b.Ang += b.Spin * dt; t.localEulerAngles = Fast.V3(0f, 0f, b.Ang); }
             if (b.Grow != 0f) { b.S *= 1f + b.Grow * dt; t.localScale = b.S; }
             var c = b.C;
-            b.R.color = new Color(c.r, c.g, c.b, Mathf.Clamp01(b.Life / (b.Max * 0.6f)));
+            b.R.color = Fast.Rgba(c.r, c.g, c.b, Mathf.Clamp01(b.Life / (b.Max * 0.6f)));
             _list[i] = b;
         }
     }
@@ -174,7 +174,7 @@ internal sealed class GaBar
         if (len <= 0.01f) return;
         // unter einer Kapselbreite schrumpft die Kapsel mit (sonst stuende ein Kreis bei fast leerem Balken)
         float l = Mathf.Max(len, Mathf.Min(thin, len));
-        _fill.SetSize(_vertical ? new Vector2(thin, l) : new Vector2(l, thin));
+        _fill.SetSize(_vertical ? Fast.V2(thin, l) : Fast.V2(l, thin));
     }
 }
 

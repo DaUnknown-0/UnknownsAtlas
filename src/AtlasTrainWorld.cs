@@ -35,6 +35,7 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
     {
         public float Width, Parallax;
         public readonly List<Transform> Copies = new();
+        public readonly List<Vector3> Base = new();   // Startlage je Kopie
         public float Offset;
     }
 
@@ -88,6 +89,7 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
                 // hinter dem Boden (groesseres z = weiter hinten); Ebenen in Listenreihenfolge, die spaetere vorn
                 c.transform.localPosition = new Vector3(D.MinX - width + i * width, s.Y0, AtlasMuseumBuilder.FloorZ + 0.4f - _layers.Count * 0.05f);
                 layer.Copies.Add(c.transform);
+                layer.Base.Add(c.transform.localPosition);
             }
             _layers.Add(layer);
         }
@@ -125,7 +127,7 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
         float target = Cruise;
         if (AtlasRunaway.Active) target = Cruise * AtlasRunaway.SpeedFactor;
         else if (AtlasWorld.LightsOut()) target = Cruise * SlowFactor;
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        bool meeting = AtlasFrame.Meeting;
         if (meeting) target = Mathf.Min(target, Cruise);
         float rate = target > Speed ? Accel : Brake;
         Speed = Mathf.MoveTowards(Speed, target, rate * dt);
@@ -140,17 +142,21 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
             for (int i = 0; i < l.Copies.Count; i++)
             {
                 var t = l.Copies[i];
-                if (t == null) continue;
-                var p = t.localPosition;
-                t.localPosition = new Vector3(D.MinX - l.Width - l.Offset + i * l.Width, p.y, p.z);
+                if (!Fast.Alive(t)) continue;
+                var p = l.Base[i];                    // nur x bewegt sich
+                t.localPosition = Fast.V3(D.MinX - l.Width - l.Offset + i * l.Width, p.y, p.z);
             }
         }
     }
 
+    private FollowerCamera _cam;
+
     private void ShakeTick()
     {
-        var cam = HudManager.InstanceExists ? HudManager.Instance.PlayerCam : null;
-        if (cam == null || MeetingHud.Instance != null) return;
+        if (Fast.Alive(MeetingHud.Instance)) return;
+        if (!Fast.Alive(_cam)) _cam = HudManager.InstanceExists ? HudManager.Instance.PlayerCam : null;
+        var cam = _cam;
+        if (cam == null) return;
         // leichtes Rattern, waechst mit der Fahrt; steht der Zug fast, ist Ruhe
         float f = SpeedFactor;
         float amount = f < 0.4f ? 0f : 0.006f + 0.03f * Mathf.Clamp01((f - 0.4f) / 2.0f);
@@ -158,11 +164,16 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
         cam.shakePeriod = 25f + 20f * Mathf.Clamp01(f - 1f);
     }
 
+    private readonly List<bool> _hatchState = new();
+
     private void HatchTick()
     {
         for (int i = 0; i < _hatchClosed.Count; i++)
         {
             bool open = AtlasSmoke.Active ? AtlasSmoke.IsOpen(i) : false;
+            if (i < _hatchState.Count && _hatchState[i] == open) continue;
+            while (_hatchState.Count <= i) _hatchState.Add(!open);
+            _hatchState[i] = open;
             var c = _hatchClosed[i];
             var o = i < _hatchOpen.Count ? _hatchOpen[i] : null;
             if (c != null && c.gameObject.activeSelf == open) c.gameObject.SetActive(!open);
@@ -184,10 +195,10 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
                 float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f;
                 float d = Mathf.Sqrt(u * u + v * v);
                 float a = Mathf.Clamp01(1f - d); a *= a;
-                px[y * N + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                px[y * N + x] = Fast.C32(255, 255, 255, (byte)(a * 255f));
             }
-        tex.SetPixels32(px); tex.Apply(false, true);
-        _softSprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+        Fast.Pixels(tex, px); tex.Apply(false, true);
+        _softSprite = Sprite.Create(tex, new Rect(0, 0, N, N), Fast.V2(0.5f, 0.5f), N);
         _softSprite.hideFlags = HideFlags.HideAndDontSave;
         return _softSprite;
     }
@@ -221,10 +232,9 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
 
     private void FxTick(float dt)
     {
-        var lp = PlayerControl.LocalPlayer;
-        if (lp == null || D == null) return;
-        var me = lp.GetTruePosition();
-        float now = Time.time;
+        if (AtlasFrame.Me == null || D == null) return;
+        var me = AtlasFrame.MePos;
+        float now = AtlasFrame.Now;
         if (now >= _fxNext)
         {
             _fxNext = now + 0.12f;
@@ -234,22 +244,22 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
                 var sp = FxSprite(ref _sparkSprite, "train_fx_spark.png", 4, out _);
                 float x = me.x + Random.Range(-6f, 6f);
                 float y = Random.value < 0.5f ? 0.2f : 6.3f;
-                Spawn(sp, new Vector2(x, y), new Vector2(-Speed * 0.6f, Random.Range(0.6f, 1.6f) * (y < 3f ? -1f : 1f)),
-                      Random.Range(0.35f, 0.7f), new Color(1f, 0.75f, 0.35f, 0.95f), Random.Range(0.35f, 0.7f), Random.Range(-300f, 300f));
+                Spawn(sp, Fast.V2(x, y), Fast.V2(-Speed * 0.6f, Random.Range(0.6f, 1.6f) * (y < 3f ? -1f : 1f)),
+                      Random.Range(0.35f, 0.7f), Fast.Rgba(1f, 0.75f, 0.35f, 0.95f), Random.Range(0.35f, 0.7f), Random.Range(-300f, 300f));
             }
             // Rauch: aus dem Tender (Quelle) und entlang der Wagen, dichter mit der Rauchdichte
             if (AtlasSmoke.Active && AtlasSmoke.Density > 0.05f)
             {
                 var sm = FxSprite(ref _smokeSprite, "train_fx_smoke.png", 4, out _);
                 var src = D.SmokeSource;
-                Spawn(sm, src + new Vector2(Random.Range(-0.6f, 0.6f), Random.Range(-0.4f, 0.4f)), new Vector2(Random.Range(-0.5f, 0.1f), Random.Range(0.15f, 0.45f)),
-                      Random.Range(0.8f, 1.4f), new Color(0.55f, 0.55f, 0.58f, 0.55f * AtlasSmoke.Density), Random.Range(2.5f, 4f), Random.Range(-25f, 25f));
+                Spawn(sm, src + Fast.V2(Random.Range(-0.6f, 0.6f), Random.Range(-0.4f, 0.4f)), Fast.V2(Random.Range(-0.5f, 0.1f), Random.Range(0.15f, 0.45f)),
+                      Random.Range(0.8f, 1.4f), Fast.Rgba(0.55f, 0.55f, 0.58f, 0.55f * AtlasSmoke.Density), Random.Range(2.5f, 4f), Random.Range(-25f, 25f));
                 if (Random.value < AtlasSmoke.Density)
                 {
                     float x = me.x + Random.Range(-7f, 7f);
                     float y = me.y + Random.Range(-2.5f, 2.5f);
-                    Spawn(sm, new Vector2(x, y), new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(0.05f, 0.3f)),
-                          Random.Range(1.0f, 1.8f), new Color(0.6f, 0.6f, 0.63f, 0.35f * AtlasSmoke.Density), Random.Range(3f, 5f), Random.Range(-15f, 15f));
+                    Spawn(sm, Fast.V2(x, y), Fast.V2(Random.Range(-0.4f, 0.4f), Random.Range(0.05f, 0.3f)),
+                          Random.Range(1.0f, 1.8f), Fast.Rgba(0.6f, 0.6f, 0.63f, 0.35f * AtlasSmoke.Density), Random.Range(3f, 5f), Random.Range(-15f, 15f));
                 }
             }
         }
@@ -259,7 +269,7 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
         {
             var go = new GameObject("fire") { layer = AtlasMuseumBuilder.LayerShip };
             go.transform.SetParent(_root, false);
-            go.transform.position = new Vector3(D.SmokeSource.x, D.SmokeSource.y, AtlasMuseumBuilder.SortZ(D.SmokeSource.y - 0.2f));
+            go.transform.position = Fast.V3(D.SmokeSource.x, D.SmokeSource.y, AtlasMuseumBuilder.SortZ(D.SmokeSource.y - 0.2f));
             _fire = go.AddComponent<SpriteRenderer>();
             _fire.sprite = FxSprite(ref _fireSprite, "train_fx_fire.png", 1, out _);
             _fire.sortingOrder = 40;
@@ -270,8 +280,8 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
             if (fire)
             {
                 float fl = 0.85f + 0.15f * Mathf.Sin(now * 13f) * Mathf.Sin(now * 7.3f);
-                _fire.color = new Color(1f, 0.6f, 0.25f, 0.8f * fl);
-                _fire.transform.localScale = Vector3.one * (1.6f + 0.2f * fl);
+                _fire.color = Fast.Rgba(1f, 0.6f, 0.25f, 0.8f * fl);
+                _fire.transform.localScale = Fast.One3 * (1.6f + 0.2f * fl);
             }
         }
         for (int i = _fx.Count - 1; i >= 0; i--)
@@ -280,10 +290,10 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
             life -= dt;
             if (r == null || life <= 0f) { if (r != null) Object.Destroy(r.gameObject); _fx.RemoveAt(i); continue; }
             var p = r.transform.position;
-            r.transform.position = new Vector3(p.x + v.x * dt, p.y + v.y * dt, p.z);
+            r.transform.position = Fast.V3(p.x + v.x * dt, p.y + v.y * dt, p.z);
             r.transform.Rotate(0f, 0f, spin * dt);
             var c = r.color; c.a = Mathf.Min(c.a, life); r.color = c;
-            r.transform.localScale += Vector3.one * dt * 0.25f;
+            r.transform.localScale += Fast.One3 * dt * 0.25f;
             _fx[i] = (r, life, v, spin);
         }
     }
@@ -293,7 +303,7 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
     public void OnDestroy()
     {
         foreach (var (r, _, _, _) in _fx) if (r != null) Object.Destroy(r.gameObject);
-        _fx.Clear(); _layers.Clear(); _hatchClosed.Clear(); _hatchOpen.Clear();
+        _fx.Clear(); _layers.Clear(); _hatchState.Clear(); _hatchClosed.Clear(); _hatchOpen.Clear();
         // a new sprite per round, never freed before (audit 21.10.); the texture stays with the map pack
         foreach (var sp in _sprites) if (sp != null) Object.Destroy(sp);
         _sprites.Clear();

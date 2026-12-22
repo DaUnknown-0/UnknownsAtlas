@@ -126,7 +126,7 @@ internal sealed class MbScopeMechanic : IAtlasMechanic
             _vel = Dir() * Drift;
         }
         // Fernrohr nachfuehren: im Okular ziehen
-        if (pressed && Vector2.Distance(mouse, V) < R) { _panning = true; _last = mouse; }
+        if (pressed && Fast.Dist(mouse, V) < R) { _panning = true; _last = mouse; }
         if (!down) _panning = false;
         if (_panning)
         {
@@ -149,7 +149,7 @@ internal sealed class MbScopeMechanic : IAtlasMechanic
     {
         float blur = _stage == 0 ? Mathf.Clamp01(Mathf.Abs(_focus) / BlurAt) : 0f;
         var c = V + Off;
-        var g = new Vector2(0.32f, 0.12f) * blur;
+        var g = Fast.V2(0.32f, 0.12f) * blur;
         _comet.Pos = c;
         _ghostA.Pos = c + g;
         _ghostB.Pos = c - g;
@@ -161,23 +161,23 @@ internal sealed class MbScopeMechanic : IAtlasMechanic
         for (int i = 0; i < _stars.Count; i++)
         {
             var (p, r, size) = _stars[i];
-            var q = new Vector2(Mathf.Repeat(p.x + _pan.x + 3f, 6f) - 3f, Mathf.Repeat(p.y + _pan.y + 3f, 6f) - 3f);
+            var q = Fast.V2(Mathf.Repeat(p.x + _pan.x + 3f, 6f) - 3f, Mathf.Repeat(p.y + _pan.y + 3f, 6f) - 3f);
             bool vis = q.magnitude < R;
             sbyte want = vis ? (sbyte)1 : (sbyte)0;
             if (_starOn[i] != want) { r.enabled = vis; _starOn[i] = want; }
             if (!vis) continue;
             MbKit.Place(r, V + q);
             float s = size * (1f + 2.2f * blur);
-            r.transform.localScale = new Vector3(s, s, 1f);
+            r.transform.localScale = Fast.V3(s, s, 1f);
         }
         bool on = _stage == 1 && Off.magnitude < InRing;
-        var cc = Done ? new Color(0.45f, 1f, 0.55f, 0.9f) : on ? new Color(0.5f, 1f, 0.6f, 0.8f) : new Color(1f, 0.45f, 0.4f, 0.65f);
+        var cc = Done ? Fast.Rgba(0.45f, 1f, 0.55f, 0.9f) : on ? Fast.Rgba(0.5f, 1f, 0.6f, 0.8f) : Fast.Rgba(1f, 0.45f, 0.4f, 0.65f);
         _hx.startColor = _hx.endColor = _hy.startColor = _hy.endColor = _ring.startColor = _ring.endColor = cc;
         int lit = Mathf.FloorToInt(_hold / HoldNeed * 12f + 0.001f);
-        for (int i = 0; i < _ticks.Count; i++) _ticks[i].color = i < lit ? new Color(0.5f, 1f, 0.6f, 0.95f) : new Color(1f, 1f, 1f, 0.2f);
+        for (int i = 0; i < _ticks.Count; i++) _ticks[i].color = i < lit ? Fast.Rgba(0.5f, 1f, 0.6f, 0.95f) : Fast.Rgba(1f, 1f, 1f, 0.2f);
         if (_sleighT >= 0f)
         {
-            var sp = new Vector2(-R - 0.6f + _sleighT * 1.5f, 0.95f + Mathf.Sin(_sleighT * 2.2f) * 0.12f);
+            var sp = Fast.V2(-R - 0.6f + _sleighT * 1.5f, 0.95f + Mathf.Sin(_sleighT * 2.2f) * 0.12f);
             _sleigh.Shown = sp.x < R + 0.6f;
             _sleigh.Pos = V + sp;
         }

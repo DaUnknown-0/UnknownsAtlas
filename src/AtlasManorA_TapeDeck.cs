@@ -127,11 +127,11 @@ internal sealed class TapeDeckMechanic : IAtlasMechanic
 
     private void ShowNeedle()
     {
-        if (_dial) _needleT.localEulerAngles = new Vector3(0f, 0f, DialFrom - DialSweep * Mathf.Clamp01(_needle) - 90f);
+        if (_dial) _needleT.localEulerAngles = Fast.V3(0f, 0f, DialFrom - DialSweep * Mathf.Clamp01(_needle) - 90f);
         else ManorKitA.Move(_needleT, MeterPos(_needle));
     }
 
-    private static Vector2 MeterPos(float v) => MeterC + new Vector2(-MeterW / 2f + MeterW * Mathf.Clamp01(v), 0f);
+    private static Vector2 MeterPos(float v) => MeterC + Fast.V2(-MeterW / 2f + MeterW * Mathf.Clamp01(v), 0f);
     private static float FaderX(float g) => Mathf.Lerp(FaderX0, FaderX1, g);
 
     /// <summary>Lautstaerke der Saenger (schwankt langsam, je Runde andere Phase), 0,45 bis 1,55.</summary>
@@ -143,15 +143,15 @@ internal sealed class TapeDeckMechanic : IAtlasMechanic
         _red = Mathf.Max(0f, _red - dt * 2.5f);
         if (Done)
         {
-            _lamp.color = new Color(0.35f, 0.9f, 0.4f);
+            _lamp.color = Fast.Rgba(0.35f, 0.9f, 0.4f);
             return;
         }
-        if (pressed && (ManorKitA.Dist(mouse, _knob) < 0.5f || MatchKit.In(mouse, new Vector2((FaderX0 + FaderX1) / 2f, FaderY), new Vector2(1.5f, 0.3f))))
+        if (pressed && (ManorKitA.Dist(mouse, _knob) < 0.5f || MatchKit.In(mouse, Fast.V2((FaderX0 + FaderX1) / 2f, FaderY), Fast.V2(1.5f, 0.3f))))
             _grab = true;
         if (!down) _grab = false;
         if (_grab) _gain = Mathf.Clamp01(Mathf.InverseLerp(FaderX0, FaderX1, mouse.x));
-        ManorKitA.Move(_knob, new Vector2(FaderX(_gain), FaderY));
-        _knob.localScale = Vector3.one * (_grab ? 1.08f : 1f);
+        ManorKitA.Move(_knob, Fast.V2(FaderX(_gain), FaderY));
+        _knob.localScale = Fast.One3 * (_grab ? 1.08f : 1f);
 
         float level = Level(Signal(_t), _gain);
         _needle = Mathf.MoveTowards(_needle, level + Mathf.Sin(_t * 23f) * 0.012f, dt * 2.2f);
@@ -175,12 +175,12 @@ internal sealed class TapeDeckMechanic : IAtlasMechanic
         }
         else ManorKitA.Say(_msg, _needle < GLo ? "TOO QUIET, TURN IT UP" : "A BIT LOUD, TURN IT DOWN");
 
-        _reelA.localEulerAngles += new Vector3(0f, 0f, spin * dt);
-        _reelB.localEulerAngles += new Vector3(0f, 0f, spin * dt * 0.8f);
+        _reelA.localEulerAngles += Fast.V3(0f, 0f, spin * dt);
+        _reelB.localEulerAngles += Fast.V3(0f, 0f, spin * dt * 0.8f);
         bool blink = spin < 0f && Mathf.Repeat(_t, 0.8f) < 0.5f;
-        _lamp.color = blink ? new Color(1f, 0.22f, 0.18f) : new Color(0.4f, 0.1f, 0.1f);
-        _meterBack.color = _dial ? Color.Lerp(Color.white, new Color(1f, 0.45f, 0.4f), _red)
-                                 : Color.Lerp(new Color(0.1f, 0.08f, 0.07f, 0.95f), new Color(0.85f, 0.15f, 0.1f, 1f), _red);
+        _lamp.color = blink ? Fast.Rgba(1f, 0.22f, 0.18f) : Fast.Rgba(0.4f, 0.1f, 0.1f);
+        _meterBack.color = _dial ? Color.Lerp(Fast.White, Fast.Rgba(1f, 0.45f, 0.4f), _red)
+                                 : Color.Lerp(Fast.Rgba(0.1f, 0.08f, 0.07f, 0.95f), Fast.Rgba(0.85f, 0.15f, 0.1f, 1f), _red);
         if (_rec >= Need)
         {
             Done = true;
@@ -222,7 +222,7 @@ internal sealed class TapeDeckMechanic : IAtlasMechanic
     }
 
     private Vector2 LeverTip => LeverPivot + (Vector2)(Quaternion.Euler(0f, 0f, -_lever) * new Vector3(0f, LeverLen, 0f));
-    private void SetLever() => _leverT.localEulerAngles = new Vector3(0f, 0f, -_lever);
+    private void SetLever() => _leverT.localEulerAngles = Fast.V3(0f, 0f, -_lever);
     private Vector2 TapeEnd => _path[_attached];
 
     private void UpdateTape(Vector2 mouse, bool dragging)
@@ -240,19 +240,19 @@ internal sealed class TapeDeckMechanic : IAtlasMechanic
             var (t, age) = _notes[i];
             age += dt;
             _notes[i] = (t, age);
-            t.localPosition += new Vector3(Mathf.Sin(age * 5f + i) * 0.4f * dt, 0.9f * dt, 0f);
+            t.localPosition += Fast.V3(Mathf.Sin(age * 5f + i) * 0.4f * dt, 0.9f * dt, 0f);
             var sr = t.GetComponent<SpriteRenderer>();
             if (sr != null) { var c = sr.color; c.a = Mathf.Clamp01(1.4f - age); sr.color = c; }
         }
         if (_on)
         {
             _run += dt;
-            _player.localScale = new Vector3(1f + Mathf.Sin(_run * 18f) * 0.012f, 1f + Mathf.Sin(_run * 18f + 1f) * 0.012f, 1f);
-            _spool.localEulerAngles += new Vector3(0f, 0f, -220f * dt);
+            _player.localScale = Fast.V3(1f + Mathf.Sin(_run * 18f) * 0.012f, 1f + Mathf.Sin(_run * 18f + 1f) * 0.012f, 1f);
+            _spool.localEulerAngles += Fast.V3(0f, 0f, -220f * dt);
             if (_notes.Count < 6 && _run > _notes.Count * 0.22f)
             {
-                var n = ManorKitA.Pic(_root, "task_tapedeck_note.png", PlayerAt + new Vector2(0.5f + Random.Range(-0.3f, 0.3f), 1.2f), 9,
-                    new Vector2(0.22f, 0.3f), new Color(1f, 0.92f, 0.6f));
+                var n = ManorKitA.Pic(_root, "task_tapedeck_note.png", PlayerAt + Fast.V2(0.5f + Random.Range(-0.3f, 0.3f), 1.2f), 9,
+                    Fast.V2(0.22f, 0.3f), Fast.Rgba(1f, 0.92f, 0.6f));
                 _notes.Add((n.transform, 0f));
             }
             if (_run >= 0.7f) Done = true;
@@ -262,26 +262,26 @@ internal sealed class TapeDeckMechanic : IAtlasMechanic
         if (_attached < _path.Count - 1)
         {
             // ---- Band fuehren: am Bandende fassen, durch die naechste Rolle ziehen
-            if (pressed && Vector2.Distance(mouse, TapeEnd) < 0.5f) _drag = true;
+            if (pressed && Fast.Dist(mouse, TapeEnd) < 0.5f) _drag = true;
             if (!down) _drag = false;
             if (_drag)
             {
                 var next = _path[_attached + 1];
-                if (Vector2.Distance(mouse, next) < Catch)
+                if (Fast.Dist(mouse, next) < Catch)
                 {
                     _attached++;
-                    if (_attached - 1 < _rollers.Count) _rollers[_attached - 1].color = new Color(0.75f, 1f, 0.75f);
+                    if (_attached - 1 < _rollers.Count) _rollers[_attached - 1].color = Fast.Rgba(0.75f, 1f, 0.75f);
                     ManorKitA.Sfx("click", 0.5f);
                 }
             }
-            foreach (var r in _rollers) r.transform.localEulerAngles += new Vector3(0f, 0f, (_drag ? -200f : 0f) * dt);
+            foreach (var r in _rollers) r.transform.localEulerAngles += Fast.V3(0f, 0f, (_drag ? -200f : 0f) * dt);
             UpdateTape(mouse, _drag && _attached < _path.Count - 1);
             if (_attached == _path.Count - 1) { _drag = false; ManorKitA.Say(_msg, "PULL THE LEVER"); }
             return;
         }
 
         // ---- Hebel umlegen
-        if (pressed && Vector2.Distance(mouse, LeverTip) < 0.5f) _leverGrab = true;
+        if (pressed && Fast.Dist(mouse, LeverTip) < 0.5f) _leverGrab = true;
         if (!down) _leverGrab = false;
         if (_leverGrab)
         {

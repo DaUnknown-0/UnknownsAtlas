@@ -74,9 +74,9 @@ internal sealed class GaSnowCannonMechanic : IAtlasMechanic
     /// <summary>Bogen vom Rohrende zum Landepunkt; das Rohr zeigt in die Abflugrichtung.</summary>
     private void Aim(Vector2 target)
     {
-        _to = new Vector2(Mathf.Clamp(target.x, AreaMin.x - 0.3f, AreaMax.x + 0.2f), Mathf.Clamp(target.y, AreaMin.y - 0.2f, AreaMax.y + 0.4f));
-        _h = 0.5f + 0.15f * Vector2.Distance(Pivot, _to);
-        var dir0 = (_to - Pivot) + new Vector2(0f, 4f * _h);
+        _to = Fast.V2(Mathf.Clamp(target.x, AreaMin.x - 0.3f, AreaMax.x + 0.2f), Mathf.Clamp(target.y, AreaMin.y - 0.2f, AreaMax.y + 0.4f));
+        _h = 0.5f + 0.15f * Fast.Dist(Pivot, _to);
+        var dir0 = (_to - Pivot) + Fast.V2(0f, 4f * _h);
         float ang = Mathf.Clamp(Mathf.Atan2(dir0.y, dir0.x) * Mathf.Rad2Deg, 15f, 85f);
         GaKit.Rotate(_barrel, ang);
         _from = GaKit.Polar(Pivot, BarrelLen, ang);
@@ -87,7 +87,7 @@ internal sealed class GaSnowCannonMechanic : IAtlasMechanic
         }
     }
 
-    private Vector2 ArcAt(float s) => Vector2.Lerp(_from, _to, s) + new Vector2(0f, _h * 4f * s * (1f - s));
+    private Vector2 ArcAt(float s) => Vector2.Lerp(_from, _to, s) + Fast.V2(0f, _h * 4f * s * (1f - s));
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
@@ -100,8 +100,8 @@ internal sealed class GaSnowCannonMechanic : IAtlasMechanic
             if (s.Pop < 0f || s.Pop >= 1f) continue;
             s.Pop = Mathf.Min(1f, s.Pop + dt / 0.3f);
             float k = s.Pop < 0.5f ? Mathf.Lerp(0.3f, 1.15f, s.Pop * 2f) : Mathf.Lerp(1.15f, 1f, (s.Pop - 0.5f) * 2f);
-            s.Snow.transform.localScale = new Vector3(k, k, 1f);
-            var pc = s.Patch.color; s.Patch.color = new Color(pc.r, pc.g, pc.b, 1f - s.Pop);
+            s.Snow.transform.localScale = Fast.V3(k, k, 1f);
+            var pc = s.Patch.color; s.Patch.color = Fast.Rgba(pc.r, pc.g, pc.b, 1f - s.Pop);
             _spots[i] = s;
         }
         if (_fly >= 0f)
@@ -110,11 +110,11 @@ internal sealed class GaSnowCannonMechanic : IAtlasMechanic
             _fly += dt;
             float k = Mathf.Clamp01(_fly / Fly);
             GaKit.Move(_ball, ArcAtShot(k));
-            _ball.localScale = Vector3.one * 0.3f * (1f + 0.3f * Mathf.Sin(k * Mathf.PI));
+            _ball.localScale = Fast.One3 * 0.3f * (1f + 0.3f * Mathf.Sin(k * Mathf.PI));
             if (k >= 1f) Land();
         }
         if (Done) { if (_end >= 0f) _end += dt; return; }
-        for (int i = 0; i < Dots; i++) _dots[i].color = new Color(1f, 1f, 1f, _reload > 0f ? 0.3f : 0.85f);
+        for (int i = 0; i < Dots; i++) _dots[i].color = Fast.Rgba(1f, 1f, 1f, _reload > 0f ? 0.3f : 0.85f);
         Aim(mouse);
         if (pressed && _fly < 0f && _reload <= 0f)
         {
@@ -123,21 +123,21 @@ internal sealed class GaSnowCannonMechanic : IAtlasMechanic
             _reload = Reload;
             _ball.gameObject.SetActive(true);
             GaKit.Move(_ball, _from);
-            _barrelScale = new Vector3(0.88f, 1.1f, 1f);
+            _barrelScale = Fast.V3(0.88f, 1.1f, 1f);
             GaKit.Sfx("thud", 0.45f);
-            _bits.Burst(_root, _from, 5, Color.white, 1.4f, 9, 0.06f, 2f);
+            _bits.Burst(_root, _from, 5, Fast.White, 1.4f, 9, 0.06f, 2f);
         }
-        if (_barrelScale != Vector3.one)
+        if (_barrelScale != Fast.One3)
         {
-            _barrelScale = Vector3.Lerp(_barrelScale, Vector3.one, dt * 10f);
-            if ((_barrelScale - Vector3.one).sqrMagnitude < 1e-6f) _barrelScale = Vector3.one;
+            _barrelScale = Vector3.Lerp(_barrelScale, Fast.One3, dt * 10f);
+            if ((_barrelScale - Fast.One3).sqrMagnitude < 1e-6f) _barrelScale = Fast.One3;
             _barrel.localScale = _barrelScale;
         }
     }
 
     private Vector2 _shotFrom, _shotTo;
     private float _shotH;
-    private Vector2 ArcAtShot(float s) => Vector2.Lerp(_shotFrom, _shotTo, s) + new Vector2(0f, _shotH * 4f * s * (1f - s));
+    private Vector2 ArcAtShot(float s) => Vector2.Lerp(_shotFrom, _shotTo, s) + Fast.V2(0f, _shotH * 4f * s * (1f - s));
 
     private void Land()
     {
@@ -148,10 +148,10 @@ internal sealed class GaSnowCannonMechanic : IAtlasMechanic
         for (int i = 0; i < _spots.Count; i++)
         {
             if (_spots[i].Hit) continue;
-            float d = Vector2.Distance(_spots[i].P, _shotTo);
+            float d = Fast.Dist(_spots[i].P, _shotTo);
             if (d < best) { best = d; hit = i; }
         }
-        _bits.Burst(_root, _shotTo, hit >= 0 ? 12 : 7, Color.white, hit >= 0 ? 2.2f : 1.4f, 9, 0.08f, 3f);
+        _bits.Burst(_root, _shotTo, hit >= 0 ? 12 : 7, Fast.White, hit >= 0 ? 2.2f : 1.4f, 9, 0.08f, 3f);
         if (hit < 0) { GaKit.Sfx("spark", 0.25f); GaKit.Say(_msg, "MISSED: AIM AT A BARE PATCH"); return; }
         var s = _spots[hit];
         s.Hit = true;

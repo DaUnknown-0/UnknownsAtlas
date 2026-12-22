@@ -288,8 +288,8 @@ public class AtlasMinigame : Minigame
     private void Mirror(float dt, out Vector2 mouse, out bool down)
     {
         _mech.Simulate(dt, out mouse, out down);
-        mouse = new Vector2(-mouse.x, mouse.y);
-        if (_close != null && Vector2.Distance(mouse, _close.transform.localPosition) < 0.5f) down = false;
+        mouse = Fast.V2(-mouse.x, mouse.y);
+        if (_close != null && Fast.Dist(mouse, _close.transform.localPosition) < 0.5f) down = false;
         // Ein Selbstspieler, der auf den Zustand schaut (boilers: haelt das Rad, bis der Druck faellt), liesse am gespiegelten
         // Ort nie los: nach zwei Sekunden Zugabe die Maus hochnehmen, sonst endet die Spiegelphase nicht.
         if (_fumbleT >= FumbleSecs + 2f) down = false;
@@ -350,7 +350,7 @@ public class AtlasMinigame : Minigame
             else
             {
                 var cam = Camera.main;
-                var wp = cam != null ? cam.ScreenToWorldPoint(Input.mousePosition) : Vector3.zero;
+                var wp = cam != null ? cam.ScreenToWorldPoint(Input.mousePosition) : Fast.Zero3;
                 mouse = transform.InverseTransformPoint(wp);
                 down = Input.GetMouseButton(0);
             }
@@ -358,7 +358,7 @@ public class AtlasMinigame : Minigame
             _wasDown = down;
             _lastMouse = mouse;
 
-            if (pressed && _close != null && Vector2.Distance(mouse, _close.transform.localPosition) < 0.35f)
+            if (pressed && _close != null && Fast.Dist(mouse, _close.transform.localPosition) < 0.35f)
             {
                 Close();
                 return;
@@ -508,7 +508,7 @@ internal static class AtlasTaskKit
         if (ReferenceEquals(s, key) || s == null || (s.Length != 7 && s.Length != 9) || s[0] != '#') return fallback;
         if (!uint.TryParse(s.Substring(1), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out uint v)) return fallback;
         if (s.Length == 7) v = (v << 8) | 0xFF;
-        return new Color(((v >> 24) & 0xFF) / 255f, ((v >> 16) & 0xFF) / 255f, ((v >> 8) & 0xFF) / 255f, (v & 0xFF) / 255f);
+        return Fast.Rgba(((v >> 24) & 0xFF) / 255f, ((v >> 16) & 0xFF) / 255f, ((v >> 8) & 0xFF) / 255f, (v & 0xFF) / 255f);
     }
 
     private static string Lookup(Dictionary<string, string> map, string key)
@@ -655,13 +655,13 @@ internal sealed class AtlasTaskUi
         if (done && _stampT < 0f) Finish();
         _clock += dt;                                           // eigene Uhr statt Time.time (ein Il2Cpp-Aufruf weniger je Frame)
         _shown = Mathf.MoveTowards(_shown, done ? 1f : Mathf.Clamp01(progress), dt * 2f);
-        if (_fill != null) _fill.transform.localScale = new Vector3(_shown * FillW, 1f, 1f);
+        if (_fill != null) _fill.transform.localScale = Fast.V3(_shown * FillW, 1f, 1f);
 
         if (_cur >= 0 && _cur < _dots.Count && _dots[_cur] != null)
         {
             // der laufende Schritt atmet; beim Abschluss springt er gefuellt auf
             float s = _stampT < 0f ? 1f + 0.12f * Mathf.Sin(_clock * 5f) : Mathf.Lerp(1.6f, 1f, Mathf.Clamp01(_stampT / 0.2f));
-            _dots[_cur].transform.localScale = new Vector3(s, s, 1f);
+            _dots[_cur].transform.localScale = Fast.V3(s, s, 1f);
         }
 
         if (_stampT >= 0f && _stamp != null)
@@ -670,8 +670,8 @@ internal sealed class AtlasTaskUi
             float k = Mathf.Clamp01(_stampT / StampIn);
             float e = 1f - (1f - k) * (1f - k);
             float s = Mathf.Lerp(1.8f, 1f, e) * StampScale;
-            _stamp.transform.localScale = new Vector3(s, s, 1f);
-            _stamp.color = new Color(1f, 1f, 1f, k);
+            _stamp.transform.localScale = Fast.V3(s, s, 1f);
+            _stamp.color = Fast.Rgba(1f, 1f, 1f, k);
         }
 
         if (errors > _errSeen)
@@ -682,19 +682,19 @@ internal sealed class AtlasTaskUi
             if (!done) Play("err", 0.55f);
             if (!ended && !done) _shakeT = ShakeSecs;
         }
-        var off = Vector3.zero;
+        var off = Fast.Zero3;
         if (_shakeT > 0f && !ended)
         {
             _shakeT -= dt;
             float a = 0.09f * Mathf.Clamp01(_shakeT / ShakeSecs);
-            off = new Vector3(Mathf.Sin(_clock * 62f) * a, 0f, 0f);
+            off = Fast.V3(Mathf.Sin(_clock * 62f) * a, 0f, 0f);
         }
         else _shakeT = 0f;
         Shift(off);
     }
 
     /// <summary>Anzeige aufgeben (Fehler): das Minispiel steht wieder an seinem Platz.</summary>
-    public void Drop() { try { Shift(Vector3.zero); } catch { } }
+    public void Drop() { try { Shift(Fast.Zero3); } catch { } }
 
     // Nur den eigenen Versatz zuruecknehmen, nie die Lage setzen: die Oeffnungs-/Schliessanimation bewegt dasselbe Objekt.
     private void Shift(Vector3 off)
@@ -709,8 +709,8 @@ internal sealed class AtlasTaskUi
         _stampT = 0f;
         if (_stamp != null)
         {
-            _stamp.transform.localScale = Vector3.one * 1.8f * StampScale;
-            _stamp.color = new Color(1f, 1f, 1f, 0f);
+            _stamp.transform.localScale = Fast.One3 * 1.8f * StampScale;
+            _stamp.color = Fast.Rgba(1f, 1f, 1f, 0f);
             _stamp.gameObject.SetActive(true);
         }
         if (_cur >= 0 && _cur < _dots.Count && _dots[_cur] != null && _dotOn != null) _dots[_cur].sprite = _dotOn;
@@ -733,7 +733,7 @@ internal sealed class AtlasTaskUi
                 float[] s = name switch { "ok" => Ok(), "stamp" => Stamp(), _ => Err() };
                 c = AudioClip.Create("atlas_taskui_" + name, s.Length, 1, Rate, false);
                 c.hideFlags |= HideFlags.HideAndDontSave;
-                c.SetData(s, 0);
+                ClipFill.SetData(c, s, 1);
                 Clips[name] = c;
             }
             SoundManager.Instance.PlaySound(c, false, vol);
@@ -817,9 +817,9 @@ internal sealed class DustMechanic : IAtlasMechanic
         for (int i = 0; i < px.Length; i++)
         {
             byte g = (byte)(150 + rnd.Next(40));
-            px[i] = new Color32(g, (byte)(g - 12), (byte)(g - 28), 210);
+            px[i] = Fast.C32(g, (byte)(g - 12), (byte)(g - 28), 210);
         }
-        t.SetPixels32(px);
+        Fast.Pixels(t, px);
         t.Apply();
         return t;
     }
@@ -847,17 +847,17 @@ internal sealed class DustMechanic : IAtlasMechanic
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
     {
         var bt = _brush.transform;
-        bt.localPosition = new Vector3(mouse.x, mouse.y, bt.localPosition.z);
-        bt.localEulerAngles = new Vector3(0, 0, down ? -12f + Mathf.Sin(Time.time * 30f) * 6f : 0f);
+        bt.localPosition = Fast.V3(mouse.x, mouse.y, bt.localPosition.z);
+        bt.localEulerAngles = Fast.V3(0, 0, down ? -12f + Mathf.Sin(Time.time * 30f) * 6f : 0f);
         if (Done) return;
         if (down)
         {
             // Lokal -> Pixel der Staubschicht (Pixel 0,0 = links unten)
-            var p = new Vector2((mouse.x - Center.x) * PPU + W / 2f, (mouse.y - Center.y) * PPU + H / 2f);
+            var p = Fast.V2((mouse.x - Center.x) * PPU + W / 2f, (mouse.y - Center.y) * PPU + H / 2f);
             if (_last.HasValue)
             {
                 var a = _last.Value;
-                float len = Vector2.Distance(a, p);
+                float len = Fast.Dist(a, p);
                 int n = Mathf.Max(1, Mathf.CeilToInt(len / (Radius * 0.4f)));
                 for (int i = 1; i <= n; i++) Stamp(Vector2.Lerp(a, p, i / (float)n));
             }
@@ -869,8 +869,8 @@ internal sealed class DustMechanic : IAtlasMechanic
         if (Progress >= Goal)
         {
             Done = true;
-            _dino.color = Color.white;                                  // die Knochen glaenzen auf
-            _dino.transform.localScale = Vector3.one * 1.03f;
+            _dino.color = Fast.White;                                  // die Knochen glaenzen auf
+            _dino.transform.localScale = Fast.One3 * 1.03f;
         }
     }
 
@@ -909,7 +909,7 @@ internal sealed class DustMechanic : IAtlasMechanic
         float u = t - Mathf.Floor(t);
         float x = (lane % 2 == 0 ? u : 1f - u) * (w + 0.4f) - (w + 0.4f) / 2f;
         float y = h / 2f - (lane + 0.5f) * h / lanes + ((int)(t / lanes) % 2) * h / (lanes * 2f);
-        mouse = new Vector2(x, y) + Center;
+        mouse = Fast.V2(x, y) + Center;
         down = true;
     }
 
@@ -965,7 +965,7 @@ internal sealed class PumpMechanic : IAtlasMechanic
     private Vector2 Tip(float angle)
     {
         float a = angle * Mathf.Deg2Rad;
-        return Pivot + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Lever;
+        return Pivot + Fast.V2(Mathf.Cos(a), Mathf.Sin(a)) * Lever;
     }
 
     public void Tick(float dt, Vector2 mouse, bool down, bool pressed)
@@ -1019,21 +1019,21 @@ internal sealed class PumpMechanic : IAtlasMechanic
 
     private void Apply()
     {
-        _handle.localEulerAngles = new Vector3(0, 0, _angle);
+        _handle.localEulerAngles = Fast.V3(0, 0, _angle);
         float shake = _red > 0f ? Mathf.Sin(Time.time * 70f) * 6f * _red : 0f;
-        _needle.localEulerAngles = new Vector3(0, 0, 210f - _shownP * 240f + shake);
-        _gauge.color = Color.Lerp(Color.white, new Color(1f, 0.55f, 0.5f), _red);
-        _water.color = new Color(1, 1, 1, Mathf.Clamp01(_waterA));
+        _needle.localEulerAngles = Fast.V3(0, 0, 210f - _shownP * 240f + shake);
+        _gauge.color = Color.Lerp(Fast.White, Fast.Rgba(1f, 0.55f, 0.5f), _red);
+        _water.color = Fast.Rgba(1, 1, 1, Mathf.Clamp01(_waterA));
         // Taktlampe: blinkt im idealen Takt nach dem letzten Zug
         float ph = (_beatT % Beat) / Beat;
-        _beat.color = new Color(1f, 0.75f, 0.3f, ph < 0.18f ? 1f : 0.25f);
+        _beat.color = Fast.Rgba(1f, 0.75f, 0.3f, ph < 0.18f ? 1f : 0.25f);
     }
 
     private static float DistToSegment(Vector2 p, Vector2 a, Vector2 b)
     {
         var ab = b - a;
         float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-5f, ab.sqrMagnitude));
-        return Vector2.Distance(p, a + ab * t);
+        return Fast.Dist(p, a + ab * t);
     }
 
     // Autotest: Griff fassen, in 0,25 s runter, loslassen, im Takt von 0,7 s wiederholen

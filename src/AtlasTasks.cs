@@ -54,9 +54,9 @@ internal static class AtlasTasks
         if (!AtlasMuseumBuilder.Active) { _holder = null; return; }
         try
         {
-            if (Time.time >= _nextSwap)
+            if (AtlasFrame.Now >= _nextSwap)
             {
-                _nextSwap = Time.time + 0.25f;                     // Sabotage-Tasks erscheinen mitten in der Runde
+                _nextSwap = AtlasFrame.Now + 0.25f;                     // Sabotage-Tasks erscheinen mitten in der Runde
                 if (EnsurePrefabs()) Swap();
             }
             AtlasConsoleState.Tick();                              // eigener Takt und eigene Fehlerbehandlung

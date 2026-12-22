@@ -41,7 +41,7 @@ internal static class AtlasFireworks
         public SpriteRenderer Rocket, Halo;
         public readonly SpriteRenderer[] S = new SpriteRenderer[Sparks];
         public readonly Vector2[] V = new Vector2[Sparks];
-        public bool Popped;
+        public bool Popped, RocketLit, SparksLit;       // was gerade sichtbar ist
     }
 
     private static float _t0 = -100f, _next = -1f, _flash;
@@ -50,7 +50,7 @@ internal static class AtlasFireworks
     private static readonly List<Burst> Plan = new();
     private static Color _flashCol = Color.white;
 
-    public static bool Running => Time.time - _t0 < Announce + ShowTime + 2f;
+    public static bool Running => _t0 > -100f && Time.time - _t0 < Announce + ShowTime + 2f;
     internal static float Flash => _flash;
 
     public static void Reset()
@@ -154,20 +154,21 @@ internal static class AtlasFireworks
 
     public static void Tick(float dt)
     {
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        if (_next < 0f && _root is null) return;                              // andere Karte
+        bool meeting = AtlasFrame.Meeting;
         // Ein im Meeting faelliger Start wartet noch ein paar Sekunden: bei den Gaesten steht der Rauswurf-Bildschirm
         // etwas laenger als beim Host, sie braechen ein sofort gestartetes Feuerwerk gleich wieder ab.
         // Vor der _root-Abfrage, sonst gilt das beim ersten Feuerwerk der Runde nicht.
-        if (meeting && _next >= 0f) _next = Mathf.Max(_next, Time.time + AfterMeeting);
-        if (_root == null) return;
-        float el = Time.time - _t0;
+        if (meeting && _next >= 0f) _next = Mathf.Max(_next, AtlasFrame.Now + AfterMeeting);
+        if (!Fast.Alive(_root)) return;
+        float el = AtlasFrame.Now - _t0;
         if (meeting && Running) _t0 = -100f;                                  // Meeting bricht das Feuerwerk ab
         if (!Running)
         {
             _flash = Mathf.MoveTowards(_flash, 0f, dt * 2f);
             if (_idle && _flash <= 0f) return;
-            foreach (var b in Plan) { b.Rocket.color = Color.clear; b.Halo.color = Color.clear; foreach (var s in b.S) s.color = Color.clear; }
-            _veil.color = new Color(1f, 1f, 1f, 0f);
+            foreach (var b in Plan) { b.RocketLit = b.SparksLit = true; Dark(b); }
+            _veil.color = Fast.Rgba(1f, 1f, 1f, 0f);
             LitSparks = 0;
             _idle = _flash <= 0f;
             return;
@@ -180,14 +181,15 @@ internal static class AtlasFireworks
         foreach (var b in Plan)
         {
             float t = el - b.At;                                              // < 0 Rakete steigt, >= 0 Burst
-            var top = new Vector3(b.X * 2f * hw, b.Y * 2f * hh, 0f);
+            var top = Fast.V3(b.X * 2f * hw, b.Y * 2f * hh, 0f);
+            if (t >= 2.2f || t <= -b.Rise) { Dark(b); continue; }            // vorbei oder noch nicht dran: alles unsichtbar
             if (t < 0f && t > -b.Rise)
             {
                 float u = 1f + t / b.Rise;                                    // 0 unten .. 1 oben
-                b.Rocket.transform.localPosition = new Vector3(top.x + Mathf.Sin(u * 9f) * 0.05f, Mathf.Lerp(-hh * 1.1f, top.y, 1f - (1f - u) * (1f - u)), 0f);
-                b.Rocket.color = new Color(1f, 0.9f, 0.7f, 0.9f);
+                b.Rocket.transform.localPosition = Fast.V3(top.x + Mathf.Sin(u * 9f) * 0.05f, Mathf.Lerp(-hh * 1.1f, top.y, 1f - (1f - u) * (1f - u)), 0f);
+                if (!b.RocketLit) { b.RocketLit = true; b.Rocket.color = Fast.Rgba(1f, 0.9f, 0.7f, 0.9f); }
             }
-            else b.Rocket.color = Color.clear;
+            else if (b.RocketLit) { b.RocketLit = false; b.Rocket.color = Fast.Clear; }
             if (t >= 0f && !b.Popped)
             {
                 b.Popped = true;
@@ -196,29 +198,40 @@ internal static class AtlasFireworks
             }
             if (t >= 0f && t < 2.2f)
             {
+                b.SparksLit = true;
+                float now = AtlasFrame.Now, drop = 0.35f * t * t;
                 float life = t / 2.2f, a = Mathf.Clamp01(1.2f - life * 1.2f);
                 float r = b.Size * (1f - Mathf.Pow(1f - Mathf.Min(1f, t / 0.9f), 2f)) * hh * 0.42f;
                 for (int k = 0; k < Sparks; k++)
                 {
-                    var p = top + (Vector3)(b.V[k] * r) + new Vector3(0f, -0.35f * t * t, 0f);
                     var s = b.S[k];
-                    s.transform.localPosition = p;
-                    float tw = 0.75f + 0.25f * Mathf.Sin(Time.time * 30f + k);   // funkeln
-                    s.transform.localScale = Vector3.one * 1.25f * (1.2f - life * 0.6f);
-                    s.color = new Color(b.Col.r, b.Col.g, b.Col.b, a * tw);
+                    var st = s.transform;
+                    st.localPosition = Fast.V3(top.x + b.V[k].x * r, top.y + b.V[k].y * r - drop, 0f);
+                    float tw = 0.75f + 0.25f * Mathf.Sin(now * 30f + k);         // funkeln
+                    float sz = 1.25f * (1.2f - life * 0.6f);
+                    st.localScale = Fast.V3(sz, sz, sz);
+                    s.color = Fast.Rgba(b.Col.r, b.Col.g, b.Col.b, a * tw);
                 }
                 lit += Sparks;
                 b.Halo.transform.localPosition = top;
-                b.Halo.transform.localScale = Vector3.one * b.Size * hh * 2.6f;   // weicher Lichthof um den Burst
+                b.Halo.transform.localScale = Fast.One3 * b.Size * hh * 2.6f;   // weicher Lichthof um den Burst
                 float ha = Mathf.Clamp01(1f - t / 1.4f);
-                b.Halo.color = new Color(b.Col.r, b.Col.g, b.Col.b, 0.32f * ha * ha);
+                b.Halo.color = Fast.Rgba(b.Col.r, b.Col.g, b.Col.b, 0.32f * ha * ha);
                 flash = Mathf.Max(flash, Mathf.Clamp01(1f - t / 1.1f));
             }
-            else { foreach (var s in b.S) s.color = Color.clear; b.Halo.color = Color.clear; }
         }
         LitSparks = lit;
         _flash = Mathf.Max(flash, Mathf.MoveTowards(_flash, 0f, dt * 2f));
-        _veil.color = new Color(_flashCol.r, _flashCol.g, _flashCol.b, 0.10f * _flash);
+        _veil.color = Fast.Rgba(_flashCol.r, _flashCol.g, _flashCol.b, 0.10f * _flash);
+    }
+
+    private static void Dark(Burst b)
+    {
+        if (b.RocketLit) { b.RocketLit = false; b.Rocket.color = Fast.Clear; }
+        if (!b.SparksLit) return;
+        b.SparksLit = false;
+        b.Halo.color = Fast.Clear;
+        foreach (var s in b.S) s.color = Fast.Clear;
     }
 
     /// <summary>Jeder Burst erhellt die Nacht: Sicht aller Spieler waechst kurz.</summary>
@@ -302,7 +315,7 @@ internal static class AtlasFireworks
     // ------------------------------------------------------------------ prozedurale Sprites
 
     private static Sprite _px, _glow;
-    private static Sprite Px => _px ??= Make(4, 4, (x, y) => new Color32(255, 255, 255, 255));
+    private static Sprite Px => _px ??= Make(4, 4, (x, y) => Fast.C32(255, 255, 255, 255));
     private static Sprite Glow => _glow ??= Make(32, 32, (x, y) =>
     {
         float dx = (x - 15.5f) / 16f, dy = (y - 15.5f) / 16f, r = Mathf.Sqrt(dx * dx + dy * dy);
@@ -319,12 +332,12 @@ internal static class AtlasFireworks
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 px[y * w + x] = f(x, y);
-        tex.SetPixels32(px);
+        Fast.Pixels(tex, px);
         tex.filterMode = FilterMode.Bilinear;
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.Apply(false, true);
         tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-        var s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        var s = Sprite.Create(tex, new Rect(0, 0, w, h), Fast.V2(0.5f, 0.5f), 100f);
         s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
         return s;
     }

@@ -159,7 +159,10 @@ internal static class AtlasSelection
 
     // ------------------------------------------------------------------ Netz
 
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost
+    {
+        get { var c = AmongUsClient.Instance; return Fast.Alive(c) && c.AmHost; }
+    }
     private static bool Online => AmongUsClient.Instance != null && AmongUsClient.Instance.NetworkMode != NetworkModes.FreePlay;
 
     private static void Broadcast()
@@ -236,7 +239,7 @@ internal static class AtlasSelection
     internal static void LobbyBehaviour_Update_Postfix()
     {
         try { AtlasAssetStore.LobbyTick(); } catch { }
-        if (LobbyBehaviour.Instance == null) return;
+        if (!Fast.Alive(LobbyBehaviour.Instance)) return;
         // The repeat of the host's choice comes first and stands alone: an exception in the banner or the
         // preload below must never stop it, a guest whose map joined late depends on it.
         if (AmHost)
@@ -270,7 +273,7 @@ internal static class AtlasSelection
     {
         var r = g != null ? g.MapImage : null;
         if (r == null || r.sprite == null || _current == 0) return;
-        if (OwnLogos.Contains(r.sprite)) return;
+        if (OwnLogos.Contains(r.sprite.Pointer)) return;
         var logo = Logo(r.sprite.bounds.size.x);
         if (logo != null) r.sprite = logo;
     }
@@ -295,13 +298,13 @@ internal static class AtlasSelection
     // (kleine Il2Cpp-Methoden werden in den Aufrufer eingebaut). Deshalb gleicht die Lobby den
     // sichtbaren Zustand zweimal pro Sekunde selbst ab, bei allen Spielern.
     private static float _visualNext;
-    private static readonly HashSet<Sprite> OwnLogos = new();
+    private static readonly HashSet<IntPtr> OwnLogos = new();     // Zeiger: die Logos sind gecacht und leben die ganze Sitzung
 
     private static Sprite Logo(float width)
     {
         var e = Maps[_current - 1];
         var sp = AtlasAssets.ButtonSprite(e.Button, width, e.Asm, e.Ns);
-        if (sp != null) OwnLogos.Add(sp);
+        if (sp != null) OwnLogos.Add(sp.Pointer);
         return sp;
     }
 
@@ -317,18 +320,20 @@ internal static class AtlasSelection
         try
         {
             var banner = __instance.MapImage;
-            if (banner != null && banner.sprite != null && !OwnLogos.Contains(banner.sprite))
+            var shown = Fast.Alive(banner) ? banner.sprite : null;
+            if (Fast.Alive(shown) && !OwnLogos.Contains(shown.Pointer))
             {
-                var logo = Logo(banner.sprite.bounds.size.x);
+                var logo = Logo(shown.bounds.size.x);
                 if (logo != null) banner.sprite = logo;
             }
             for (int i = SkeldNameRenderers.Count - 1; i >= 0; i--)
             {
                 var r = SkeldNameRenderers[i];
-                if (r == null) { SkeldNameRenderers.RemoveAt(i); continue; }
-                if (r.sprite != null && !OwnLogos.Contains(r.sprite))
+                if (!Fast.Alive(r)) { SkeldNameRenderers.RemoveAt(i); continue; }
+                var sp = r.sprite;
+                if (Fast.Alive(sp) && !OwnLogos.Contains(sp.Pointer))
                 {
-                    var logo = Logo(r.sprite.bounds.size.x);
+                    var logo = Logo(sp.bounds.size.x);
                     if (logo != null) r.sprite = logo;
                 }
             }
@@ -378,7 +383,7 @@ internal static class AtlasSelection
             var banner = g != null ? g.MapImage : null;
             if (_current > 0)
             {
-                if (banner != null && banner.sprite != null && !OwnLogos.Contains(banner.sprite))
+                if (banner != null && banner.sprite != null && !OwnLogos.Contains(banner.sprite.Pointer))
                 {
                     var logo = Logo(banner.sprite.bounds.size.x);
                     if (logo != null) banner.sprite = logo;
@@ -387,7 +392,7 @@ internal static class AtlasSelection
                 if (picker != null && picker.isActiveAndEnabled)
                 {
                     var head = picker.MapName;
-                    if (head != null && head.sprite != null && !OwnLogos.Contains(head.sprite))
+                    if (head != null && head.sprite != null && !OwnLogos.Contains(head.sprite.Pointer))
                     {
                         var logo = Logo(head.sprite.bounds.size.x);
                         if (logo != null) head.sprite = logo;
@@ -421,7 +426,7 @@ internal static class AtlasSelection
                 var pane = Object.FindObjectOfType<LobbyViewSettingsPane>();
                 if (pane != null && pane.isActiveAndEnabled) LobbyViewSettingsPane_DrawNormalTab_Postfix(pane);
             }
-            else if (banner != null && banner.sprite != null && OwnLogos.Contains(banner.sprite) && g != null)
+            else if (banner != null && banner.sprite != null && OwnLogos.Contains(banner.sprite.Pointer) && g != null)
             {
                 // wieder eine Vanilla-Karte: Originalbanner zurueck
                 g.UpdateMapImage((MapNames)GameOptionsManager.Instance.CurrentGameOptions.MapId);
@@ -693,11 +698,11 @@ internal static class AtlasSelection
             var name = picker.MapName;
             if (name != null && name.sprite != null)
             {
-                if (!OwnLogos.Contains(name.sprite))
+                if (!OwnLogos.Contains(name.sprite.Pointer))
                 {
                     var e = Maps[idx - 1];
                     var logo = AtlasAssets.ButtonSprite(e.Button, name.sprite.bounds.size.x, e.Asm, e.Ns);
-                    if (logo != null) { OwnLogos.Add(logo); name.sprite = logo; }
+                    if (logo != null) { OwnLogos.Add(logo.Pointer); name.sprite = logo; }
                 }
             }
         }
