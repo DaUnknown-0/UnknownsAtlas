@@ -117,7 +117,8 @@ src/Atlas*Data.cs, *Layout.cs  ERZEUGT von den Generatoren unten
 
 tools/gen_museum.py, gen_wald.py, gen_park.py   Karte aus *_layout.py -> Boden, Objekte, Task-Blöcke, Daten
 tools/museum_art.py, handdraw.py, park_*.py      Zeichen-Baukasten (Among-Us-Stil)
-tools/gen_tasks.py, gen_park_tasks.py, gen_eject*.py   Minispiel- und Szenengrafik
+tools/gen_tasks.py, gen_park_tasks.py   Minispielgrafik
+tools/eject_scenes.py                    Rauswurf-Szenen (Bilder seit 1.2.1.7 aus Blender, gen_eject*.py ist abgelöst)
 tools/preview_*.py, inspect_*.py                 Abnahme ohne Spiel
 ```
 
