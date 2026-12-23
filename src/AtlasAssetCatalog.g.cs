@@ -9,7 +9,7 @@ namespace UnknownsAtlas;
 
 internal static class AtlasAssetCatalog
 {
-    public const string Tag = "v21";
+    public const string Tag = "v22";
 
     public static readonly (string Name, string Res, long Size, string Sha256)[] Files =
     {
@@ -38,7 +38,7 @@ internal static class AtlasAssetCatalog
         ("amberhive_floor_7.atx", "UnknownsAtlas.Maps.amberhive.amberhive_floor_7.atx", 176973L, "d110b900ced3093a78102df5aa4b9027d6cc491871cf7591b2a4388ac85de612"),
         ("amberhive_floor_8.atx", "UnknownsAtlas.Maps.amberhive.amberhive_floor_8.atx", 165713L, "0c114901b420ea883e21a3c181b9aadebbafcac77341b001c2a5bf327b709a83"),
         ("amberhive_floor_9.atx", "UnknownsAtlas.Maps.amberhive.amberhive_floor_9.atx", 164294L, "5f40b25d2c0e8b9783b08702cb689908a4953112184f23fbfd4ccd7921394fa3"),
-        ("amberhive_intro.cine", "UnknownsAtlas.Maps.amberhive.amberhive_intro.cine", 85154918L, "766cb7e674e9015179d4ed5e2f824c28ea2fdda38a2202e217677584efefb2fa"),
+        ("amberhive_intro.cine", "UnknownsAtlas.Maps.amberhive.amberhive_intro.cine", 60672116L, "6047fa74e06a618f31b371be0ed661c26be6320194bdd6dc813b3da94742fbe9"),
         ("amberhive_props_0.atx", "UnknownsAtlas.Maps.amberhive.amberhive_props_0.atx", 647229L, "cfc5ce9d6f55d9b130df2a9072e0c4fd8d5fbb3f080f4b37e6d9238b25d5debe"),
         ("fx_vc_heat.png", "UnknownsAtlas.Resources.fx_vc_heat.png", 70438L, "2d6a886c77282b949527d694917fd221b492223547fe89d21e7a756ab984af77"),
         ("fx_vc_meteor_flash.png", "UnknownsAtlas.Resources.fx_vc_meteor_flash.png", 59595L, "e7bf09616858c491393509edebb854a46a59a595ef5317a369da14852f957427"),
@@ -601,7 +601,7 @@ internal static class AtlasAssetCatalog
         ("train_fx_smoke.png", "UnknownsAtlas.Maps.train.train_fx_smoke.png", 101066L, "33f56e828d08fb4e6a57e241263caabdae58d5d04f7945cf8dc80fb24ee82179"),
         ("train_fx_spark.png", "UnknownsAtlas.Maps.train.train_fx_spark.png", 100486L, "97a71a77e5b227443af3a0ee1a539822f6f208ad56da6feca2ddb92dc92803ae"),
         ("train_fx_speed.png", "UnknownsAtlas.Maps.train.train_fx_speed.png", 5559L, "da68e301101f9589a7dd6678b7202c63b59e344e0a232995a3e15310d3f19e21"),
-        ("train_intro.cine", "UnknownsAtlas.Maps.train.train_intro.cine", 87154273L, "bc0bf21c12c9975137919f7584f9cf9412bf6f8df3ab4e5e1fb36aea58c8740f"),
+        ("train_intro.cine", "UnknownsAtlas.Maps.train.train_intro.cine", 60679300L, "0c080a010ab3de57f6bc0a32906ba9c0c03d3a2df039a4ffc200e5fb11664565"),
         ("train_props_0.png", "UnknownsAtlas.Maps.train.train_props_0.png", 389527L, "29e07d06eadb23d5befbcd214b283e05d9205948065681b20fc75552fada9fb3"),
         ("train_props_1.png", "UnknownsAtlas.Maps.train.train_props_1.png", 318278L, "b32824ce2703eae1f626713b102af5cb067b0bc11104b795370818ab7ecac613"),
         ("train_scroll_0.png", "UnknownsAtlas.Maps.train.train_scroll_0.png", 1522791L, "4d2b11a20e6e2a905fbe58267285e2160d81b72f61500b3a6bdc14ede68aeff5"),
