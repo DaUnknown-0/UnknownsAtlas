@@ -425,6 +425,7 @@ internal static class CrowsSfx
         try
         {
             if (SoundManager.Instance == null) return;
+            if (_bell == null) _bell = AtlasSfx.Clip("task_crowbell");
             if (_bell == null)
             {
                 int n = (int)(Rate * 0.9f);

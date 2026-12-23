@@ -531,6 +531,13 @@ internal static class AtlasRex
     private static AudioClip NoteClip(int i)
     {
         if (NoteClips[i] != null) return NoteClips[i];
+        // Aufnahme einer Spieluhr (Ton 880 Hz), je Note ein Clip in der passenden Tonhoehe
+        var rec = AtlasSfx.Pitched("musicbox", Array.ConvertAll(NoteHz, hz => hz * 2f / 880f));
+        if (rec != null)
+        {
+            Array.Copy(rec, NoteClips, rec.Length);
+            return NoteClips[i];
+        }
         const int rate = 22050;
         int n = (int)(rate * 1.3f);
         var s = new float[n];

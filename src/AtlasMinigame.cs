@@ -730,10 +730,14 @@ internal sealed class AtlasTaskUi
             if (SoundManager.Instance == null) return;
             if (!Clips.TryGetValue(name, out var c) || c == null)
             {
-                float[] s = name switch { "ok" => Ok(), "stamp" => Stamp(), _ => Err() };
-                c = AudioClip.Create("atlas_taskui_" + name, s.Length, 1, Rate, false);
-                c.hideFlags |= HideFlags.HideAndDontSave;
-                ClipFill.SetData(c, s, 1);
+                c = name is "ok" or "stamp" ? AtlasSfx.Clip("task_" + name) : null;   // Fehlerton bleibt der alte
+                if (c == null)
+                {
+                    float[] s = name switch { "ok" => Ok(), "stamp" => Stamp(), _ => Err() };
+                    c = AudioClip.Create("atlas_taskui_" + name, s.Length, 1, Rate, false);
+                    c.hideFlags |= HideFlags.HideAndDontSave;
+                    ClipFill.SetData(c, s, 1);
+                }
                 Clips[name] = c;
             }
             SoundManager.Instance.PlaySound(c, false, vol);

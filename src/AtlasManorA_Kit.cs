@@ -170,10 +170,14 @@ internal static class ManorKitA
             if (SoundManager.Instance == null) return;
             if (!Clips.TryGetValue(name, out var c) || c == null)
             {
-                float[] s = Make(name);
-                c = AudioClip.Create("atlas_manora_" + name, s.Length, 1, Rate, false);
-                c.hideFlags |= HideFlags.HideAndDontSave;
-                ClipFill.SetData(c, s, 1);
+                c = AtlasSfx.Clip("task_" + name);
+                if (c == null)
+                {
+                    float[] s = Make(name);
+                    c = AudioClip.Create("atlas_manora_" + name, s.Length, 1, Rate, false);
+                    c.hideFlags |= HideFlags.HideAndDontSave;
+                    ClipFill.SetData(c, s, 1);
+                }
                 Clips[name] = c;
             }
             SoundManager.Instance.PlaySound(c, false, vol);
