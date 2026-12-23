@@ -213,12 +213,13 @@ internal sealed class AtlasAmberhiveSound : IDisposable
 
     private static AudioClip Load(string name)
     {
-        using var stream = typeof(AtlasAmberhiveSound).Assembly.GetManifestResourceStream($"{AtlasAmberhive.Ns}.sound.{name}.ogg");
-        if (stream == null) throw new InvalidOperationException("Eingebetteter Vorbis-Clip fehlt");
+        // aus dem Asset-Repo; die Dateinamen beginnen mit "amberhive_", die Karte startet also erst, wenn sie da sind
+        using var stream = AtlasAssetStore.Open(null, $"UnknownsAtlas.Resources.amberhive_snd_{name}.ogg");
+        if (stream == null) throw new InvalidOperationException("Vorbis-Clip fehlt");
         using var decoder = new NVorbis.VorbisReader(stream, false);
         long frames = decoder.TotalSamples;
         int channels = decoder.Channels, rate = decoder.SampleRate;
-        if (frames < 1 || frames > 30L * 48000 || channels != 1 || rate != 24000)
+        if (frames < 1 || frames > 30L * 48000 || channels != 1 || rate is < 22050 or > 48000)
             throw new InvalidOperationException("Unerwartetes Audioformat");
         var samples = new float[checked((int)frames * channels)];
         int offset = 0;

@@ -356,6 +356,8 @@ internal static class AtlasWeatherFx
 
     // ------------------------------------------------------------------ Klang
 
+    private static string _warmed;                                               // Karte, deren Einzelgeraeusche vorbereitet sind
+
     private static void AudioTick(float dt, bool wald, bool raining)
     {
         bool inGame = !AtlasFrame.Meeting;
@@ -372,6 +374,13 @@ internal static class AtlasWeatherFx
         if (fire && AtlasFrame.Me != null && Fast.Alive(Flames[0]))
             fireVol = Mathf.Lerp(0.45f, 0.05f, Mathf.Clamp01(Fast.Dist(AtlasFrame.MePos, Fast.To2(Flames[0].transform.position)) / 18f));
         EnsureLoop(ref _fire, "fire", inGame ? fireVol : 0f, dt);
+
+        if (inGame && _warmed != bed)
+        {
+            _warmed = bed;
+            foreach (var n in wald ? new[] { "owl", "twig", "thunder" } : museum ? new[] { "creak", "clock", "roar" } : park ? new[] { "creak", "chime", "boom" } : Array.Empty<string>())
+                AtlasSfx.Warm(n);
+        }
 
         float now = AtlasFrame.Now;
         for (int i = ThunderQueue.Count - 1; i >= 0; i--)
@@ -394,7 +403,7 @@ internal static class AtlasWeatherFx
             if (!Fast.Alive(l.Src))
             {
                 l.Src = null;
-                if (vol <= 0.001f || SoundManager.Instance == null) return;
+                if (vol <= 0.001f || SoundManager.Instance == null || !AtlasSfx.Warm(clip)) return;
                 l.Src = SoundManager.Instance.PlaySound(Clip(clip), true, 0f);
                 l.Vol = 0f;
                 if (l.Src == null) return;
@@ -424,6 +433,8 @@ internal static class AtlasWeatherFx
     private static AudioClip Clip(string name)
     {
         if (Clips.TryGetValue(name, out var c) && c != null) return c;
+        c = AtlasSfx.Clip(name);                                               // Aufnahme; sonst der errechnete Klang
+        if (c != null) return Clips[name] = c;
         float[] s = name switch
         {
             "wald_bed" => WaldBed(),
@@ -439,7 +450,7 @@ internal static class AtlasWeatherFx
             "thud" => Thud(),
             "splash" => Splash(),
             "slam" => Slam(),
-            "roar" => EjectSynth.Samples("roar"),                              // echte Aufnahme, tools/gen_roar.py
+            "roar" => EjectSynth.Samples("roar"),
             "grind" => Grind(),
             "growl" => Growl(),
             "rush" => Rush(),

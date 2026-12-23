@@ -48,6 +48,8 @@ internal static class AtlasEject
         get
         {
             if (_doc != null) return _doc;
+            EjectSynth.Recorded = AtlasSfx.Clip;
+            EjectSynth.Prepare = n => AtlasSfx.Warm(n);
             EjectEngine.Log = m => AtlasPlugin.Logger.LogInfo($"{LogPrefix} {m}");
             EjectEngine.Warn = m => AtlasPlugin.Logger.LogWarning($"{LogPrefix} {m}");
             _doc = EjectEngine.LoadDoc("eject_scenes.json");

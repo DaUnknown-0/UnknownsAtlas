@@ -11,7 +11,7 @@
 # Ausgelagert: Boden-, Objekt- und Konsolenatlanten (.atx) aller eingebauten Karten, die Minispiel- und
 # Rauswurfgrafiken (task_*), die Grafiken der Vanilla-Krisen (task_vc_*, fx_vc_*) und die Bilder der Zugkarte
 # (Bodenkacheln, Objekte, Konsolen, Hintergrund, Effekte, Minispiele). In der DLL bleiben nur Dinge, die vor dem
-# ersten Download gebraucht werden: Knoepfe und Symbole (button_*, icon_*, task_*_button), Minikarten, Klaenge,
+# ersten Download gebraucht werden: Knoepfe und Symbole (button_*, icon_*, task_*_button), Minikarten,
 # map.json der Karten im Dateiformat. Das Werkzeug prueft, dass keine ausgelagerte Datei zugleich im csproj
 # eingebettet ist (sonst laege sie doppelt vor: in der DLL und im Download).
 
@@ -61,8 +61,13 @@ CINEMATICS = {
 }
 
 
+# Klaenge: echte CC0-Aufnahmen statt Synthese. Dateiname im Repo -> (Quelldatei, Ressourcenname)
+SOUNDS = {p.name: (p, RES + p.name) for p in sorted((ASSETS / "sfx").glob("sfx_*.ogg"))}
+SOUNDS.update({f"amberhive_snd_{p.name}": (p, f"{RES}amberhive_snd_{p.name}") for p in sorted((ASSETS / "amberhive" / "sound").glob("*.ogg"))})
+
+
 def collect():
-    out = {}
+    out = dict(SOUNDS)
     for name, (p, res) in CINEMATICS.items():
         if not p.exists():
             sys.exit(f"Vorspann fehlt: {p}")
@@ -76,7 +81,7 @@ def collect():
                 if p.name in out and out[p.name][0] != p:
                     sys.exit(f"Name doppelt: {p.name} ({out[p.name][0]} und {p})")
                 out[p.name] = (p, prefix + p.name)
-    return [out[k] for k in sorted(out)]
+    return [(k,) + tuple(out[k]) for k in sorted(out)]
 
 
 def embedded_globs():
@@ -92,22 +97,22 @@ def main():
     tag = sys.argv[1] if len(sys.argv) > 1 else "v1"
     files = collect()
     globs = embedded_globs()
-    double = [p for p, _ in files if p.is_relative_to(ROOT) and any(fnmatch.fnmatch(p.relative_to(ROOT).as_posix(), g) for g in globs)]
+    double = [p for _, p, _ in files if p.is_relative_to(ROOT) and any(fnmatch.fnmatch(p.relative_to(ROOT).as_posix(), g) for g in globs)]
     if double:
         sys.exit("ausgelagert UND im csproj eingebettet:\n  " + "\n  ".join(str(p.relative_to(ROOT)) for p in double))
     out = REPO / "files"
     out.mkdir(parents=True, exist_ok=True)
-    keep = {p.name for p, _ in files}
+    keep = {name for name, _, _ in files}
     removed = 0
     for old in out.iterdir():
         if old.is_file() and old.name not in keep:
             old.unlink()
             removed += 1
     entries = []
-    for p, res in files:
+    for name, p, res in files:
         data = p.read_bytes()
-        entries.append({"name": p.name, "res": res, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
-        dst = out / p.name
+        entries.append({"name": name, "res": res, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+        dst = out / name
         if not dst.exists() or dst.read_bytes() != data:
             shutil.copyfile(p, dst)
     (REPO / "catalog.json").write_text(json.dumps({"tag": tag, "files": entries}, indent=1), encoding="utf-8")
