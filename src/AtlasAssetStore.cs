@@ -38,6 +38,7 @@ internal static class AtlasAssetStore
     private const string ResPrefix0 = "UnknownsAtlas.";
     internal const string DefaultSourceBase = "https://raw.githubusercontent.com/DaUnknown-0/UnknownsAtlas-Assets/";
     private const int Parallel = 4;
+    private const float StallSeconds = 45f;
     private const int MaxTries = 4;
     private static readonly float[] Backoff = { 0f, 10f, 30f, 60f };          // Wartezeit vor Versuch 1..4 (s)
 
@@ -384,12 +385,24 @@ internal static class AtlasAssetStore
         www.SetUrl(Source + Uri.EscapeDataString(e.Name));
         www.SetRequestHeader("User-Agent", $"UnknownsAtlas/{AtlasPlugin.Version}");
         www.downloadHandler = new DownloadHandlerBuffer();
-        www.timeout = 60;
+        // No fixed deadline: a 60 MB film takes longer than a minute or two on a slow line. Only a standstill ends the request.
+        www.timeout = 3600;
         var op = www.SendWebRequest();
-        while (!op.isDone) yield return null;
+        float movedAt = Time.realtimeSinceStartup;
+        ulong got = 0;
+        bool stalled = false;
+        while (!op.isDone && !stalled)
+        {
+            float now = Time.realtimeSinceStartup;
+            ulong n = www.downloadedBytes;
+            if (n != got) { got = n; movedAt = now; }
+            else stalled = now - movedAt > StallSeconds;
+            yield return null;
+        }
         byte[] data = null;
-        string error = null;
-        if (www.isNetworkError || www.isHttpError) error = $"HTTP {www.responseCode} {www.error}";
+        string error = stalled ? $"no data for {StallSeconds:0} s after {got / 1024} KB" : null;
+        if (stalled) { }
+        else if (www.isNetworkError || www.isHttpError) error = $"HTTP {www.responseCode} {www.error}";
         else data = www.downloadHandler.data;
         www.downloadHandler.Dispose();
         www.Dispose();
