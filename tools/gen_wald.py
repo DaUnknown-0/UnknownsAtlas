@@ -34,6 +34,16 @@ HITBOX = {
     ('circle', -24.6, 11.2, 0.55): ('ellipse', -24.6, 10.95, 0.75, 0.55), # WA-7 Lagerfeuer
 }
 
+# Hitbox-Pruefung 24.12. (WA-5 bis WA-7): Fels, Wassertank und Funkmast sind nach der Neuzeichnung unten breiter als die
+# Ellipsen oben; diese Flaechen sperren zusaetzlich entlang der gezeichneten Unterkante.
+EXTRA_GLASS = [
+    ("poly", ((-22.5, 14.45), (-22.45, 14.1), (-22.2, 13.95), (-22.18, 13.62), (-21.9, 13.32), (-21.15, 13.25), (-20.85, 13.4), (-20.35, 13.25), (-19.95, 13.42), (-19.55, 13.75), (-19.46, 14.1), (-19.46, 14.45))),
+    ("poly", ((10.12, 12.85), (10.3, 12.65), (10.6, 12.25), (10.85, 12), (10.85, 11.62), (13.55, 11.55), (13.6, 12.3), (13.8, 12.65), (13.88, 12.85))),
+    ("poly", ((3.65, 14.4), (3.65, 13.79), (4.15, 13.77), (4.4, 13.77), (4.68, 13.87), (4.84, 14.07), (4.89, 14.4))),
+]
+# Dazu die Standlinie der drei Bilder, damit die Figur davor auch davor gezeichnet wird.
+PROP_BASE = {"fels": 13.4, "tank": 12.25, "mast": 13.6}
+
 
 def hit(s):
     return HITBOX.get(tuple(s), s)
@@ -1467,7 +1477,7 @@ def render_props():
             im = im.crop((l_, t_, r_, b_))
         images.append((i, im))
         fx0, _, fx1, _ = bounds(s)
-        meta.append((kind, wx, wy, base, fx0, fx1))
+        meta.append((kind, wx, wy, PROP_BASE.get(kind, base), fx0, fx1))
     atlases, placed = A.pack(images)
     for old in ASSETS.glob("wald_props_*.png"):
         old.unlink()
@@ -1701,7 +1711,7 @@ def emit(walk, water, rooms, doors, tiles, props, consoles, blocks=()):
     move = walk.difference(translate(solid, 0, -0.3)).buffer(0)
     shadow = unary_union([walk, translate(walk, 0, 0.45), water]).buffer(0)
     opaque = [G.shape(hit(s)) for s, _k in W.OPAQUE]
-    glass = [G.shape(hit(s)) for s, _k in W.GLASS]
+    glass = [G.shape(hit(s)) for s, _k in W.GLASS] + [G.shape(s) for s in EXTRA_GLASS]
     edges = unary_union([LineString(r + [r[0]]) for r in rings_of(walk)])
     casts = [p.distance(edges) > 0.08 for p in opaque]
     room_u = unary_union([g for _n, _s, g in rooms.values()])

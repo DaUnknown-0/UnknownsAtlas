@@ -66,6 +66,14 @@ public static class AtlasParkData
         new Vector2[] { new(-4.600f, 13.900f), new(-4.600f, 14.300f), new(-5.750f, 14.300f), new(-5.750f, 13.900f) },
         new Vector2[] { new(4.900f, 14.450f), new(4.900f, 14.850f), new(3.750f, 14.850f), new(3.750f, 14.450f) },
         new Vector2[] { new(14.800f, 13.700f), new(14.800f, 14.300f), new(13.600f, 14.300f), new(13.600f, 13.700f) },
+        new Vector2[] { new(-16.750f, -16.800f), new(-16.750f, -15.950f), new(-17.880f, -15.950f), new(-17.880f, -16.800f) },
+        new Vector2[] { new(-20.720f, -13.400f), new(-20.550f, -13.580f), new(-20.120f, -13.580f), new(-19.950f, -13.400f), new(-19.950f, -12.900f), new(-20.120f, -12.720f), new(-20.550f, -12.720f), new(-20.720f, -12.900f) },
+        new Vector2[] { new(0.700f, -11.220f), new(0.700f, -10.750f), new(-0.100f, -10.750f), new(-0.100f, -11.220f) },
+        new Vector2[] { new(2.000f, -9.200f), new(2.000f, -8.700f), new(1.400f, -8.700f), new(1.400f, -9.200f) },
+        new Vector2[] { new(-5.430f, -9.350f), new(-5.430f, -8.550f), new(-6.000f, -8.550f), new(-6.000f, -9.350f) },
+        new Vector2[] { new(18.200f, -20.720f), new(18.200f, -19.680f), new(17.620f, -19.680f), new(17.620f, -20.720f) },
+        new Vector2[] { new(12.600f, -20.250f), new(13.400f, -20.300f), new(13.400f, -19.780f), new(12.950f, -19.750f), new(12.600f, -19.950f) },
+        new Vector2[] { new(18.680f, 15.420f), new(18.680f, 15.950f), new(17.320f, 15.950f), new(17.320f, 15.420f) },
     };
     public static readonly (string Key, string Name, SystemTypes Room, Vector2[] Area)[] Rooms =
     {

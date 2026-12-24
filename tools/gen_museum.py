@@ -25,6 +25,8 @@ HITBOX = {
     ('circle', 13.6, 6.0, 1.0): ('ellipse', 13.65, 5.85, 0.95, 0.45),   # MU-1 Schwungrad
     ('circle', -10.4, -3.6, 0.28): ('circle', -10.4, -3.45, 0.25),      # MU-2 Spieluhr Sicherheit
     ('circle', 1.6, 2.2, 0.28): ('circle', 1.6, 2.35, 0.25),            # MU-3 Spieluhr Rotunde
+    ('rect', 15.0, 5.5, 19.0, 8.5): ('rect', 15.0, 5.5, 19.0, 7.9),     # 24.12. MU-2 Turbine 2: hinten nur bis zum Bild
+    ('ellipse', 0.5, 4.0, 2.7, 0.9): ('ellipse', 0.5, 4.12, 2.7, 1.02), # 24.12. MU-3 Podest des T. rex bis zur gezeichneten Hinterkante
     ('rect', -12.9, 5.3, -12.7, 7.5): ('rect', -13.0, 5.3, -12.6, 7.5), # MU-6 Stellwand
     ('rect', -12.9, 0.5, -12.7, 2.7): ('rect', -13.0, 0.5, -12.6, 2.7), # MU-6 Stellwand
 }
