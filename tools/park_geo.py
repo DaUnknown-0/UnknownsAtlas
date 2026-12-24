@@ -20,6 +20,9 @@ def shape(s):
     if k == "ellipse":
         from shapely import affinity
         return affinity.scale(Point(s[1], s[2]).buffer(1, 32), s[3], s[4])
+    if k == "poly":
+        from shapely.geometry import Polygon
+        return Polygon(s[1])
     raise ValueError(k)
 
 
