@@ -695,6 +695,12 @@ internal static partial class AtlasVanillaCrisis
     {
         foreach (var sr in new[] { _tint, _snowA, _snowB, _dark, _noise, _burst, _heat }) if (sr != null) Object.Destroy(sr.gameObject);
         _tint = _snowA = _snowB = _dark = _noise = _burst = _heat = null;
+        if (_iconsHidden)
+        {
+            _iconsHidden = false;
+            var map = MapBehaviour.Instance;
+            if (map != null && map.IsOpen && map.taskOverlay != null) map.taskOverlay.gameObject.SetActive(true);
+        }
         if (FakeTargets.Count > 0) RestoreArrows();
         FakeTargets.Clear();
         _nextImpact = _impactUntil = 0f;
@@ -764,6 +770,7 @@ internal static partial class AtlasVanillaCrisis
     // ---- Funkchaos: Aufgabenpfeile auf falsche Ziele (je Aufgabe fest, alle 8 s neu), Rauschen ueber der Minikarte
     private static readonly Dictionary<IntPtr, Vector3> FakeTargets = new();
     private static SpriteRenderer _noise;
+    private static bool _iconsHidden;
     private static float _fakeUntil;
     private const float NoiseTile = 2.5f;
 
@@ -796,6 +803,10 @@ internal static partial class AtlasVanillaCrisis
         }
         var map = MapBehaviour.Instance;
         bool open = map != null && map.IsOpen && MeetingHud.Instance == null;
+        // Aufgabensymbole der Karte weg, wie MapTaskOverlay es bei der Funk-Sabotage des Spiels macht. Beim Oeffnen
+        // schaltet MapTaskOverlay.Show das Objekt jedes Mal wieder ein.
+        if (!open) _iconsHidden = false;
+        else if (map.taskOverlay != null && map.taskOverlay.gameObject.activeSelf) { map.taskOverlay.gameObject.SetActive(false); _iconsHidden = true; }
         if (!open) { if (_noise != null) _noise.gameObject.SetActive(false); return; }
         if (_noise == null || _noise.transform.parent != map.transform)
         {
@@ -976,6 +987,16 @@ internal static partial class AtlasVanillaCrisis
         _arrows.Clear();
     }
 
+    /// <summary>Funkchaos blendet die Aufgabenliste aus wie die Funk-Sabotage des Spiels (HudManager.Update: nur die Zeile
+    /// der Sabotage, ausser fuer Impostor). Das Spiel baut den Text alle 0,25 s neu, nach dem Ende steht er von selbst
+    /// wieder da.</summary>
+    private static bool HidesTasks(Def d)
+    {
+        if (d.Fx != "comms") return false;
+        var data = PlayerControl.LocalPlayer != null ? PlayerControl.LocalPlayer.Data : null;
+        return data != null && data.Role != null && !data.Role.IsImpostor;
+    }
+
     private static string Mark(Def d) => $"<color=#FF4A3F>{d.TaskLine}";
 
     private static void TaskLineTick(Def d)
@@ -984,7 +1005,7 @@ internal static partial class AtlasVanillaCrisis
         {
             var panel = HudManager.Instance != null ? HudManager.Instance.TaskPanel : null;
             if (panel == null || panel.taskText == null) return;
-            string text = Strip(panel.taskText.text ?? "", Mark(d));
+            string text = HidesTasks(d) ? "" : Strip(panel.taskText.text ?? "", Mark(d));
             string line = d.Critical
                 ? $"{Mark(d)}! {Mathf.CeilToInt(TimeLeft)}s</color> <color=#FFD27A>({d.BarWord.ToLowerInvariant()} {Mathf.RoundToInt(Level)}%)</color>\n"
                 : $"{Mark(d)}</color> <color=#FFD27A>({d.Hints[0].ToLowerInvariant()})</color>\n";
