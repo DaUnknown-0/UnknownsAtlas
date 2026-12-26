@@ -178,6 +178,7 @@ internal static class AtlasFireworks
         float hh = cam != null ? cam.orthographicSize : 3f, hw = hh * (cam != null ? cam.aspect : 1.78f);
         float flash = 0f;
         int lit = 0;
+        bool calm = CalmEffects.On;
         foreach (var b in Plan)
         {
             float t = el - b.At;                                              // < 0 Rakete steigt, >= 0 Burst
@@ -207,7 +208,7 @@ internal static class AtlasFireworks
                     var s = b.S[k];
                     var st = s.transform;
                     st.localPosition = Fast.V3(top.x + b.V[k].x * r, top.y + b.V[k].y * r - drop, 0f);
-                    float tw = 0.75f + 0.25f * Mathf.Sin(now * 30f + k);         // funkeln
+                    float tw = calm ? 0.85f : 0.75f + 0.25f * Mathf.Sin(now * 30f + k);         // funkeln
                     float sz = 1.25f * (1.2f - life * 0.6f);
                     st.localScale = Fast.V3(sz, sz, sz);
                     s.color = Fast.Rgba(b.Col.r, b.Col.g, b.Col.b, a * tw);
@@ -216,13 +217,13 @@ internal static class AtlasFireworks
                 b.Halo.transform.localPosition = top;
                 b.Halo.transform.localScale = Fast.One3 * b.Size * hh * 2.6f;   // weicher Lichthof um den Burst
                 float ha = Mathf.Clamp01(1f - t / 1.4f);
-                b.Halo.color = Fast.Rgba(b.Col.r, b.Col.g, b.Col.b, 0.32f * ha * ha);
+                b.Halo.color = Fast.Rgba(b.Col.r, b.Col.g, b.Col.b, calm ? 0f : 0.32f * ha * ha);
                 flash = Mathf.Max(flash, Mathf.Clamp01(1f - t / 1.1f));
             }
         }
         LitSparks = lit;
         _flash = Mathf.Max(flash, Mathf.MoveTowards(_flash, 0f, dt * 2f));
-        _veil.color = Fast.Rgba(_flashCol.r, _flashCol.g, _flashCol.b, 0.10f * _flash);
+        _veil.color = Fast.Rgba(_flashCol.r, _flashCol.g, _flashCol.b, calm ? 0f : 0.10f * _flash);
     }
 
     private static void Dark(Burst b)
@@ -316,7 +317,7 @@ internal static class AtlasFireworks
 
     private static Sprite _px, _glow;
     private static Sprite Px => _px ??= Make(4, 4, (x, y) => Fast.C32(255, 255, 255, 255));
-    private static Sprite Glow => _glow ??= Make(32, 32, (x, y) =>
+    internal static Sprite Glow => _glow ??= Make(32, 32, (x, y) =>
     {
         float dx = (x - 15.5f) / 16f, dy = (y - 15.5f) / 16f, r = Mathf.Sqrt(dx * dx + dy * dy);
         float a = Mathf.Clamp01(1f - r);

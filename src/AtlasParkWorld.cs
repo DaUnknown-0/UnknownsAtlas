@@ -412,8 +412,8 @@ internal static class AtlasParkWorld
 
     private static void TakePhoto()
     {
-        _flashA = 0.85f;
-        if (_flash != null) _flash.color = Fast.Rgba(1f, 1f, 1f, 0.85f);
+        _flashA = CalmEffects.On ? 0.3f : 0.85f;
+        if (_flash != null) _flash.color = Fast.Rgba(1f, 1f, 1f, _flashA);
         if (!AmongUsClient.Instance || !AmongUsClient.Instance.AmHost) return;
         var ship = ShipStatus.Instance;
         if (ship == null || !ship.FastRooms.ContainsKey(SystemTypes.Laboratory)) return;

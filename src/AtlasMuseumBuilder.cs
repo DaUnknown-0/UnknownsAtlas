@@ -38,6 +38,8 @@ internal static class AtlasMuseumBuilder
 {
     private const string LogPrefix = "[Atlas/Museum]";
     public const string AppDomainKey = "UnknownsAtlas.ActiveMap";
+    /// <summary>Anzeigename dazu ("Vesper Museum"), fuer Statistik und Feedback anderer Mods; gesetzt und geleert wie der Schluessel.</summary>
+    public const string AppDomainNameKey = "UnknownsAtlas.ActiveMapName";
 
     // Physik-Ebenen (Nightfall-Survey: Ship 9, Shadow 10, ShortObjects 12, Ignore Raycast 2).
     internal const int LayerShip = 9;
@@ -118,6 +120,7 @@ internal static class AtlasMuseumBuilder
                 $"textures {AtlasAssets.TexturesLoaded} loaded in {AtlasAssets.TextureMs:F0} ms " +
                 $"({AtlasAssets.TexturesPacked} packed, the others came from the lobby preload)");
             _builtFor = __instance;
+            AppDomain.CurrentDomain.SetData(AppDomainNameKey, string.IsNullOrEmpty(D.DisplayName) ? D.Key : D.DisplayName);
             AppDomain.CurrentDomain.SetData(AppDomainKey, D.Key);
             AtlasMapShot.Arm();
         }
@@ -139,6 +142,7 @@ internal static class AtlasMuseumBuilder
         AtlasMapIcons.Reset();
         VentArt.Clear(); SealedVentArt.Clear();
         AppDomain.CurrentDomain.SetData(AppDomainKey, null);
+        AppDomain.CurrentDomain.SetData(AppDomainNameKey, null);
     }
 
     /// <summary>Raumnamen: "Admin" -> "Museum Shop" usw., nur waehrend einer Museumsrunde.</summary>
@@ -558,7 +562,7 @@ internal static class AtlasMuseumBuilder
                 c.Image = AddMarker(c.gameObject, outlineMat, key);
                 AtlasPlugin.Logger.LogInfo($"{LogPrefix} console marker for {key}{(tiny ? " (tiny skeld image)" : "")}");
             }
-            c.Image = ApplyBlock(c.gameObject, key, c.Image, outlineMat);
+            c.Image = ApplyBlock(c.gameObject, key, c.Image, outlineMat, r => { if (c != null) c.Image = r; });
             placed++;
         }
 
@@ -580,7 +584,7 @@ internal static class AtlasMuseumBuilder
                 "emergency" => "EmergencyButton",
                 "freeplay" => "FreeplayLaptop",
                 _ => "SurveillanceConsole",
-            }, sc.Image, outlineMat);
+            }, sc.Image, outlineMat, r => { if (sc != null) sc.Image = r; });
             AtlasPlugin.Logger.LogInfo($"{LogPrefix} system console '{sc.name}' -> {role} ({pos.x:F1},{pos.y:F1})");
         }
 
@@ -591,7 +595,7 @@ internal static class AtlasMuseumBuilder
             SortLikePlayer(mc.transform);
             DisableOwnColliders(mc.gameObject);
             if (needsMarker.Contains(mc.Pointer)) mc.Image = AddMarker(mc.gameObject, outlineMat, "admin");
-            mc.Image = ApplyBlock(mc.gameObject, "AdminTable", mc.Image, outlineMat);
+            mc.Image = ApplyBlock(mc.gameObject, "AdminTable", mc.Image, outlineMat, r => { if (mc != null) mc.Image = r; });
             AtlasPlugin.Logger.LogInfo($"{LogPrefix} map console '{mc.name}' -> admin table");
         }
 
@@ -709,6 +713,7 @@ internal static class AtlasMuseumBuilder
         PropRenderers.Clear();
         OpaqueShadowObjects.Clear();
         LateFill.Clear();
+        _lateFillGo = false;
     }
 
     private static Dictionary<string, (int Atlas, int X, int Y, int W, int H, float PX, float PY)> _blocks;
@@ -748,7 +753,7 @@ internal static class AtlasMuseumBuilder
     /// Konsole werden abgeschaltet, der neue bekommt das Kontur-Material des alten Bilds, damit das
     /// gelbe Hervorheben beim Naehertreten weiter funktioniert. Ohne Eintrag bleibt alles wie es war.
     /// </summary>
-    internal static SpriteRenderer ApplyBlock(GameObject owner, string key, SpriteRenderer current, Material outlineMat)
+    internal static SpriteRenderer ApplyBlock(GameObject owner, string key, SpriteRenderer current, Material outlineMat, System.Action<SpriteRenderer> late = null, bool footprint = true)
     {
         if (_blocks == null)
         {
@@ -757,7 +762,13 @@ internal static class AtlasMuseumBuilder
         }
         if (!_blocks.TryGetValue(key, out var e)) return current;
         var tex = AtlasAssets.MapConsolesTexture(D, e.Atlas);
-        if (tex == null) return current;
+        if (tex == null)
+        {
+            // Bild noch nicht da: spaeter nachsetzen, ohne Grundflaeche (mitten in der Runde stuende sonst jemand darin)
+            if (late != null)
+                FillLater(AtlasAssets.ConsolesRes(D, e.Atlas), () => { if (owner != null) late(ApplyBlock(owner, key, current, outlineMat, null, false)); });
+            return current;
+        }
 
         var mat = current != null && current.sharedMaterial != null ? current.sharedMaterial : outlineMat;
         foreach (var r in owner.GetComponentsInChildren<SpriteRenderer>(true)) r.enabled = false;
@@ -781,6 +792,7 @@ internal static class AtlasMuseumBuilder
         var sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = sprite;
         if (mat != null) sr.sharedMaterial = mat;
+        if (!footprint) return sr;
         if (!FloorBlocks.Contains(key) && D.ConsoleFootprints != null && D.ConsoleFootprints.TryGetValue(key, out var fixedFp))
         {
             if (fixedFp != null && fixedFp.Length == 4 && fixedFp[2] > fixedFp[0] && fixedFp[3] > fixedFp[1])
@@ -990,7 +1002,7 @@ internal static class AtlasMuseumBuilder
     private static readonly HashSet<int> SealedVentArt = new();
     private static float _sealCheckAt;
 
-    private static void ApplyVentArt(Vent v)
+    private static void ApplyVentArt(Vent v, bool late = false)
     {
         if (_blocks == null)
         {
@@ -1004,7 +1016,8 @@ internal static class AtlasMuseumBuilder
         if (sr == null) sr = v.GetComponentInChildren<SpriteRenderer>(true);
         var tex = AtlasAssets.MapConsolesTexture(D, e.Atlas);
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} vent art {v.Id}: renderer '{(sr != null ? sr.name : "none")}', tex {(tex != null)}");
-        if (sr == null || tex == null) return;
+        if (sr == null) return;
+        if (tex == null) { if (!late) FillLater(AtlasAssets.ConsolesRes(D, e.Atlas), () => { if (v != null) ApplyVentArt(v, true); }); return; }
         var ls = v.transform.lossyScale;
         var sprite = Sprite.Create(tex, new Rect(e.X, e.Y, e.W, e.H), Fast.V2(e.PX, e.PY),
             D.PropPixelsPerMeter * Mathf.Abs(ls.x), 0, SpriteMeshType.FullRect);
@@ -1119,22 +1132,50 @@ internal static class AtlasMuseumBuilder
     /// <summary>Moebel, Vitrinen, Exponate: je ein Sprite aus dem Objektatlas, Pivot links unten.</summary>
     // Nachsetzen (AtlasAssetStore): fehlten Kartenbilder beim Bau, weil der Download noch lief, bekommen Boden und
     // Objekte ihre Grafik, sobald alle Dateien der Karte da sind. Mechanik und Kollision stehen ab dem Bau.
-    private static readonly List<System.Action> LateFill = new();
+    // Verteilt auf mehrere Bilder: entpackt wird im Hintergrund, je Bild geht hoechstens eine Textur auf die Grafikkarte.
+    private static readonly Queue<(string Res, System.Action Fill)> LateFill = new();
     private static string _lateFillMap;
     private static float _lateFillNext;
+    private static bool _lateFillGo;
+    private static int _lateFillDone;
+
+    private static void FillLater(string res, System.Action fill)
+    {
+        _lateFillMap = D.ResourcePrefix;
+        LateFill.Enqueue((res, fill));
+    }
 
     /// <summary>Aus dem Takt des Asset-Speichers: fehlende Grafiken nachtragen, wenn die Karte jetzt komplett ist.</summary>
     internal static void TryLateFill()
     {
         if (LateFill.Count == 0 || D == null || D.ResourcePrefix != _lateFillMap) return;
-        float now = Time.realtimeSinceStartup;
-        if (now < _lateFillNext) return;
-        _lateFillNext = now + 0.25f;
-        if (!AtlasAssetStore.MapReady(D.ResourcePrefix)) return;
-        int n = LateFill.Count;
-        foreach (var a in LateFill) { try { a(); } catch (System.Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} late fill: {e.Message}"); } }
-        LateFill.Clear();
-        AtlasPlugin.Logger.LogInfo($"{LogPrefix} map images arrived after the build: {n} floor tiles/objects filled in");
+        if (!_lateFillGo)
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now < _lateFillNext) return;
+            _lateFillNext = now + 0.25f;
+            if (!AtlasAssetStore.MapReady(D.ResourcePrefix)) return;
+            _lateFillGo = true;
+            _lateFillDone = 0;
+        }
+        for (int k = 0; k < 40 && LateFill.Count > 0; k++)
+        {
+            var (res, fill) = LateFill.Peek();
+            bool upload = !AtlasAssets.IsLoaded(res);
+            if (upload)
+            {
+                if (k > 0) return;                                    // die naechste Textur erst im naechsten Bild
+                AtlasAssets.BeginPrepare(res, D.ResourceAssembly);
+                if (!AtlasAssets.IsReady(res)) return;                // wird noch entpackt
+            }
+            LateFill.Dequeue();
+            _lateFillDone++;
+            try { fill(); } catch (System.Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} late fill: {e.Message}"); }
+            if (upload) break;
+        }
+        if (LateFill.Count > 0) return;
+        _lateFillGo = false;
+        AtlasPlugin.Logger.LogInfo($"{LogPrefix} map images arrived after the build: {_lateFillDone} floor tiles, objects, consoles and vents filled in");
     }
 
     private static int BuildProps(GameObject world)
@@ -1161,8 +1202,7 @@ internal static class AtlasMuseumBuilder
             if (sprite == null)
             {
                 var pp = p;
-                _lateFillMap = D.ResourcePrefix;
-                LateFill.Add(() =>
+                FillLater(AtlasAssets.PropsRes(D, p.Atlas), () =>
                 {
                     var t2 = AtlasAssets.MapPropsTexture(D, pp.Atlas);
                     if (t2 == null || sr == null) return;
@@ -1178,7 +1218,7 @@ internal static class AtlasMuseumBuilder
                 if (sprite == null && topSr != null)
                 {
                     var pp = p; var ts = topSr;
-                    LateFill.Add(() => FillPropTop(ts, pp, splitY));
+                    FillLater(AtlasAssets.PropsRes(D, pp.Atlas), () => FillPropTop(ts, pp, splitY));
                 }
                 else FillPropTop(topSr, p, splitY);
             }
@@ -1491,8 +1531,7 @@ internal static class AtlasMuseumBuilder
             if (sprite == null)
             {
                 int idx = t.Index;
-                _lateFillMap = D.ResourcePrefix;
-                LateFill.Add(() => { if (sr != null) sr.sprite = AtlasAssets.MapFloorTile(D, idx); });
+                FillLater(AtlasAssets.FloorRes(D, idx), () => { if (sr != null) sr.sprite = AtlasAssets.MapFloorTile(D, idx); });
                 continue;
             }
             n++;

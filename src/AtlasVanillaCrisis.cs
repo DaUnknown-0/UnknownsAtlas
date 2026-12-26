@@ -280,6 +280,13 @@ internal static partial class AtlasVanillaCrisis
             if (OnMap(d) && (test || AtlasVanillaOptions.ModeOf(d.Id) != AtlasVanillaOptions.Mode.Off)) yield return d;
     }
 
+    /// <summary>Host in der Lobby: sind fuer die gewaehlte Karte Zusatz-Sabotagen eingeschaltet?</summary>
+    internal static bool Wanted()
+    {
+        foreach (var _ in Configured()) return true;
+        return false;
+    }
+
     private static bool Allowed(Def d) => _allowKnown && (_allowed & (1 << d.Id)) != 0;
 
     private static bool Replaced(SystemTypes sys)
@@ -332,8 +339,25 @@ internal static partial class AtlasVanillaCrisis
         if (station > 1 || MyInput[station] == on) return;
         MyInput[station] = on;
         if (!Active && on) return;
+        Report(station, on);
+    }
+
+    private static void Report(byte station, bool on)
+    {
+        _reportAt = Time.time + 1.5f;
         if (AmHost) HostInput(PlayerControl.LocalPlayer, station, on);
         else Send(SubInput, w => { w.Write(station); w.Write(on); });
+    }
+
+    private static float _reportAt;
+
+    /// <summary>Wer eine Station haelt, meldet das alle 1,5 s neu: nach einem Hostwechsel weiss der neue Host sonst nichts
+    /// davon, und eine wegen Netzverzug abgelehnte erste Meldung kommt so noch an. Doppelte Meldungen schaden nicht.</summary>
+    private static void KeepReporting()
+    {
+        if (!(MyInput[0] || MyInput[1]) || Time.time < _reportAt) return;
+        if (MyInput[0]) Report(0, true);
+        if (MyInput[1]) Report(1, true);
     }
 
     public static void Request(byte id)
@@ -352,8 +376,11 @@ internal static partial class AtlasVanillaCrisis
         var missing = FreePlay ? new List<string>() : AtlasHandshake.VersionMismatches();
         if (missing.Count == 0)
             foreach (var d in Configured()) mask |= (ushort)(1 << d.Id);
-        else if (Configured().GetEnumerator().MoveNext())
+        else if (Wanted())
+        {
             AtlasPlugin.Logger.LogWarning($"{LogPrefix} extra sabotages disabled this round, not everyone has this Atlas: {string.Join("; ", missing)}");
+            AtlasHandshake.Notify($"Extra sabotages are off this round: {AtlasHandshake.Shortened(missing, ", ")}");
+        }
         _allowed = mask; _allowKnown = true;
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} round on map {MapId()}: allowed mask {mask}");
     }
@@ -403,7 +430,12 @@ internal static partial class AtlasVanillaCrisis
     private static void HostInput(PlayerControl from, byte station, bool on)
     {
         if (!Active || from == null || from.Data == null || from.Data.IsDead || station > 1) return;
-        if (on) Users[station].Add(from.PlayerId); else Users[station].Remove(from.PlayerId);
+        if (!on) { Users[station].Remove(from.PlayerId); return; }
+        // Nur an der Station selbst, und je Spieler nur eine Station (sonst loest einer die Krise allein und aus der Ferne)
+        var spots = St(Current);
+        if (station >= spots.Length || !AtlasUse.HostNear(from, spots[station], Reach)) return;
+        Users[1 - station].Remove(from.PlayerId);
+        Users[station].Add(from.PlayerId);
     }
 
     private static void Prune(HashSet<byte> set)
@@ -542,9 +574,11 @@ internal static partial class AtlasVanillaCrisis
             ushort m = _allowed;
             Send(SubAllow, w => w.Write(m));
         }
+        if (_allowKnown) { PrepareFx(_allowed); PrepareTick(); }
         DiagTick();
         if (!Active) { if (_flash is not null) FlashTick(); return; }
         FlashTick();
+        KeepReporting();
         if (AmHost) HostTick(dt);
         else if (Current.Critical) TimeLeft = Mathf.Max(0f, TimeLeft - dt);
         if (!Active) return;
@@ -576,7 +610,7 @@ internal static partial class AtlasVanillaCrisis
                 if (_shakeCam == null) return;
             }
             var cam = _shakeCam;
-            cam.shakeAmount = amount;
+            cam.shakeAmount = CalmEffects.On ? 0f : amount;
             cam.shakePeriod = 30f;
         }
         catch { }
@@ -629,14 +663,14 @@ internal static partial class AtlasVanillaCrisis
                     float kb = t < _impactUntil && !meeting ? (_impactUntil - t) / 0.35f : 0f;    // 1 -> 0
                     if (_tint != null)
                     {
-                        float a = (_burst != null ? 0.22f : 0.45f) * Mathf.Clamp01(kb * 2f - 1f);
+                        float a = CalmEffects.On ? 0f : (_burst != null ? 0.22f : 0.45f) * Mathf.Clamp01(kb * 2f - 1f);
                         _tint.color = Fast.Rgba(1f, 0.95f, 0.85f, a);
                         _tint.gameObject.SetActive(a > 0.001f);
                     }
                     if (_burst != null)
                     {
                         _burst.gameObject.SetActive(kb > 0.001f);
-                        _burst.color = Fast.Rgba(1f, 1f, 1f, Mathf.Clamp01(kb * 1.6f));
+                        _burst.color = Fast.Rgba(1f, 1f, 1f, CalmEffects.On ? 0.3f * kb : Mathf.Clamp01(kb * 1.6f));
                         float sc = Mathf.Lerp(1.5f, 0.7f, kb);
                         _burst.transform.localScale = Fast.V3(sc, sc, 1f);
                         var bp = _burst.transform.localPosition;
@@ -708,7 +742,7 @@ internal static partial class AtlasVanillaCrisis
     }
 
     // ---- Taschenlampe: schwarze Flaeche mit Lichtkegel, folgt dem Spieler und seiner Laufrichtung (HUD-Ebene wie
-    // der rote Reaktor-Blitz, unter den Knoepfen). Impostor und Geister sehen normal.
+    // der rote Reaktor-Blitz, unter den Knoepfen). Geister und alle mit Impostor-Sicht (AtlasImpVision) sehen normal.
     private static SpriteRenderer _dark;
     private static Vector2 _look = Vector2.right;
     private static Sprite _coneSprite;
@@ -717,7 +751,7 @@ internal static partial class AtlasVanillaCrisis
     private static void FlashlightTick(bool meeting)
     {
         var lp = PlayerControl.LocalPlayer;
-        bool affected = !meeting && lp != null && lp.Data != null && !lp.Data.IsDead && !(lp.Data.Role != null && lp.Data.Role.IsImpostor);
+        bool affected = !meeting && lp != null && lp.Data != null && !lp.Data.IsDead && !AtlasImpVision.Has(lp.Data);
         if (_dark == null)
         {
             if (!affected) return;
@@ -821,6 +855,7 @@ internal static partial class AtlasVanillaCrisis
             _noise.sortingOrder = 50;
         }
         _noise.gameObject.SetActive(true);
+        if (CalmEffects.On) { _noise.color = Fast.Rgba(1f, 1f, 1f, 0.8f); return; }   // stehendes Rauschbild
         _noise.color = Fast.Rgba(1f, 1f, 1f, 0.6f + 0.3f * Mathf.PerlinNoise(Time.time * 9f, 0.3f));
         // Rauschbild springt jedes Bild um bis zu eine halbe Kachel: wirkt wie wechselndes Funkrauschen
         _noise.transform.localPosition = Fast.V3(UnityEngine.Random.Range(-NoiseTile / 2f, NoiseTile / 2f), UnityEngine.Random.Range(-NoiseTile / 2f, NoiseTile / 2f), -20f);
@@ -905,9 +940,9 @@ internal static partial class AtlasVanillaCrisis
     {
         try
         {
-            if (Current == null || Current.Fx != "blizzard" || player == null || player.Role == null || player.Role.IsImpostor) return;
+            if (Current == null || Current.Fx != "blizzard" || player == null || player.Role == null) return;
             var me = PlayerControl.LocalPlayer;
-            if (!Fast.Alive(me) || player.PlayerId != me.PlayerId) return;
+            if (!Fast.Alive(me) || player.PlayerId != me.PlayerId || AtlasImpVision.Has(player)) return;
             if (BlizzardOutside()) __result *= 0.55f;
         }
         catch { }
@@ -920,7 +955,7 @@ internal static partial class AtlasVanillaCrisis
 
     private static void FlashTick()
     {
-        bool want = Active && Current.Critical && MeetingHud.Instance == null && Mathf.Repeat(Time.time - _flashStart, 2f) < 1f;
+        bool want = Active && Current.Critical && MeetingHud.Instance == null && (CalmEffects.On || Mathf.Repeat(Time.time - _flashStart, 2f) < 1f);
         if (_flash == null)
         {
             if (!want) return;
@@ -933,7 +968,7 @@ internal static partial class AtlasVanillaCrisis
             _flash.enabled = true;
         }
         if (_flash.gameObject.activeSelf != want) _flash.gameObject.SetActive(want);
-        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, 0.373f);
+        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, CalmEffects.On ? AtlasPlugin.CalmAlarm : 0.373f);
     }
 
     // ------------------------------------------------------------------ Pfeile, Aufgabenliste
@@ -1288,8 +1323,62 @@ internal static partial class AtlasVanillaCrisis
     [HarmonyPatch(typeof(MapBehaviour), nameof(MapBehaviour.FixedUpdate))]
     internal static void MapBehaviour_FixedUpdate_Postfix()
     {
+        try { StationDots(); } catch { }
         if (MapButtons.Count == 0) return;
         try { MapButtonTick(); } catch { }
+    }
+
+    // Die zwei Stationen auf der Uebersichtskarte: orange und pulsierend, gruen sobald jemand sie bedient. Der Stand (On)
+    // kommt ohnehin mit der Krisenmeldung des Hosts bei allen an.
+    private static readonly SpriteRenderer[] Dots = new SpriteRenderer[2];
+    private static Def _dotsFor;
+
+    private static void StationDots()
+    {
+        var map = MapBehaviour.Instance;
+        bool show = Active && map != null && map.IsOpen && !AtlasFrame.Meeting && map.HerePoint != null
+                    && (map.infectedOverlay == null || !map.infectedOverlay.gameObject.activeSelf);
+        if (!show)
+        {
+            if (_dotsFor == null) return;
+            _dotsFor = null;
+            foreach (var r in Dots) if (Fast.Alive(r)) r.gameObject.SetActive(false);
+            return;
+        }
+        if (_dotsFor != Current || !Fast.Alive(Dots[0]))              // neue Krise, oder neue Runde mit neuer Karte
+        {
+            var ship = ShipStatus.Instance;
+            var at = St(Current);
+            if (ship == null || at.Length < 2) return;
+            _dotsFor = Current;
+            var parent = map.HerePoint.transform.parent;
+            float sx = Mathf.Sign(ship.transform.localScale.x);
+            for (int i = 0; i < 2; i++)
+            {
+                if (!Fast.Alive(Dots[i]))
+                {
+                    var go = new GameObject($"Atlas_VCrisisStation_{i}") { layer = map.HerePoint.gameObject.layer };
+                    go.transform.SetParent(parent, false);
+                    Dots[i] = go.AddComponent<SpriteRenderer>();
+                    Dots[i].sprite = MakeSprite("mapdot", 48, 48, 0.3f, (u, v) =>
+                    {
+                        float r = Mathf.Sqrt((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f)) * 2f;
+                        float ink = Smooth(0.68f, 0.76f, r);                  // heller Kern, dunkler Rand
+                        return new Color(1f - 0.92f * ink, 1f - 0.92f * ink, 1f - 0.9f * ink, Smooth(1f, 0.92f, r));
+                    });
+                }
+                Dots[i].transform.localPosition = Fast.V3(at[i].x / ship.MapScale * sx, at[i].y / ship.MapScale, -0.95f);
+                Dots[i].gameObject.SetActive(true);
+            }
+        }
+        float pulse = CalmEffects.On ? 1.1f : 1.1f + 0.2f * Mathf.Sin(AtlasFrame.Now * 5f);
+        for (int i = 0; i < 2; i++)
+        {
+            if (!Fast.Alive(Dots[i])) continue;
+            float s = On[i] ? 1f : pulse;
+            Dots[i].transform.localScale = Fast.V3(s, s, 1f);
+            Dots[i].color = On[i] ? Fast.Rgba(0.35f, 1f, 0.4f) : Fast.Rgba(1f, 0.62f, 0.15f);
+        }
     }
 
     // ------------------------------------------------------------------ Sperren
@@ -1359,7 +1448,13 @@ internal static partial class AtlasVanillaCrisis
     }
 
     private static int _diagStep;
-    private static float _diagAt = -1f;
+    private static float _diagAt = -1f, _diagWorst;
+
+    private static void DiagCalm(bool on)
+    {
+        if (AppDomain.CurrentDomain.GetData("TORMods.CalmEffects") is object[] { Length: 2 } shared && shared[1] is Action<bool> set) set(on);
+        AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: reduce flashes {CalmEffects.On}");
+    }
     private static readonly Vector2 DiagStand = new(0f, -0.7f);
 
     private static void DiagTick()
@@ -1367,9 +1462,17 @@ internal static partial class AtlasVanillaCrisis
         if (!DiagOn) return;
         var lp = PlayerControl.LocalPlayer;
         if (lp == null) return;
-        var d = Find(AtlasPlugin.CfgTaskTest.Value.Substring(8).Trim()) ?? FindKey(AtlasPlugin.CfgTaskTest.Value.Substring(8).Trim());
+        string which = AtlasPlugin.CfgTaskTest.Value.Substring(8).Split(';')[0].Trim();
+        var d = Find(which) ?? FindKey(which);
         if (d == null || !OnMap(d)) { if (_diagStep == 0) { _diagStep = 99; AtlasPlugin.Logger.LogWarning($"{LogPrefix} diag: no crisis '{AtlasPlugin.CfgTaskTest.Value}' on map {MapId()}"); } return; }
-        if (_diagAt < 0f) { _diagAt = Time.time + 12f; return; }
+        if (_diagAt < 0f)
+        {
+            _diagAt = Time.time + 12f;
+            if (!AtlasAutoFreeplay.Chained) AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: BUILD DONE (vanilla map, nothing to build)");   // Startzeichen fuer den Testlaeufer
+            return;
+        }
+        if (Active && Current.Critical && Level > 85f) Level = 85f;   // sonst ist die Runde vor den letzten Fotos verloren
+        if (_diagStep == 3) _diagWorst = Mathf.Max(_diagWorst, Time.unscaledDeltaTime);
         if (Time.time < _diagAt) return;
         _diagAt = Time.time + 4f;
         switch (_diagStep++)
@@ -1386,26 +1489,49 @@ internal static partial class AtlasVanillaCrisis
                 AtlasRex.SetSabotageTimer(0f);
                 { var sab = SabKit.Sys<SabotageSystemType>(SystemTypes.Sabotage); if (sab != null) sab.Timer = 0f; }
                 HostTryStart(d);
+                TimeLeft += 30f;                                    // der Fotolauf dauert laenger als die Krise
                 break;
-            case 3: AtlasTasks.Shot("vcrisis", d.Key + "_start"); break;
+            case 3:
+                AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: worst frame around the start {_diagWorst * 1000f:F0} ms");
+                AtlasTasks.Shot("vcrisis", d.Key + "_start");
+                break;
+            case 4:
+                HostInput(lp, 1, true);
+                AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: far from station 1, host counts {Users[1].Count} (0 expected)");
+                On[1] = true;                                       // nur fuers Kartenfoto: ein Punkt gruen
+                HudManager.Instance.ToggleMapVisible(new MapOptions { Mode = MapOptions.Modes.Normal });
+                _diagAt = Time.time + 0.5f;
+                break;
+            case 5: On[1] = true; StationDots(); AtlasTasks.Shot("vcrisis", d.Key + "_crewmap"); break;
             // vor jedem Minispiel ein Bild der Station in der Welt (Objekt, Pfeil, Hinweistext), Spieler knapp davor
-            case 4: lp.NetTransform.RpcSnapTo(St(d)[0] + DiagStand); break;
-            case 5: AtlasTasks.Shot("vcrisis", d.Key + "_world0"); DiagButtons(); break;
-            case 6: AtlasMinigame.DiagAuto = true; OpenStation(d, 0); break;
-            case 7: AtlasTasks.Shot("vcrisis", d.Key + "_station0"); break;
-            case 8:
+            case 6:
+                if (MapBehaviour.Instance != null) MapBehaviour.Instance.Close();
+                lp.NetTransform.RpcSnapTo(St(d)[0] + DiagStand);
+                break;
+            case 7: AtlasTasks.Shot("vcrisis", d.Key + "_world0"); DiagButtons(); break;
+            case 8: AtlasMinigame.DiagAuto = true; OpenStation(d, 0); break;
+            case 9: AtlasTasks.Shot("vcrisis", d.Key + "_station0"); break;
+            case 10:
+                DiagCalm(true);
                 if (Minigame.Instance != null) { try { Minigame.Instance.ForceClose(); } catch { } }
                 if (St(d).Length > 1) lp.NetTransform.RpcSnapTo(St(d)[1] + DiagStand);
                 break;
-            case 9: if (St(d).Length > 1) AtlasTasks.Shot("vcrisis", d.Key + "_world1"); break;
-            case 10: if (St(d).Length > 1) { AtlasMinigame.DiagAuto = true; OpenStation(d, 1); } break;
-            case 11: if (St(d).Length > 1) AtlasTasks.Shot("vcrisis", d.Key + "_station1"); break;
-            case 12:
+            case 11: if (St(d).Length > 1) AtlasTasks.Shot("vcrisis", d.Key + "_world1_calm"); break;
+            case 12: if (St(d).Length > 1) { AtlasMinigame.DiagAuto = true; OpenStation(d, 1); } break;
+            case 13: if (St(d).Length > 1) AtlasTasks.Shot("vcrisis", d.Key + "_station1"); break;
+            case 14:
                 if (Minigame.Instance != null) { try { Minigame.Instance.ForceClose(); } catch { } }
+                HostInput(lp, 1, true);
+                AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: at station 1, host counts {Users[1].Count} (1 expected)");
                 Users[0].Add(lp.PlayerId); Users[1].Add(lp.PlayerId);
                 break;
-            case 13: AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {DiagState()}"); break;
-            case 14: AtlasPlugin.Logger.LogInfo($"{LogPrefix} vcrisis: all done"); break;
+            case 15: AtlasPlugin.Logger.LogInfo($"{LogPrefix} diag: {DiagState()}"); break;
+            case 16:
+                DiagCalm(false);
+                AtlasPlugin.Logger.LogInfo($"{LogPrefix} vcrisis: all done");
+                if (AtlasAutoFreeplay.Chained) AtlasAutoFreeplay.NextInChain();
+                else AtlasPlugin.Logger.LogInfo("[Atlas/Task] diag: all done");
+                break;
         }
     }
 

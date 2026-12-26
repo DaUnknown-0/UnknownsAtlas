@@ -5,10 +5,15 @@
 //
 // Jede Karte kann im Asset-Repo ihres Plugins eine Korrekturdatei haben: live/<key>.json auf dem Zweig main, dazu
 // optional Bilder unter live/files/<key>/. Der Host fragt beim Lobby-Eintritt, bei jeder Kartenwahl und danach alle
-// 90 s den neuesten Commit dieses Zweigs ab und laedt die Datei fest an diesen Commit gebunden. Den Commit und die
+// 90 s den neuesten Commit dieses Zweigs ab (Zweigliste des Git-Servers, die kein Stundenlimit hat; die API nur als
+// Ersatz) und laedt die Datei fest an diesen Commit gebunden. Den Commit und die
 // Pruefsumme schickt er im Atlas-Hallo (AtlasHandshake) mit; Gaeste laden genau diesen Commit nach und melden ihre
 // Pruefsumme zurueck. Vor dem Start vergleicht der Handshake: wer nicht denselben Stand hat, sperrt den Start
 // (einmal am Anfang des Spiels, waehrend der Runde aendert sich nichts mehr).
+//
+// Ein Gast laedt nur, was wirklich auf dem Zweig main steht (TrustedJson): GitHub liefert unter der Adresse des Repos
+// auch Commits aus fremden Kopien, der Host koennte sonst jedem eine eigene Karte unterschieben.
+// Der letzte gute Stand liegt unter BepInEx/cache/UnknownsAtlas/live und gilt, wenn der Host GitHub nicht erreicht.
 //
 // Format (format 1), alle Abschnitte optional:
 //   "set":    { "<map.json-Schluessel>": <Wert> }        ersetzt das Feld komplett
@@ -69,6 +74,7 @@ internal static class AtlasLive
     {
         public string Key, Sha, Hash;        // Hash = SHA-256 der Datei, None = keine Korrektur
         public string Json;                  // null bei None
+        public byte[] Raw;                   // die Datei selbst, nur bis sie auf der Platte liegt
         public Dictionary<string, byte[]> Files = new(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -85,6 +91,7 @@ internal static class AtlasLive
     private static readonly Dictionary<string, float> ResolvedAt = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Tried = new(StringComparer.OrdinalIgnoreCase);
     private static string _hostKey, _hostSha, _hostHash;   // Vorgabe des Hosts (Gast)
+    private static readonly HashSet<string> Warned = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly HttpClient Http = MakeClient();
 
@@ -106,6 +113,7 @@ internal static class AtlasLive
             "Developer, Freeplay only: read live/<map>.json and live/files/<map>/ from this folder instead of the repository.");
     }
 
+    private static string BranchName => string.IsNullOrWhiteSpace(_branch?.Value) ? "main" : _branch.Value.Trim();
     private static bool Enabled => _enabled == null || _enabled.Value;
     private static bool Freeplay => AmongUsClient.Instance != null && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay;
     private static bool Decides => AmongUsClient.Instance != null && (AmongUsClient.Instance.AmHost || Freeplay);
@@ -174,7 +182,7 @@ internal static class AtlasLive
                 if (ResolvedAt.TryGetValue(key, out float at) && now - at < ResolveEvery) return;
                 ResolvedAt[key] = now;
                 string local = Freeplay ? _localFolder?.Value : null;
-                string branch = string.IsNullOrWhiteSpace(_branch?.Value) ? "main" : _branch.Value.Trim();
+                string branch = BranchName;
                 string have = Loaded.TryGetValue(key, out var cur) ? cur.Sha : null;
                 Start(key, null, () => HostResolve(key, repo, branch, local, have));
             }
@@ -186,7 +194,8 @@ internal static class AtlasLive
                 string slot = key + "@" + hash;
                 if (ResolvedAt.TryGetValue(slot, out float at) && now - at < 5f) return;
                 ResolvedAt[slot] = now;
-                Start(key, hash, () => Fetch(key, repo, sha, hash));
+                string own = BranchName;
+                Start(key, hash, () => FetchTrusted(key, repo, sha, hash, own));
             }
         }
         catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} tick: {e.Message}"); }
@@ -216,8 +225,17 @@ internal static class AtlasLive
         if (job.IsFaulted)
         {
             AtlasPlugin.Logger.LogWarning($"{LogPrefix} {key}: {job.Exception?.GetBaseException().Message}");
-            // Ein Host ohne Verbindung spielt den Stand, den er hat; hatte er noch keinen, die eingebaute Karte.
-            if (want == null && !Loaded.ContainsKey(key)) Store(new Patch { Key = key, Hash = None });
+            // Ein Host ohne Verbindung spielt den Stand, den er hat; hatte er noch keinen, den letzten guten von der Platte,
+            // sonst die eingebaute Karte.
+            if (want == null && !Loaded.ContainsKey(key))
+            {
+                var kept = FromDisk(key);
+                Store(kept ?? new Patch { Key = key, Hash = None });
+                if (!Freeplay && Warned.Add(key))
+                    AtlasHandshake.Notify(kept != null
+                        ? "Map corrections could not be checked, using the last known ones."
+                        : "Map corrections could not be loaded, this map is played without them.");
+            }
             return;
         }
         var p = job.Result;
@@ -230,6 +248,7 @@ internal static class AtlasLive
     {
         string old = HashOf(p.Key);
         Loaded[p.Key] = p;
+        if (p.Raw != null) { var keep = p; Task.Run(() => ToDisk(keep)); }
         if (old == p.Hash) return;
         AtlasPlugin.Logger.LogInfo(p.Hash == None
             ? $"{LogPrefix} {p.Key}: no corrections (built-in map)"
@@ -253,30 +272,150 @@ internal static class AtlasLive
             byte[] json = File.ReadAllBytes(path);
             return Build(key, "local", json, name => File.ReadAllBytes(Path.Combine(localFolder, "live", "files", key, name)));
         }
-        using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repo}/commits/{Uri.EscapeDataString(branch)}");
-        req.Headers.Accept.ParseAdd("application/vnd.github.sha");
-        using var res = Http.Send(req);
-        if (!res.IsSuccessStatusCode) throw new IOException($"commit lookup HTTP {(int)res.StatusCode}");
-        string sha = new StreamReader(res.Content.ReadAsStream()).ReadToEnd().Trim();
+        string sha;
+        try { sha = BranchHead(repo, branch); }
+        catch (Exception e)
+        {
+            // Ersatz: die API, hoechstens 60 Fragen je Stunde und Internetanschluss
+            if (!ApiAllowed(repo + "@" + branch, 300)) throw new IOException($"branch lookup failed: {e.GetBaseException().Message}");
+            sha = Encoding.UTF8.GetString(Get($"https://api.github.com/repos/{repo}/commits/{Uri.EscapeDataString(branch)}", 1024, false,
+                                              "application/vnd.github.sha")).Trim();
+        }
         if (!ShaRx.IsMatch(sha)) throw new IOException("commit lookup returned no commit");
         if (sha == haveSha) return null;
-        return Fetch(key, repo, sha, null);
+        byte[] data = Get(Raw(repo, sha) + key + ".json", MaxJsonBytes, allowMissing: true);
+        if (data == null) return new Patch { Key = key, Sha = sha, Hash = None };
+        return Build(key, sha, data, name => Get(Raw(repo, sha) + "files/" + key + "/" + name, MaxFileBytes, false));
     }
 
-    private static Patch Fetch(string key, string repo, string sha, string wantHash)
+    private static string Raw(string repo, string at) => $"https://raw.githubusercontent.com/{repo}/{at}/live/";
+
+    /// <summary>Gast: genau den Stand des Hosts laden, aber nur, wenn er zum Zweig main gehoert (oder zum eigenen
+    /// Test-Zweig aus [LiveMaps] Branch).</summary>
+    private static Patch FetchTrusted(string key, string repo, string sha, string wantHash, string ownBranch)
     {
         if (!ShaRx.IsMatch(sha ?? "")) throw new IOException("invalid commit from the host");
-        string root = $"https://raw.githubusercontent.com/{repo}/{sha}/live/";
-        byte[] json = Get(root + key + ".json", MaxJsonBytes, allowMissing: true);
+        byte[] json = null;
+        bool ok = false;
+        lock (Trusted) ok = Trusted.Contains(repo + "@" + sha);
+        if (!ok)
+        {
+            // Steht auf main dieselbe Datei, ist alles gesagt (die Bilder haengen mit ihrer Pruefsumme an ihr). Das ist
+            // der Normalfall und kostet keine zusaetzliche Anfrage.
+            byte[] main = Get(Raw(repo, "main") + key + ".json", MaxJsonBytes, allowMissing: true);
+            if (main != null && Sha256(main) == wantHash) { json = main; ok = true; }
+            else ok = OnBranch(repo, sha, "main") || (ownBranch != "main" && OnBranch(repo, sha, ownBranch));
+            if (!ok) throw new IOException($"the host names commit {Short(sha)}, which is not part of the official corrections");
+            lock (Trusted) Trusted.Add(repo + "@" + sha);
+        }
+        json ??= Get(Raw(repo, sha) + key + ".json", MaxJsonBytes, allowMissing: true);
         if (json == null) return new Patch { Key = key, Sha = sha, Hash = None };
-        if (wantHash != null && Sha256(json) != wantHash) throw new IOException("corrections differ from the host's");
-        return Build(key, sha, json, name => Get(root + "files/" + key + "/" + name, MaxFileBytes, false));
+        if (Sha256(json) != wantHash) throw new IOException("corrections differ from the host's");
+        return Build(key, sha, json, name => Get(Raw(repo, sha) + "files/" + key + "/" + name, MaxFileBytes, false));
+    }
+
+    private static readonly HashSet<string> Trusted = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, long> ApiAt = new(StringComparer.Ordinal);
+
+    /// <summary>Die API hoechstens einmal je Frist nach derselben Sache fragen (60 Fragen je Stunde und Anschluss).</summary>
+    private static bool ApiAllowed(string what, int seconds)
+    {
+        lock (ApiAt)
+        {
+            long now = Environment.TickCount64;
+            if (ApiAt.TryGetValue(what, out long at) && now - at < seconds * 1000L) return false;
+            ApiAt[what] = now;
+            return true;
+        }
+    }
+
+    /// <summary>Gehoert der Commit zur Geschichte dieses Zweigs? Spitze, dann die letzten 20 Commits (Atom), dann die API.</summary>
+    private static bool OnBranch(string repo, string sha, string branch)
+    {
+        try { if (BranchHead(repo, branch) == sha) return true; } catch { }
+        try
+        {
+            string feed = Encoding.UTF8.GetString(Get($"https://github.com/{repo}/commits/{Uri.EscapeDataString(branch)}.atom", 2 << 20, false));
+            if (feed.Contains("Commit/" + sha + "<", StringComparison.Ordinal)) return true;
+        }
+        catch { }
+        if (!ApiAllowed(repo + "@" + sha + "@" + branch, 60)) return false;
+        // sha...branch: "ahead" oder "identical" = der Zweig enthaelt den Commit; ein Commit aus einer Kopie ist "diverged" oder "behind"
+        using var doc = JsonDocument.Parse(Get($"https://api.github.com/repos/{repo}/compare/{sha}...{Uri.EscapeDataString(branch)}", 16 << 20, false));
+        string status = doc.RootElement.TryGetProperty("status", out var st) ? st.GetString() : null;
+        return status is "ahead" or "identical";
+    }
+
+    /// <summary>Spitze eines Zweigs aus der Verweisliste des Git-Servers (wie git ls-remote): immer frisch, kein Stundenlimit.</summary>
+    private static string BranchHead(string repo, string branch)
+    {
+        string refs = Encoding.UTF8.GetString(Get($"https://github.com/{repo}.git/info/refs?service=git-upload-pack", 4 << 20, false));
+        return HeadIn(refs, branch) ?? throw new IOException($"branch {branch} not found");
+    }
+
+    /// <summary>Zeile "[Laenge]sha refs/heads/branch" der Verweisliste.</summary>
+    internal static string HeadIn(string refs, string branch)
+    {
+        string name = " refs/heads/" + branch;
+        foreach (string line in refs.Split('\n'))
+        {
+            int cut = line.IndexOf('\0');
+            string l = cut >= 0 ? line.Substring(0, cut) : line;
+            if (!l.EndsWith(name, StringComparison.Ordinal)) continue;
+            int end = l.Length - name.Length;
+            string sha = end >= 40 ? l.Substring(end - 40, 40) : "";
+            if (ShaRx.IsMatch(sha)) return sha;
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ letzter guter Stand auf der Platte
+
+    private static string DiskDir(string key) => Path.Combine(BepInEx.Paths.CachePath, "UnknownsAtlas", "live", key);
+
+    private static void ToDisk(Patch p)
+    {
+        try
+        {
+            string dir = DiskDir(p.Key), mark = Path.Combine(dir, "commit.txt");
+            lock (DiskLock)
+            {
+                Directory.CreateDirectory(dir);
+                if (File.Exists(mark)) File.Delete(mark);              // zuletzt geschrieben: ohne sie gilt der Ordner nicht
+                foreach (string old in Directory.GetFiles(dir)) File.Delete(old);
+                File.WriteAllBytes(Path.Combine(dir, "map.json"), p.Raw);
+                foreach (var f in p.Files) File.WriteAllBytes(Path.Combine(dir, f.Key), f.Value);
+                File.WriteAllText(mark, p.Sha);
+            }
+            p.Raw = null;
+        }
+        catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} {p.Key}: could not keep the corrections on disk: {e.Message}"); }
+    }
+
+    private static readonly object DiskLock = new();
+
+    private static Patch FromDisk(string key)
+    {
+        try
+        {
+            string dir = DiskDir(key), mark = Path.Combine(dir, "commit.txt");
+            lock (DiskLock)
+            {
+                if (!File.Exists(mark)) return null;
+                string sha = File.ReadAllText(mark).Trim();
+                if (!ShaRx.IsMatch(sha)) return null;
+                var p = Build(key, sha, File.ReadAllBytes(Path.Combine(dir, "map.json")), name => File.ReadAllBytes(Path.Combine(dir, name)));
+                p.Raw = null;                                          // liegt schon dort
+                return p;
+            }
+        }
+        catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} {key}: kept corrections unreadable: {e.Message}"); return null; }
     }
 
     private static Patch Build(string key, string sha, byte[] json, Func<string, byte[]> file)
     {
         if (json.Length > MaxJsonBytes) throw new IOException("corrections file too large");
-        var p = new Patch { Key = key, Sha = sha, Hash = Sha256(json), Json = Encoding.UTF8.GetString(json) };
+        var p = new Patch { Key = key, Sha = sha, Hash = Sha256(json), Json = Encoding.UTF8.GetString(json), Raw = ShaRx.IsMatch(sha) ? json : null };
         using var doc = JsonDocument.Parse(p.Json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var r = doc.RootElement;
         if (r.TryGetProperty("format", out var f) && f.GetInt32() > 1) throw new IOException($"corrections format {f.GetInt32()} is newer than this Atlas");
@@ -294,9 +433,11 @@ internal static class AtlasLive
         return p;
     }
 
-    private static byte[] Get(string url, int max, bool allowMissing)
+    private static byte[] Get(string url, int max, bool allowMissing, string accept = null)
     {
-        using var res = Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        if (accept != null) req.Headers.Accept.ParseAdd(accept);
+        using var res = Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
         if (allowMissing && res.StatusCode == HttpStatusCode.NotFound) return null;
         if (!res.IsSuccessStatusCode) throw new IOException($"HTTP {(int)res.StatusCode} for {url}");
         // HttpClient.Timeout gilt mit ResponseHeadersRead nur bis zu den Kopfzeilen. Bricht die Leitung danach ein, wartete

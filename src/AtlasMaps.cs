@@ -60,6 +60,9 @@ public static class AtlasMaps
         }
     }
 
+    /// <summary>Name, ein Satz und der Name der Mod fuer die Tafel im Lobby-Kartenwaehler (Maus ueber dem Symbol).</summary>
+    public static void Describe(string key, string name, string line, string mod = "") => AtlasMapHint.Describe(key, name, line, mod);
+
     /// <summary>Schluessel der gerade gebauten Atlas-Karte, sonst null.</summary>
     public static string ActiveKey => AtlasMuseumBuilder.Active ? AtlasMuseumBuilder.D?.Key : null;
 

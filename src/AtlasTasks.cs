@@ -143,7 +143,7 @@ internal static class AtlasTasks
     private static void DiagTick()
     {
         var all = AtlasPlugin.CfgTaskTest?.Value;
-        if (string.IsNullOrEmpty(all)) return;
+        if (string.IsNullOrEmpty(all) || all.StartsWith("vcrisis:", StringComparison.Ordinal)) return;   // Krisen haben ihren eigenen Ablauf
         // Nur im Freeplay-Autotest (Opus-Audit 2026-10-02): ein in der Config stehengebliebener Wert
         // wirkte sonst in Online-Runden (Tasks setzen, Teleports, echte Sabotagen, Rollenwechsel).
         if (!AtlasMapShot.AutotestRun) return;

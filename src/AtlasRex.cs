@@ -126,8 +126,24 @@ internal static class AtlasRex
         if (station > 1 || MyInput[station] == on) return;
         MyInput[station] = on;
         if (!Active && on) return;
+        Report(station, on);
+    }
+
+    private static void Report(byte station, bool on)
+    {
+        _reportAt = Time.time + 1.5f;
         if (AmHost) HostInput(PlayerControl.LocalPlayer, station, on);
         else Send(SubInput, w => { w.Write(station); w.Write(on); });
+    }
+
+    private static float _reportAt;
+
+    /// <summary>Gehaltene Station alle 1,5 s neu melden (Hostwechsel, siehe AtlasVanillaCrisis.KeepReporting).</summary>
+    private static void KeepReporting()
+    {
+        if (!(MyInput[0] || MyInput[1]) || Time.time < _reportAt) return;
+        if (MyInput[0]) Report(0, true);
+        if (MyInput[1]) Report(1, true);
     }
 
     // ------------------------------------------------------------------ Host
@@ -322,6 +338,7 @@ internal static class AtlasRex
         FlashTick();
         if (AmHost) HostCooldownTick();
         if (!Active) { MelodyTick(dt, false); return; }
+        KeepReporting();
         if (AmHost) HostTick(dt);
         else TimeLeft = Mathf.Max(0f, TimeLeft - dt);                // zwischen zwei Zustandsmeldungen weiterzaehlen
         if (!Active) return;
@@ -472,7 +489,7 @@ internal static class AtlasRex
         float d = Fast.Dist(me, AtlasMuseumData.RexNeck);
         AtlasWeatherFx.Sfx("roar", d < 9f ? 0.95f : 0.5f);
         // Wackeln nur in der Rotunde (User 25.09.)
-        if (InRoom(me, "Rotunda")) _shakeT = 0.7f;
+        if (InRoom(me, "Rotunda") && !CalmEffects.On) _shakeT = 0.7f;
     }
 
     private static void ShakeTick(float dt)
@@ -583,7 +600,7 @@ internal static class AtlasRex
     {
         if (!Active && !_flashLive) return;                    // nach dem Ende noch ein Durchgang zum Ausblenden
         _flashLive = Active;
-        bool want = Active && !AtlasFrame.Meeting && Mathf.Repeat(AtlasFrame.Now - _flashStart, 2f) < 1f;
+        bool want = Active && !AtlasFrame.Meeting && (CalmEffects.On || Mathf.Repeat(AtlasFrame.Now - _flashStart, 2f) < 1f);
         if (!Fast.Alive(_flash))
         {
             if (!want) return;
@@ -596,7 +613,7 @@ internal static class AtlasRex
             _flash.enabled = true;
         }
         if (_flash.gameObject.activeSelf != want) _flash.gameObject.SetActive(want);
-        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, 0.373f);
+        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, CalmEffects.On ? AtlasPlugin.CalmAlarm : 0.373f);
     }
 
     // ------------------------------------------------------------------ Pfeile, Aufgabenliste

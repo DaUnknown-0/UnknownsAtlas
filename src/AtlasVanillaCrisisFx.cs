@@ -16,6 +16,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -192,7 +193,7 @@ internal static partial class AtlasVanillaCrisis
         try
         {
             var cam = Camera.main;
-            if (cam != null) cam.transform.localRotation = Fast.RotZ(deg);
+            if (cam != null) cam.transform.localRotation = Fast.RotZ(CalmEffects.On ? 0f : deg);
         }
         catch { }
     }
@@ -279,7 +280,7 @@ internal static partial class AtlasVanillaCrisis
             _fxNext0 = t + R(1.6f, 4.5f) * (1.3f - lv * 0.6f);
             _flickerUntil = t + R(0.12f, 0.35f);
         }
-        float a = t < _flickerUntil ? (Mathf.Repeat(t * 23f, 1f) < 0.55f ? 0.55f : 0.2f) * (0.6f + 0.4f * lv) : 0f;
+        float a = t < _flickerUntil && !CalmEffects.On ? (Mathf.Repeat(t * 23f, 1f) < 0.55f ? 0.55f : 0.2f) * (0.6f + 0.4f * lv) : 0f;
         dim.color = Fast.Rgba(0.02f, 0.01f, 0f, a);
         dim.gameObject.SetActive(a > 0.001f);
         FitToScreen(dim, 1.3f);
@@ -331,7 +332,7 @@ internal static partial class AtlasVanillaCrisis
         }
         Sparks(at, 16, 7f, Fast.Rgba(1f, 0.92f, 0.55f, 1f), size: 0.38f);
         for (int i = 0; i < 6; i++) Smoke(at + RDir() * 0.3f, RDir() * R(0.4f, 1.2f) + Vector2.up * 0.4f, R(1.2f, 2.2f), 0.5f, 1.8f, 0.2f, 0.75f);
-        Spawn(SoftSprite(), at, Fast.Zero2, 0.4f, size * 5f, size * 7f, Fast.Rgba(1f, 0.85f, 0.5f, 0.95f), Fast.Rgba(1f, 0.4f, 0.05f, 0f));
+        Spawn(SoftSprite(), at, Fast.Zero2, 0.4f, size * 5f, size * 7f, Fast.Rgba(1f, 0.85f, 0.5f, CalmEffects.On ? 0.3f : 0.95f), Fast.Rgba(1f, 0.4f, 0.05f, 0f));
         // Lichtblitz und Donner wie bisher, jetzt an der Einschlagstelle
         _impactUntil = Time.time + 0.35f;
         _burstAt = at - CamPos();
@@ -471,7 +472,7 @@ internal static partial class AtlasVanillaCrisis
         }
         if (t >= _fxNext0) { _fxNext0 = t + R(2.5f, 6.5f); _flickerUntil = t + R(0.2f, 0.6f); }
         // Wackelkontakt: zwei, drei kurze Aussetzer, Rest dunkler Schimmer
-        float a = t < _flickerUntil ? (Mathf.PerlinNoise(t * 30f, 1.7f) > 0.45f ? 0.92f : 0.35f) : 0f;
+        float a = t < _flickerUntil && !CalmEffects.On ? (Mathf.PerlinNoise(t * 30f, 1.7f) > 0.45f ? 0.92f : 0.35f) : 0f;
         _darkFlick.color = Fast.Rgba(0f, 0f, 0f, a);
         _darkFlick.gameObject.SetActive(a > 0.001f);
     }
@@ -496,7 +497,7 @@ internal static partial class AtlasVanillaCrisis
         var noise = ScreenQuad(ref _scrA, "Atlas_VCrisisStatic", FxSprite("fx_vc_noise.png", NoiseTile) ?? SnowSprite(0));
         if (noise.drawMode != SpriteDrawMode.Tiled) { noise.drawMode = SpriteDrawMode.Tiled; noise.size = Fast.V2(18f, 11f); }
         if (t >= _fxNext0) { _fxNext0 = t + R(2.2f, 5.5f); _flickerUntil = t + R(0.15f, 0.45f); AtlasWeatherFx.Sfx("whoosh", 0.18f); }
-        bool on = t < _flickerUntil;
+        bool on = t < _flickerUntil && !CalmEffects.On;
         noise.gameObject.SetActive(on);
         if (on)
         {
@@ -514,15 +515,19 @@ internal static partial class AtlasVanillaCrisis
     internal static Sprite MakeSprite(string key, int w, int h, float unitsWide, Func<float, float, Color> shade)
     {
         if (FxSprites.TryGetValue(key, out var have) && have != null) return have;
+        if (_paintAhead)
+        {
+            if (!Painted.ContainsKey(key)) Painted[key] = Task.Run(() => Paint(w, h, shade));
+            return null;
+        }
+        Color32[] px = null;
+        if (Painted.TryGetValue(key, out var ahead))
+        {
+            Painted.Remove(key);
+            try { px = ahead.Result; } catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} fx {key}: {e.GetBaseException().Message}"); }
+        }
+        px ??= Paint(w, h, shade);
         var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-        var px = new Color32[w * h];
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                var c = shade((x + 0.5f) / w, (y + 0.5f) / h);
-                // durchsichtige Pixel tragen die Farbe weiter (sonst dunkle Raender beim Filtern)
-                px[y * w + x] = Fast.C32((byte)(Mathf.Clamp01(c.r) * 255f), (byte)(Mathf.Clamp01(c.g) * 255f), (byte)(Mathf.Clamp01(c.b) * 255f), (byte)(Mathf.Clamp01(c.a) * 255f));
-            }
         Fast.Pixels(tex, px);
         tex.Apply(false, true);
         var s = Sprite.Create(tex, new Rect(0, 0, w, h), Fast.V2(0.5f, 0.5f), w / unitsWide, 0, SpriteMeshType.FullRect);
@@ -531,12 +536,98 @@ internal static partial class AtlasVanillaCrisis
         return s;
     }
 
+    private static Color32[] Paint(int w, int h, Func<float, float, Color> shade)
+    {
+        var px = new Color32[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                var c = shade((x + 0.5f) / w, (y + 0.5f) / h);
+                // durchsichtige Pixel tragen die Farbe weiter (sonst dunkle Raender beim Filtern)
+                px[y * w + x] = Fast.C32((byte)(Mathf.Clamp01(c.r) * 255f), (byte)(Mathf.Clamp01(c.g) * 255f), (byte)(Mathf.Clamp01(c.b) * 255f), (byte)(Mathf.Clamp01(c.a) * 255f));
+            }
+        return px;
+    }
+
+    // ---- Vorarbeit: die Bilder der erlaubten Krisen rechnet ein Hintergrund-Thread schon beim Rundenstart. Sonst stand
+    // das Spiel beim ersten Ausbruch, waehrend Lava, Rauch und Raender Punkt fuer Punkt entstanden. Die Malfunktionen
+    // unten rufen deshalb nichts aus der Engine (Fast.Rgba, Fast.Noise und Mix statt new Color, PerlinNoise, Color.Lerp).
+    private static readonly Dictionary<string, Task<Color32[]>> Painted = new();
+    private static readonly Queue<Action> PrepareSteps = new();
+    private static bool _paintAhead;
+    private static int _preparedFor;
+    private static float _prepareAt;
+
+    /// <summary>Sobald feststeht, welche Krisen in dieser Runde vorkommen koennen (Bitmaske wie SubAllow).</summary>
+    private static void PrepareFx(ushort allowed)
+    {
+        int want = allowed | MapId() << 16;
+        if (want == _preparedFor) return;
+        _preparedFor = want;
+        PrepareSteps.Clear();
+        _prepareAt = Time.time + 1f;
+        try
+        {
+            _paintAhead = true;
+            foreach (var d in Defs)
+            {
+                if ((allowed & (1 << d.Id)) == 0 || !OnMap(d)) continue;
+                AtlasSfx.Warm(d.StartSfx);
+                if (d.Fx is "engine" or "meteor" or "lava" or "turbulence") for (int i = 0; i < 3; i++) SmokeSprite(i);
+                if (d.Fx is not "blizzard" and not "comms") SoftSprite();
+                if (d.Fx is not "lava" and not "turbulence") StreakSprite();
+                switch (d.Fx)
+                {
+                    case "engine": AtlasSfx.Warm("pop"); break;
+                    case "meteor":
+                        RockSprite(); ScorchSprite(0); ScorchSprite(1);
+                        PrepareSteps.Enqueue(() => FxSprite("fx_vc_meteor_flash.png", BurstSize));
+                        break;
+                    case "blizzard":
+                        VignetteSprite();
+                        PrepareSteps.Enqueue(() => FxSprite("fx_vc_snow_far.png", SnowFarTile, true));
+                        PrepareSteps.Enqueue(() => FxSprite("fx_vc_snow_near.png", SnowNearTile, true));
+                        break;
+                    case "lava":
+                        LavaSprite(0); LavaSprite(1);
+                        for (int i = 0; i < 3; i++) CrackSprite(i);
+                        PrepareSteps.Enqueue(() => FxSprite("fx_vc_heat.png", HeatTile));
+                        break;
+                    case "turbulence": RockSprite(); AtlasSfx.Warm("creak"); break;
+                    case "comms":
+                        BandSprite(); AtlasSfx.Warm("whoosh");
+                        PrepareSteps.Enqueue(() => FxSprite("fx_vc_noise.png", NoiseTile));
+                        break;
+                }
+            }
+        }
+        catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} fx prepare: {e.Message}"); }
+        finally { _paintAhead = false; }
+        if (Painted.Count + PrepareSteps.Count > 0)
+            AtlasPlugin.Logger.LogInfo($"{LogPrefix} fx: {Painted.Count} picture(s) in the background, {PrepareSteps.Count} file(s) one by one");
+    }
+
+    /// <summary>Die Bilddateien gehen nur im Hauptthread: eine je halbe Sekunde ab dem Rundenstart.</summary>
+    private static void PrepareTick()
+    {
+        if (PrepareSteps.Count == 0 || Time.time < _prepareAt) return;
+        _prepareAt = Time.time + 0.5f;
+        try { PrepareSteps.Dequeue()(); } catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} fx prepare: {e.Message}"); }
+    }
+
+    /// <summary>Wie Color.Lerp, ohne Weg in die Engine.</summary>
+    private static Color Mix(Color a, Color b, float k)
+    {
+        k = Mathf.Clamp01(k);
+        return Fast.Rgba(a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k, a.a + (b.a - a.a) * k);
+    }
+
     internal static float Smooth(float e0, float e1, float x) { float k = Mathf.Clamp01((x - e0) / (e1 - e0)); return k * k * (3f - 2f * k); }
 
     internal static float Fbm(float x, float y, int oct = 4)
     {
         float v = 0f, amp = 0.5f, f = 1f;
-        for (int i = 0; i < oct; i++) { v += amp * Mathf.PerlinNoise(x * f, y * f); f *= 2.03f; amp *= 0.5f; }
+        for (int i = 0; i < oct; i++) { v += amp * Fast.Noise(x * f, y * f); f *= 2.03f; amp *= 0.5f; }
         return v / (1f - Mathf.Pow(0.5f, oct));
     }
 
@@ -545,7 +636,7 @@ internal static partial class AtlasVanillaCrisis
     {
         float r = Mathf.Sqrt((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f)) * 2f;
         float a = Mathf.Pow(Mathf.Clamp01(1f - r), 1.8f);
-        return new Color(1f, 1f, 1f, a);
+        return Fast.Rgba(1f, 1f, 1f, a);
     });
 
     /// <summary>Rauchwolke mit Ballen, weiss (Farbe ueber die Toenung).</summary>
@@ -555,7 +646,7 @@ internal static partial class AtlasVanillaCrisis
         float n = Fbm(u * 3.2f + variant * 7.1f, v * 3.2f + variant * 3.3f);
         float a = Smooth(1f, 0.35f, r + (n - 0.5f) * 0.6f) * (0.65f + 0.35f * n);
         float shade = 0.8f + 0.2f * n;
-        return new Color(shade, shade, shade, a);
+        return Fast.Rgba(shade, shade, shade, a);
     });
 
     /// <summary>Strich mit hellem Kopf rechts und auslaufendem Schweif (Funken, Schneeschlieren).</summary>
@@ -564,7 +655,7 @@ internal static partial class AtlasVanillaCrisis
         float half = 0.08f + 0.42f * Mathf.Pow(u, 2f);
         float across = Mathf.Abs(v - 0.5f) / Mathf.Max(0.01f, half);
         float a = Mathf.Pow(u, 1.6f) * Smooth(1f, 0.2f, across) * Smooth(1f, 0.9f, u);
-        return new Color(1f, 1f, 1f, a);
+        return Fast.Rgba(1f, 1f, 1f, a);
     });
 
     /// <summary>Gesteinsbrocken mit gluehendem Rand (Meteor, Deckenbrocken).</summary>
@@ -572,17 +663,17 @@ internal static partial class AtlasVanillaCrisis
     {
         float dx = u - 0.5f, dy = v - 0.5f, r = Mathf.Sqrt(dx * dx + dy * dy) * 2f;
         float ang = Mathf.Atan2(dy, dx);
-        float edge = 0.72f + 0.12f * Mathf.PerlinNoise(Mathf.Cos(ang) * 1.6f + 3f, Mathf.Sin(ang) * 1.6f + 3f) * 2f - 0.12f;
+        float edge = 0.72f + 0.12f * Fast.Noise(Mathf.Cos(ang) * 1.6f + 3f, Mathf.Sin(ang) * 1.6f + 3f) * 2f - 0.12f;
         float n = Fbm(u * 6f, v * 6f, 3);
         if (r < edge)
         {
             float lit = Mathf.Clamp01(0.45f + (dx + dy) * 0.9f) * (0.6f + 0.5f * n);
             float rim = Smooth(edge - 0.18f, edge, r);
-            var rock = new Color(0.28f + 0.25f * lit, 0.22f + 0.18f * lit, 0.2f + 0.14f * lit, 1f);
-            return Color.Lerp(rock, new Color(1f, 0.55f, 0.15f, 1f), rim * 0.7f);
+            var rock = Fast.Rgba(0.28f + 0.25f * lit, 0.22f + 0.18f * lit, 0.2f + 0.14f * lit, 1f);
+            return Mix(rock, Fast.Rgba(1f, 0.55f, 0.15f, 1f), rim * 0.7f);
         }
         float g = Smooth(1f, edge, r);
-        return new Color(1f, 0.5f, 0.1f, g * 0.8f);
+        return Fast.Rgba(1f, 0.5f, 0.1f, g * 0.8f);
     });
 
     /// <summary>Brandkrater: verkohlter Fleck mit gluehenden Rissen.</summary>
@@ -593,8 +684,8 @@ internal static partial class AtlasVanillaCrisis
         float body = Smooth(1f, 0.55f, r + (n - 0.5f) * 0.5f);
         float ridge = Mathf.Abs(Fbm(u * 7f + variant * 2f, v * 7f, 3) - 0.5f);
         float crack = Smooth(0.035f, 0.0f, ridge) * Smooth(0.75f, 0.2f, r);
-        var c = new Color(0.07f, 0.05f, 0.045f, body * 0.88f);
-        c = Color.Lerp(c, new Color(1f, 0.5f + 0.3f * Smooth(0.5f, 0f, r), 0.1f, Mathf.Max(c.a, crack)), crack);
+        var c = Fast.Rgba(0.07f, 0.05f, 0.045f, body * 0.88f);
+        c = Mix(c, Fast.Rgba(1f, 0.5f + 0.3f * Smooth(0.5f, 0f, r), 0.1f, Mathf.Max(c.a, crack)), crack);
         return c;
     });
 
@@ -608,8 +699,8 @@ internal static partial class AtlasVanillaCrisis
         float crust = Smooth(0.6f, 0.9f, rr);
         float cells = Mathf.Abs(Fbm(u * 9f + variant, v * 9f, 3) - 0.5f);
         float hot = Smooth(0.12f, 0.02f, cells);
-        var core = Color.Lerp(new Color(1f, 0.42f, 0.05f, 1f), new Color(1f, 0.92f, 0.45f, 1f), hot);
-        var c = Color.Lerp(core, new Color(0.25f, 0.06f, 0.03f, 1f), crust * 0.85f);
+        var core = Mix(Fast.Rgba(1f, 0.42f, 0.05f, 1f), Fast.Rgba(1f, 0.92f, 0.45f, 1f), hot);
+        var c = Mix(core, Fast.Rgba(0.25f, 0.06f, 0.03f, 1f), crust * 0.85f);
         c.a = body;
         return c;
     });
@@ -646,8 +737,8 @@ internal static partial class AtlasVanillaCrisis
             int x = Mathf.Clamp((int)(u * N), 0, N - 1), y = Mathf.Clamp((int)(v * N), 0, N - 1);
             float d = dist[y * N + x];
             float line = Smooth(1.8f, 0.4f, d), halo = Smooth(6f, 1.5f, d);
-            var c = new Color(0.08f, 0.04f, 0.03f, halo * 0.75f);
-            return Color.Lerp(c, new Color(1f, 0.75f, 0.25f, 1f), line);
+            var c = Fast.Rgba(0.08f, 0.04f, 0.03f, halo * 0.75f);
+            return Mix(c, Fast.Rgba(1f, 0.75f, 0.25f, 1f), line);
         });
     }
 
@@ -658,7 +749,7 @@ internal static partial class AtlasVanillaCrisis
         float r = Mathf.Sqrt(dx * dx * 0.8f + dy * dy * 1.1f);
         float n = Fbm(u * 14f, v * 8f, 4);
         float a = Smooth(0.72f, 1.25f, r + (n - 0.5f) * 0.35f);
-        return new Color(1f, 1f, 1f, a * (0.75f + 0.25f * n));
+        return Fast.Rgba(1f, 1f, 1f, a * (0.75f + 0.25f * n));
     });
 
     /// <summary>Waagerechtes Stoerband fuer das Funkchaos.</summary>
@@ -666,8 +757,8 @@ internal static partial class AtlasVanillaCrisis
     {
         float d = Mathf.Abs(v - 0.5f) * 2f;
         float lines = 0.6f + 0.4f * Mathf.Sin(v * 64f * Mathf.PI * 0.5f);
-        return new Color(1f, 1f, 1f, Smooth(1f, 0f, d) * lines);
+        return Fast.Rgba(1f, 1f, 1f, Smooth(1f, 0f, d) * lines);
     });
 
-    internal static Sprite SolidSprite() => MakeSprite("solid", 4, 4, 1f, (u, v) => Color.white);
+    internal static Sprite SolidSprite() => MakeSprite("solid", 4, 4, 1f, (u, v) => Fast.White);
 }

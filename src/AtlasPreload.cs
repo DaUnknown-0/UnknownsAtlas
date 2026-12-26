@@ -124,6 +124,9 @@ internal static class AtlasPreload
         foreach (int i in floor) Work.Add(new Item { Res = AtlasAssets.FloorRes(def, i), Asm = asm, Finish = () => AtlasAssets.MapFloorTile(def, i) });
         foreach (int k in props) Work.Add(new Item { Res = AtlasAssets.PropsRes(def, k), Asm = asm, Finish = () => AtlasAssets.MapPropsTexture(def, k) });
         foreach (int k in consoles) Work.Add(new Item { Res = AtlasAssets.ConsolesRes(def, k), Asm = asm, Finish = () => AtlasAssets.MapConsolesTexture(def, k) });
+        foreach (var s in def.Scroll)                            // Landschaft des Zuges
+            if (AtlasAssets.MapFileExists(def, s.File))
+                Work.Add(new Item { Res = AtlasAssets.ResName(def, s.File), Asm = asm, Finish = () => AtlasAssets.MapFileTexture(def, s.File) });
         _total = Work.Count;
         _mainMs = 0;
         _startedAt = Time.time;

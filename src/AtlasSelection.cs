@@ -125,6 +125,7 @@ internal static class AtlasSelection
         {
             int forced = IndexOfKey(force);
             if (forced > 0) idx = forced;
+            else if (force.StartsWith("vanilla:", StringComparison.OrdinalIgnoreCase)) idx = 0;
         }
         if (idx == 0) return null;
         if (_cachedIndex != idx)
@@ -282,6 +283,7 @@ internal static class AtlasSelection
     [HarmonyPatch(typeof(LobbyViewSettingsPane), nameof(LobbyViewSettingsPane.DrawNormalTab))]
     internal static void LobbyViewSettingsPane_DrawNormalTab_Postfix(LobbyViewSettingsPane __instance)
     {
+        _pane = __instance;
         if (_current == 0 || __instance == null) return;
         try
         {
@@ -298,7 +300,20 @@ internal static class AtlasSelection
     // (kleine Il2Cpp-Methoden werden in den Aufrufer eingebaut). Deshalb gleicht die Lobby den
     // sichtbaren Zustand zweimal pro Sekunde selbst ab, bei allen Spielern.
     private static float _visualNext;
+    // Kartenwaehler und Uebersicht melden sich beim Aufbau selbst (AddHints, DrawNormalTab), statt zweimal je Sekunde in
+    // der ganzen Szene gesucht zu werden. Der Rundgang durch alle Bilder laeuft nur nach einer Aenderung und alle 5 s.
+    private static GameOptionsMapPicker _picker;
+    private static LobbyViewSettingsPane _pane;
+    private static int _scanState = -1;
+    private static float _scanAt;
     private static readonly HashSet<IntPtr> OwnLogos = new();     // Zeiger: die Logos sind gecacht und leben die ganze Sitzung
+
+    /// <summary>Logo einer angemeldeten Karte (Name als Bild), null ohne eigenes Logo.</summary>
+    internal static Sprite LogoOf(string key, float width)
+    {
+        var e = Maps.Find(m => string.Equals(m.Key, key, StringComparison.OrdinalIgnoreCase));
+        return e == null || string.IsNullOrEmpty(e.Button) ? null : AtlasAssets.ButtonSprite(e.Button, width, e.Asm, e.Ns);
+    }
 
     private static Sprite Logo(float width)
     {
@@ -388,8 +403,11 @@ internal static class AtlasSelection
                     var logo = Logo(banner.sprite.bounds.size.x);
                     if (logo != null) banner.sprite = logo;
                 }
-                var picker = Object.FindObjectOfType<GameOptionsMapPicker>();
-                if (picker != null && picker.isActiveAndEnabled)
+                var picker = Fast.Alive(_picker) ? _picker : null;
+                bool picking = picker != null && picker.isActiveAndEnabled;
+                var pane = Fast.Alive(_pane) ? _pane : null;
+                bool viewing = pane != null && pane.isActiveAndEnabled;
+                if (picking)
                 {
                     var head = picker.MapName;
                     if (head != null && head.sprite != null && !OwnLogos.Contains(head.sprite.Pointer))
@@ -404,7 +422,10 @@ internal static class AtlasSelection
                 }
                 // jedes weitere Bild mit dem Skeld-Schriftzug (Infofeld "Room Settings" u. a.)
                 Sprite skeldName = null;
-                if (g != null && g.AllMapIcons != null)
+                int state = _current * 4 + (picking ? 1 : 0) + (viewing ? 2 : 0);
+                bool scan = state != _scanState || Time.time >= _scanAt;
+                if (scan) { _scanState = state; _scanAt = Time.time + 5f; }
+                if (scan && g != null && g.AllMapIcons != null)
                     foreach (var m in g.AllMapIcons) if (m != null && m.Name == MapNames.Skeld) skeldName = m.NameImage;
                 if (skeldName != null)
                 {
@@ -423,8 +444,7 @@ internal static class AtlasSelection
                     if (g.LobbyInfoPane != null) Scan(g.LobbyInfoPane.gameObject);
                     if (picker != null) Scan(picker.gameObject);
                 }
-                var pane = Object.FindObjectOfType<LobbyViewSettingsPane>();
-                if (pane != null && pane.isActiveAndEnabled) LobbyViewSettingsPane_DrawNormalTab_Postfix(pane);
+                if (viewing) LobbyViewSettingsPane_DrawNormalTab_Postfix(pane);
             }
             else if (banner != null && banner.sprite != null && OwnLogos.Contains(banner.sprite.Pointer) && g != null)
             {
@@ -629,9 +649,33 @@ internal static class AtlasSelection
             LobbyAtlasButtons.Add(pb);
         }
         FitLobbyRow(picker, step);
+        AddHints(picker, buttons);
         MarkLobby(_current);
         if (_current > 0) ShowAtlasInPicker(picker, _current);
         AtlasPlugin.Logger.LogInfo($"{LogPrefix} lobby picker: {Maps.Count} map buttons added (step {step:F2})");
+    }
+
+    /// <summary>Name und ein Satz beim Darueberfahren (AtlasMapHint), fuer die eigenen und die Vanilla-Knoepfe.</summary>
+    private static void AddHints(GameOptionsMapPicker picker, MapSelectButton[] vanilla)
+    {
+        try
+        {
+            _picker = picker;
+            AtlasMapHint.Begin(picker);
+            foreach (var b in vanilla)
+            {
+                if (b == null || b.MapIcon == null || b.MapIcon.sprite == null) continue;
+                foreach (var m in picker.AllMapIcons)
+                    if (m != null && m.MapIcon != null && m.MapIcon == b.MapIcon.sprite) { AtlasMapHint.AddVanilla(b.Button, m.Name); break; }
+            }
+            for (int i = 0; i < LobbyAtlasButtons.Count; i++)
+            {
+                string key = LobbyAtlasButtons[i].name.Substring("Atlas_".Length);
+                var e = Maps.Find(m => m.Key == key);
+                AtlasMapHint.AddMap(LobbyAtlasButtons[i], key, e?.Label ?? key);
+            }
+        }
+        catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} map hints: {e.Message}"); }
     }
 
     // Mit Submerged stehen 9 Symbole in der Reihe; Forest und Carnival lagen rechts ausserhalb des
@@ -856,9 +900,16 @@ internal static class AtlasLobbyShot
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(MainMenuManager), "LateUpdate")]
-    internal static void MainMenuManager_LateUpdate_Postfix()
+    internal static void MainMenuManager_LateUpdate_Postfix(MainMenuManager __instance)
     {
-        if (AtlasPlugin.CfgLobbyShot is not { Value: true } || _phase != 0) return;
+        if (AtlasPlugin.CfgLobbyShot is not { Value: true }) return;
+        if (_phase is > 0 and < 8 && Time.time > _t + 25f)
+        {
+            AtlasPlugin.Logger.LogWarning("[Atlas/Select] lobby shot: the lobby did not open, going on without photos");
+            _phase = 8;
+            AtlasAutoFreeplay.Postfix(__instance);
+        }
+        if (_phase != 0) return;
         if (_t < 0f) _t = Time.time + 10f;
         if (Time.time < _t) return;
         _phase = 1;
@@ -866,6 +917,8 @@ internal static class AtlasLobbyShot
         {
             var host = Object.FindObjectOfType<HostLocalGameButton>(true);
             if (host == null) { AtlasPlugin.Logger.LogWarning("[Atlas/Select] lobby shot: no HostLocalGameButton"); return; }
+            for (var up = host.transform; up != null; up = up.parent) if (!up.gameObject.activeSelf) up.gameObject.SetActive(true);   // sonst startet dort keine Coroutine
+            AtlasAutoFreeplay.MoveTestPort();
             host.NetworkMode = NetworkModes.LocalGame;
             host.OnClick();
             AtlasPlugin.Logger.LogInfo("[Atlas/Select] lobby shot: hosting a local lobby");
@@ -877,9 +930,9 @@ internal static class AtlasLobbyShot
     // Methode zusammengelegt (il2cpp-Dedup, Pruefung 24.09.), ein Detour traefe beide.
     [HarmonyPostfix]
     [HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
-    internal static void HudManager_Update_LobbyShot_Postfix()
+    internal static void HudManager_Update_LobbyShot_Postfix(HudManager __instance)
     {
-        if (AtlasPlugin.CfgLobbyShot is not { Value: true } || _phase < 1 || _phase >= 6) return;
+        if (AtlasPlugin.CfgLobbyShot is not { Value: true } || _phase < 1 || _phase >= 8) return;
         if (LobbyBehaviour.Instance == null) return;
         try
         {
@@ -912,12 +965,34 @@ internal static class AtlasLobbyShot
                 case 5:
                     if (Time.time < _t) return;
                     Shot("park");
+                    AtlasMapHint.Show(AtlasMapHint.Count - 1);          // Tafel am rechten Rand, dann bei der ersten eigenen Karte
+                    _t = Time.time + 1f; _phase = 6;
+                    break;
+                case 6:
+                    if (Time.time < _t) return;
+                    Shot("hint_last");
+                    AtlasMapHint.Show(AtlasMapHint.Count / 2);
+                    _t = Time.time + 1f; _phase = 7;
+                    break;
+                case 7:
+                    if (Time.time < _t) return;
+                    Shot("hint_mid");
                     AtlasPlugin.Logger.LogInfo("[Atlas/Select] lobby shot done");
-                    _phase = 6;
+                    _phase = 8;
+                    // Autotest mit Karte: zurueck ins Hauptmenue, dort startet AtlasAutoFreeplay
+                    if (AtlasAutoFreeplay.Wanted) BepInEx.Unity.IL2CPP.Utils.MonoBehaviourExtensions.StartCoroutine(__instance, Leave());
                     break;
             }
         }
-        catch (Exception e) { AtlasPlugin.Logger.LogError($"[Atlas/Select] lobby shot failed: {e}"); _phase = 6; }
+        catch (Exception e) { AtlasPlugin.Logger.LogError($"[Atlas/Select] lobby shot failed: {e}"); _phase = 8; }
+    }
+
+    internal static bool Done => AtlasPlugin.CfgLobbyShot is not { Value: true } || _phase >= 8;
+
+    private static System.Collections.IEnumerator Leave()
+    {
+        yield return new WaitForSeconds(1.5f);                      // das letzte Foto wird erst am Bildende geschrieben
+        AmongUsClient.Instance.ExitGame(DisconnectReasons.ExitGame);
     }
 
     private static void Shot(string tag)

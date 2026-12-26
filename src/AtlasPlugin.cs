@@ -26,7 +26,7 @@ public class AtlasPlugin : BasePlugin
 {
     public const string Id = "com.daunknown0.atlas";
     public const string PluginName = "Unknown's Atlas";
-    public const string VersionString = "1.2.1.10";
+    public const string VersionString = "1.3.0";
     public static readonly System.Version Version = System.Version.Parse(VersionString);
 
     public static BepInEx.Logging.ManualLogSource Logger = null!;
@@ -58,6 +58,9 @@ public class AtlasPlugin : BasePlugin
 
     /// <summary>Die Karte fuer die naechste Skeld-Runde (Auswahl im Freeplay-/Lobby-Menue).</summary>
     internal static AtlasMapDef SelectedMap() => AtlasSelection.Selected();
+
+    /// <summary>Deckkraft des roten Alarms mit "Reduce Flashes and Shaking": dauerhaft und schwach statt blinkend.</summary>
+    internal const float CalmAlarm = 0.15f;
 
     public override void Load()
     {
@@ -94,6 +97,10 @@ public class AtlasPlugin : BasePlugin
         AtlasCinematic.Bind(Config);
         AtlasAmberhiveSound.Bind(Config); // Amberhive sound: lokale Client-Einstellungen
         AtlasCinematic.RegisterBuiltIn();
+        // Alarm-Rot bei ruhiger Darstellung: steht still statt zu blinken (CalmAlarm)
+        CalmEffects.Register(Config.Bind("Accessibility", "ReduceFlashes", false,
+            "Damp all screen flashes and switch camera shaking and tilting off (sabotage alarms, lightning, meteors, turbulence, fireworks). " +
+            "One switch for all of these mods. Only affects you."));
         CfgAssetSource = Config.Bind("Assets", "Download source", "",
             "Where the map images are downloaded from. Empty = the UnknownsAtlas-Assets repository at the tag of " +
             "this build. Only that repository or a local test server (http://127.0.0.1:...) is accepted.");
@@ -173,6 +180,7 @@ public class AtlasPlugin : BasePlugin
         catch (System.Exception e) { Logger.LogError($"[Atlas] AtlasMinigame registration failed: {e}"); }
 
         AtlasLive.Init(Config);
+        AtlasAutoFreeplay.ReadChain();
         Harmony.PatchAll(typeof(AtlasPlugin).Assembly);
         Logger.LogInfo("[Atlas] Patches applied (map build, map selection, diagnostics)");
         AtlasMuseumBuilder.PatchTaskNames(Harmony);

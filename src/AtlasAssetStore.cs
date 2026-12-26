@@ -28,7 +28,6 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace UnknownsAtlas;
 
@@ -38,7 +37,6 @@ internal static class AtlasAssetStore
     private const string ResPrefix0 = "UnknownsAtlas.";
     internal const string DefaultSourceBase = "https://raw.githubusercontent.com/DaUnknown-0/UnknownsAtlas-Assets/";
     private const int Parallel = 4;
-    private const float StallSeconds = 45f;
     private const int MaxTries = 4;
     private static readonly float[] Backoff = { 0f, 10f, 30f, 60f };          // Wartezeit vor Versuch 1..4 (s)
 
@@ -56,6 +54,9 @@ internal static class AtlasAssetStore
         public long OkTicks;
         public int Tries;
         public float RetryAt;
+        public long Got;                                                      // Bytes des laufenden Versuchs
+        public bool Wanted;                                                   // in dieser Sitzung zu laden (fuer die Anzeige)
+        public bool Film => Name.EndsWith(".cine", StringComparison.OrdinalIgnoreCase);   // Vorspann, je 62 MB: laedt zuletzt
     }
 
     private static readonly Dictionary<string, Entry> ByName =
@@ -228,7 +229,7 @@ internal static class AtlasAssetStore
             else
             {
                 Log($"{why}: {Total - bad.Count}/{Total} verified, {bad.Count} missing or changed ({ms} ms), loading from {Source}");
-                lock (Queue) foreach (var n in bad) if (!Queue.Contains(n)) Queue.Add(n);
+                lock (Queue) foreach (var n in bad) if (!Queue.Contains(n)) { ByName[n].Wanted = true; Queue.Add(n); }
             }
         });
     }
@@ -333,6 +334,7 @@ internal static class AtlasAssetStore
     {
         if (_host is null) return;
         AtlasMuseumBuilder.TryLateFill();
+        Board();
         if (Dirty.IsEmpty && Queue.Count == 0) return;                // Normalfall: nichts zu pruefen, nichts zu laden
         if (!Dirty.IsEmpty)
         {
@@ -343,7 +345,7 @@ internal static class AtlasAssetStore
                 Task.Run(() => batch.Where(n => !Check(n)).ToList()).ContinueWith(t =>
                 {
                     if (t.IsFaulted) return;
-                    foreach (var n in t.Result) lock (Queue) if (!Queue.Contains(n)) Queue.Add(n);
+                    foreach (var n in t.Result) lock (Queue) if (!Queue.Contains(n)) { ByName[n].Wanted = true; Queue.Add(n); }
                 });
         }
         if (_active >= Parallel) return;
@@ -352,13 +354,14 @@ internal static class AtlasAssetStore
             // die gewaehlte (oder erzwungene) Karte zuerst
             string prefer = AtlasPlugin.CfgForceMap?.Value;
             if (string.IsNullOrEmpty(prefer)) prefer = AtlasSelection.CurrentKey;
-            if (!string.IsNullOrEmpty(prefer) && Queue.Count > 1 && !Queue[0].StartsWith(prefer + "_", StringComparison.OrdinalIgnoreCase))
+            if (Queue.Count > 1)
             {
-                var first = Queue.Where(n => n.StartsWith(prefer + "_", StringComparison.OrdinalIgnoreCase)).ToList();
-                if (first.Count > 0)
+                int first = Rank(Queue[0], prefer);
+                if (first > 0 && Queue.Any(n => Rank(n, prefer) < first))
                 {
-                    Queue.RemoveAll(n => first.Contains(n));
-                    Queue.InsertRange(0, first);
+                    var sorted = Queue.OrderBy(n => Rank(n, prefer)).ToList();
+                    Queue.Clear();
+                    Queue.AddRange(sorted);
                 }
             }
             int scanned = 0;
@@ -376,42 +379,35 @@ internal static class AtlasAssetStore
         }
     }
 
+    /// <summary>Reihenfolge: Bilder und Klaenge der gewaehlten Karte, ihr Vorspann, alles andere, die uebrigen Vorspanne.</summary>
+    private static int Rank(string name, string map)
+    {
+        bool film = ByName[name].Film;
+        bool chosen = !string.IsNullOrEmpty(map) && name.StartsWith(map, StringComparison.OrdinalIgnoreCase) && name.Length > map.Length && name[map.Length] == '_';
+        return chosen ? (film ? 1 : 0) : film ? 3 : 2;
+    }
+
     private static int _loadedThisRun;
 
     private static IEnumerator Fetch(Entry e)
     {
-        var www = new UnityWebRequest();
-        www.SetMethod(UnityWebRequest.UnityWebRequestMethod.Get);
-        www.SetUrl(Source + Uri.EscapeDataString(e.Name));
-        www.SetRequestHeader("User-Agent", $"UnknownsAtlas/{AtlasPlugin.Version}");
-        www.downloadHandler = new DownloadHandlerBuffer();
-        // No fixed deadline: a 60 MB film takes longer than a minute or two on a slow line. Only a standstill ends the request.
-        www.timeout = 3600;
-        var op = www.SendWebRequest();
-        float movedAt = Time.realtimeSinceStartup;
-        ulong got = 0;
-        bool stalled = false;
-        while (!op.isDone && !stalled)
-        {
-            float now = Time.realtimeSinceStartup;
-            ulong n = www.downloadedBytes;
-            if (n != got) { got = n; movedAt = now; }
-            else stalled = now - movedAt > StallSeconds;
-            yield return null;
-        }
-        byte[] data = null;
-        string error = stalled ? $"no data for {StallSeconds:0} s after {got / 1024} KB" : null;
-        if (stalled) { }
-        else if (www.isNetworkError || www.isHttpError) error = $"HTTP {www.responseCode} {www.error}";
-        else data = www.downloadHandler.data;
-        www.downloadHandler.Dispose();
-        www.Dispose();
+        // Straight to disk and checked on the way (FileDownload): a 60 MB film used to lie in memory up to three times and
+        // was copied on the main thread. No fixed deadline there, only a standstill ends a download.
+        Interlocked.Exchange(ref e.Got, 0);
+        var load = Task.Run(() => FileDownload.ToFile(Source + Uri.EscapeDataString(e.Name), PathOf(e.Name), e.Size, e.Sha256,
+            $"UnknownsAtlas/{AtlasPlugin.Version}", n => Interlocked.Exchange(ref e.Got, n), CancellationToken.None));
+        while (!load.IsCompleted) yield return null;
+        string error = load.IsFaulted ? load.Exception?.GetBaseException().Message : load.Result;
         if (error == null)
         {
-            var write = Task.Run(() => Store(e, data));
-            while (!write.IsCompleted) yield return null;
-            error = write.IsFaulted ? write.Exception?.GetBaseException().Message : write.Result;
+            try
+            {
+                var fi = new FileInfo(PathOf(e.Name));
+                SetOk(e, fi.Length, fi.LastWriteTimeUtc.Ticks);
+            }
+            catch (Exception x) { error = x.Message; }
         }
+        else Interlocked.Exchange(ref e.Got, 0);
         _active--;
         if (error == null)
         {
@@ -451,20 +447,35 @@ internal static class AtlasAssetStore
     private static int _failStreak;
     private static bool _failWarned, _summaryLogged;
 
-    /// <summary>Hintergrund: Groesse und SHA-256 gegen den Katalog, daneben schreiben, dann an den Platz schieben.</summary>
-    private static string Store(Entry e, byte[] data)
+    // ------------------------------------------------------------------ Stand fuer die gemeinsame Download-Zeile
+
+    private static bool _boardOn;
+    private static float _boardAt;
+
+    /// <summary>Zweimal je Sekunde: wie viele Bytes von dem, was diese Sitzung laden muss, schon da sind.</summary>
+    private static void Board()
     {
-        if (data == null || data.Length != e.Size) return $"size {data?.Length ?? 0} instead of {e.Size}";
-        string hash;
-        using (var sha = SHA256.Create()) hash = Convert.ToHexString(sha.ComputeHash(data)).ToLowerInvariant();
-        if (hash != e.Sha256) return "checksum does not match";
-        Directory.CreateDirectory(Folder);
-        string path = PathOf(e.Name), tmp = path + ".part";
-        File.WriteAllBytes(tmp, data);
-        File.Move(tmp, path, overwrite: true);                        // in einem Schritt: ein Abbruch laesst die alte Datei stehen
-        var fi = new FileInfo(path);
-        SetOk(e, fi.Length, fi.LastWriteTimeUtc.Ticks);
-        return null;
+        if (_active == 0 && Queue.Count == 0)
+        {
+            if (!_boardOn) return;
+            _boardOn = false;
+            foreach (var e in ByName.Values) e.Wanted = false;
+            DownloadBoard.Done("Unknown's Atlas");
+            return;
+        }
+        float now = Time.realtimeSinceStartup;
+        if (now < _boardAt) return;
+        _boardAt = now + 0.5f;
+        _boardOn = true;
+        long done = 0, total = 0;
+        foreach (var e in ByName.Values)
+        {
+            if (!e.Wanted || e.Film) continue;                                 // Vorspanne laden still nach, darauf wartet niemand
+            total += e.Size;
+            done += e.OkLength > 0 ? e.Size : Math.Min(e.Size, Interlocked.Read(ref e.Got));
+        }
+        if (done < total) DownloadBoard.Report("Unknown's Atlas", done, total);
+        else DownloadBoard.Done("Unknown's Atlas");
     }
 
     private static string _shown;

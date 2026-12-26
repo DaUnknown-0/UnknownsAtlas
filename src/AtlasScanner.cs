@@ -185,7 +185,7 @@ internal static class AtlasScanner
         if (!power) { c = Fast.Rgba(0.1f, 0.1f, 0.12f, 0.35f); _redUntil = _greenUntil = 0f; }
         else if (now < _redUntil)
         {
-            bool on = Mathf.Repeat(now * 6f, 1f) < 0.55f;
+            bool on = CalmEffects.On || Mathf.Repeat(now * 6f, 1f) < 0.55f;
             c = on ? Fast.Rgba(1f, 0.12f, 0.1f, 0.95f) : Fast.Rgba(0.45f, 0.05f, 0.05f, 0.6f);
             if (now >= _nextBeep && Visible()) { AtlasWeatherFx.Sfx("zap", 0.3f); _nextBeep = now + 0.5f; }
         }
@@ -211,7 +211,7 @@ internal static class AtlasScanner
             _greenUntil = now + GreenTime;
             if (Visible()) AtlasWeatherFx.Sfx("ding", 0.12f);
         }
-        AtlasPlugin.Logger.LogInfo($"{LogPrefix} scan {pc.PlayerId}: {LastResult}");
+        RoundLog.Info(AtlasPlugin.Logger, $"{LogPrefix} scan {pc.PlayerId}: {LastResult}");   // geheim bis zum Rundenende
     }
 
     /// <summary>Bogen in der Sicht des lokalen Spielers (gleiche Regel wie die Laserschranken)?</summary>

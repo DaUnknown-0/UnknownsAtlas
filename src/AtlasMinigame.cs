@@ -680,7 +680,7 @@ internal sealed class AtlasTaskUi
             if (AtlasMapShot.AutotestRun) AtlasPlugin.Logger.LogInfo($"[Atlas/Task] ui {_kind}: wrong input #{errors}");
             // Brummen auch, wenn der Fehler das Minispiel schliesst (Probe verworfen); Wackeln nur bei laufender Eingabe
             if (!done) Play("err", 0.55f);
-            if (!ended && !done) _shakeT = ShakeSecs;
+            if (!ended && !done && !CalmEffects.On) _shakeT = ShakeSecs;
         }
         var off = Fast.Zero3;
         if (_shakeT > 0f && !ended)
