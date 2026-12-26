@@ -97,13 +97,6 @@ internal static class DuoFeatures
                 // plain text: the colour tags would only hide what the check looks for
                 r = System.Text.RegularExpressions.Regex.Replace(r, "<[^>]*>", "").Replace("\n", " | ");
                 break;
-            case "smoke":
-                // after LateUpdate (where the mask writes), i.e. what is really drawn
-                yield return new WaitForEndOfFrame();
-                r = DuoSmoke.Probe();
-                yield return Shot($"smoke_{arg}_{DuoPlugin.Tag}");
-                DuoSmoke.DeskShot($"smoke_{arg}_{DuoPlugin.Tag}_desk");
-                break;
             case "searchview":
                 {
                     string res;

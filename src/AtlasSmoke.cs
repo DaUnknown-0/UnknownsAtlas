@@ -229,7 +229,7 @@ internal static class AtlasSmoke
     {
         if (!Active && !_flashLive) return;                    // nach dem Ende noch ein Durchgang zum Ausblenden
         _flashLive = Active;
-        bool want = Active && !AtlasFrame.Meeting && Mathf.Repeat(AtlasFrame.Now - _flashStart, 2f) < 1f;
+        bool want = Active && !AtlasFrame.Meeting && (CalmEffects.On || Mathf.Repeat(AtlasFrame.Now - _flashStart, 2f) < 1f);
         if (!Fast.Alive(_flash))
         {
             if (!want) return;
@@ -242,7 +242,7 @@ internal static class AtlasSmoke
             _flash.enabled = true;
         }
         if (_flash.gameObject.activeSelf != want) _flash.gameObject.SetActive(want);
-        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, 0.373f);
+        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, CalmEffects.On ? AtlasPlugin.CalmAlarm : 0.373f);
     }
 
     // ------------------------------------------------------------------ Pfeile, Aufgabenliste

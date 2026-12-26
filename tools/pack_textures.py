@@ -5,7 +5,8 @@
 # Thread) und Hochladen (Hauptthread, wenige ms). AtlasTexturePack.cs liest das Format.
 #
 #   python pack_textures.py <ordner> <praefix> [<praefix> ...]           packt <praefix>_floor_*.jpg,
-#                                                                          _props_*.png, _consoles_*.png
+#                                                                          _props_*.png, _consoles_*.png,
+#                                                                          _floor_*.png und _scroll*.png (Zug)
 #   python pack_textures.py --check <ordner> <praefix> [<praefix> ...]   prüft, ob alle .atx aktuell sind
 #
 # Format (little endian): "ATX1", u8 Unity-TextureFormat (10 = DXT1, 12 = DXT5), u8 Version 1, u16 0,
@@ -23,7 +24,8 @@ DXT1, DXT5 = 10, 12
 
 def sources(folder, prefix):
     out = []
-    for pat in (f"{prefix}_floor_*.jpg", f"{prefix}_props_*.png", f"{prefix}_consoles_*.png"):
+    for pat in (f"{prefix}_floor_*.jpg", f"{prefix}_floor_*.png", f"{prefix}_props_*.png", f"{prefix}_consoles_*.png",
+                f"{prefix}_scroll*.png"):
         out += sorted(glob.glob(os.path.join(folder, pat)))
     return out
 
@@ -84,6 +86,10 @@ def pack(path):
     img = Image.open(path)
     img = img.convert("RGBA" if "A" in img.getbands() or img.mode == "P" else "RGB")
     w, h = img.size
+    if h % 4 and "_scroll" in os.path.basename(path):
+        # Landschaftsstreifen (2253 hoch): oben auffuellen, der Streifen haengt im Spiel an seiner Unterkante
+        img = Image.fromarray(np.pad(np.asarray(img), ((4 - h % 4, 0), (0, 0), (0, 0)), mode="edge"), img.mode)
+        w, h = img.size
     if w % 4 or h % 4:
         raise ValueError(f"{path}: {w}x{h} nicht durch 4 teilbar")
     fmt = DXT5 if img.mode == "RGBA" else DXT1

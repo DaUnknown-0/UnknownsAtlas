@@ -42,7 +42,7 @@ GROUPS = [
     ("vanilla_crises", RES, ["task_vc_*.png", "fx_vc_*.png"], []),
     # Zugkarte (Karte im Dateiformat): alles ausser map.json, Knopf, Symbol, Minikarte und Benutzen-Knoepfen
     ("train", "UnknownsAtlas.Maps.train.",
-     ["train_floor_*.png", "train_props_*.png", "train_consoles_*.png", "train_scroll*.png", "train_fx_*.png",
+     ["train_floor_*.atx", "train_props_*.atx", "train_consoles_*.atx", "train_scroll*.atx", "train_fx_*.png",
       "task_train_*.png"],
      ["*_button.png"]),
     # Amberhive: gepackte Atlanten und alle Welt-/Minispielbilder, Szenen im EjectEngine-Namensraum.

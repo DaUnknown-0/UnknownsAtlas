@@ -9,7 +9,7 @@ namespace UnknownsAtlas;
 
 internal static class AtlasAssetCatalog
 {
-    public const string Tag = "v26";
+    public const string Tag = "v27";
 
     public static readonly (string Name, string Res, long Size, string Sha256)[] Files =
     {
@@ -715,26 +715,26 @@ internal static class AtlasAssetCatalog
         ("task_water.png", "UnknownsAtlas.Resources.task_water.png", 11427L, "da8a9686f60e40fb66a8328f0364e2c4409b7bea799d4a4f56b557eb39a0efab"),
         ("task_white.png", "UnknownsAtlas.Resources.task_white.png", 95L, "b1053f89bb82a79f8d33fe961fb79364943688d6fa733b1de98be88f04359cbb"),
         ("task_wire_end.png", "UnknownsAtlas.Resources.task_wire_end.png", 1700L, "2c868e50139ab0ff33093f163bb74eebffb5deea777b21fbd07a8d6d04d3fde7"),
-        ("train_consoles_0.png", "UnknownsAtlas.Maps.train.train_consoles_0.png", 870312L, "af939ecfc6c4613d17007cd2238b818742857003405bcb4f57514253672baa66"),
-        ("train_consoles_1.png", "UnknownsAtlas.Maps.train.train_consoles_1.png", 112585L, "e9410dcb83cf0534e15479173c731321901f227dac67ef96550d7438d6c758a7"),
-        ("train_consoles_2.png", "UnknownsAtlas.Maps.train.train_consoles_2.png", 48623L, "cfe372517c3120b510fcfe7e5867d86af0aee7014bdae98313b8becc9face65c"),
-        ("train_floor_0.png", "UnknownsAtlas.Maps.train.train_floor_0.png", 709335L, "bcba05ba3c05b8539cec7fd7d02d2965a0165649157ec3ededa2a308e70ed8b7"),
-        ("train_floor_1.png", "UnknownsAtlas.Maps.train.train_floor_1.png", 738419L, "820a058007e3451041059d5a950a203c8d01f4304fc803fb4fe7d3b6a9cc7a19"),
-        ("train_floor_2.png", "UnknownsAtlas.Maps.train.train_floor_2.png", 782885L, "0263e9b9115d5e8e3825e27c5fa9fc3074eefee115b4bad92b9a9cdfde73a46f"),
-        ("train_floor_3.png", "UnknownsAtlas.Maps.train.train_floor_3.png", 764283L, "0d1f5940ec27d83a30c7611da93ad7540d07607f8c20a36057d1211154408a44"),
-        ("train_floor_4.png", "UnknownsAtlas.Maps.train.train_floor_4.png", 426500L, "6628b93fc33fa822819998cc29128d6831ee20d86b49d23fb50c90892504fcca"),
-        ("train_floor_5.png", "UnknownsAtlas.Maps.train.train_floor_5.png", 701824L, "07a5d4b3c950093db841546269a840721b314d34cd543bd41415d7517e2e9d18"),
-        ("train_floor_6.png", "UnknownsAtlas.Maps.train.train_floor_6.png", 480118L, "618250097e3f0c5b425a9a3ec33b36b7c6423547ebd9c5fae955b788520b68f3"),
-        ("train_floor_7.png", "UnknownsAtlas.Maps.train.train_floor_7.png", 106304L, "f21a199d0dedbc593b93044787bab145c8667aaafc15369cf8376c7dedf6234b"),
+        ("train_consoles_0.atx", "UnknownsAtlas.Maps.train.train_consoles_0.atx", 509280L, "3aaa67e80caf929b17bb13fc4575a31c5ae2cd8bc5b7343c0d005709cb6f4879"),
+        ("train_consoles_1.atx", "UnknownsAtlas.Maps.train.train_consoles_1.atx", 67002L, "8b68e9148f961746cfbdaeb635bbfea79edf5ec1628855fc47fd5edd757ef915"),
+        ("train_consoles_2.atx", "UnknownsAtlas.Maps.train.train_consoles_2.atx", 30513L, "2948c008760ebd6f25d810b20b4ed5ebf0367ae3bf6dbe723636a26f7c7635de"),
+        ("train_floor_0.atx", "UnknownsAtlas.Maps.train.train_floor_0.atx", 602550L, "11dbeaa72c31422f8b99d2ca034e70857236655fc3ade296fd2df06372b17ced"),
+        ("train_floor_1.atx", "UnknownsAtlas.Maps.train.train_floor_1.atx", 626043L, "7264698129577fce8d0873c72a18015ab2e98d17fa2cd5f45d87d1808a854483"),
+        ("train_floor_2.atx", "UnknownsAtlas.Maps.train.train_floor_2.atx", 647226L, "261c0d9585425d63dc5f16684130fe9d4128ae9087cdb4efcbb9685af2fb3def"),
+        ("train_floor_3.atx", "UnknownsAtlas.Maps.train.train_floor_3.atx", 625825L, "c0cda2ceaacb4432ed49a85e123093d885b0e7cc7f5ac4122a1b239f177f48c1"),
+        ("train_floor_4.atx", "UnknownsAtlas.Maps.train.train_floor_4.atx", 336149L, "418145c062036eee2649a31c2f34764dec5b136ee77b60838bae41010b489c34"),
+        ("train_floor_5.atx", "UnknownsAtlas.Maps.train.train_floor_5.atx", 595933L, "592a2127a7fca3b5c5455a90bd9e7be0bf13a52afc3835f6f352db1f5262ea73"),
+        ("train_floor_6.atx", "UnknownsAtlas.Maps.train.train_floor_6.atx", 385244L, "f377d3ecf0940051073d350dbe4ba7a6635cb0c4124a71d79855b172c12694ea"),
+        ("train_floor_7.atx", "UnknownsAtlas.Maps.train.train_floor_7.atx", 105420L, "7333e2ffa6e81afdf3938d79220943e2917a79f9a8092c8caaf51b9b232cd30e"),
         ("train_fx_fire.png", "UnknownsAtlas.Maps.train.train_fx_fire.png", 39234L, "9ec7599a9d9467a85c42e46dd3c387783135b0dd4e2f1d1e7c730cf92d6f75e7"),
         ("train_fx_smoke.png", "UnknownsAtlas.Maps.train.train_fx_smoke.png", 101066L, "33f56e828d08fb4e6a57e241263caabdae58d5d04f7945cf8dc80fb24ee82179"),
         ("train_fx_spark.png", "UnknownsAtlas.Maps.train.train_fx_spark.png", 100486L, "97a71a77e5b227443af3a0ee1a539822f6f208ad56da6feca2ddb92dc92803ae"),
         ("train_fx_speed.png", "UnknownsAtlas.Maps.train.train_fx_speed.png", 5559L, "da68e301101f9589a7dd6678b7202c63b59e344e0a232995a3e15310d3f19e21"),
         ("train_intro.cine", "UnknownsAtlas.Maps.train.train_intro.cine", 62564388L, "f012d1606c75440e8da3aa23d14c6634917d4d48e9dcc7899fba59060476fd18"),
-        ("train_props_0.png", "UnknownsAtlas.Maps.train.train_props_0.png", 678016L, "a2eb7b2678c5ce607da3802404b61b308227f85ed35dd3a78b5701a8c5f312c7"),
-        ("train_props_1.png", "UnknownsAtlas.Maps.train.train_props_1.png", 484986L, "c2402eae636d811b185aa9aa08f21d3154727ab759e6ce71b25008d2271b5bab"),
-        ("train_scroll_0.png", "UnknownsAtlas.Maps.train.train_scroll_0.png", 3110230L, "aef5a75369980d8911522f453def79546028a9d9b5b4d536774bc5fc7e2e2091"),
-        ("train_scroll_far_0.png", "UnknownsAtlas.Maps.train.train_scroll_far_0.png", 456240L, "8b8f0ed4d9ef4f166a385c3a61768f5211fdd2191fe9aed8b3247e1a16ee2581"),
+        ("train_props_0.atx", "UnknownsAtlas.Maps.train.train_props_0.atx", 530193L, "58b9742ef4bf54ec275251da1811719cbf6475a34092022dce03ded4dabeb056"),
+        ("train_props_1.atx", "UnknownsAtlas.Maps.train.train_props_1.atx", 399419L, "e33495200b7492b8c4718d27c6dc718ab9bf25fc74860570c1a84afcc9e10049"),
+        ("train_scroll_0.atx", "UnknownsAtlas.Maps.train.train_scroll_0.atx", 2947941L, "3757c55e2f8d1f6ceed8203188687e33a2daae2d5c689fbbfe0aac69b3dabe65"),
+        ("train_scroll_far_0.atx", "UnknownsAtlas.Maps.train.train_scroll_far_0.atx", 306362L, "b1cb001ca2ead4b0521fd713c785c4b367f4a39b408c9f36a4f84ebae00a3e01"),
         ("wald_consoles_0.atx", "UnknownsAtlas.Resources.wald_consoles_0.atx", 427169L, "0b1f4f93f4e9585b211a7e8135a09ba45dc62c57b3b09f23fb9bea9111c6ebca"),
         ("wald_consoles_1.atx", "UnknownsAtlas.Resources.wald_consoles_1.atx", 21754L, "fb5ff1629fba5ee013aa89ebc69334375e9d58afaede723ac8a638410e964a01"),
         ("wald_floor_0.atx", "UnknownsAtlas.Resources.wald_floor_0.atx", 705881L, "f8866b76c703ab9d746a69de9cd553aba276057e82cc92fa787a0440ece937db"),

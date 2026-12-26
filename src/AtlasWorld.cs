@@ -203,7 +203,7 @@ internal static class AtlasWorld
             // Krisen der Vanilla-Karten laufen ohne gebaute Atlas-Karte
             if (op == AtlasVanillaCrisis.OpCrisis) { AtlasVanillaCrisis.Receive(__instance, fromHost, reader); return; }
             // Vorspann einer Karte: Ansage und Ueberspringen kommen vor dem Kartenbau
-            if (op == AtlasCinematic.OpCine) { AtlasCinematic.Receive(fromHost, reader); return; }
+            if (op == AtlasCinematic.OpCine) { AtlasCinematic.Receive(__instance, fromHost, reader); return; }
             if (!AtlasMuseumBuilder.Active) return;
             switch (op)
             {
@@ -1065,6 +1065,13 @@ internal static class AtlasWorld
                 }
                 break;
             case "cams": AtlasMapShot.OpenCamerasForDiag(); break;
+            // Raketen wie von einem anderen Mod aus (AtlasFireworkShow), Foto nach 1,5 s
+            case "rockets":
+                var at = PlayerControl.LocalPlayer.GetTruePosition();
+                AtlasFireworkShow.Rocket(at + new Vector2(-2.2f, 1.2f), 1.6f, null, 0.12f, 0f);
+                AtlasFireworkShow.Rocket(at + new Vector2(2.2f, 1.6f), 1.2f, Color.cyan, 0.12f, 3f);
+                AtlasFireworkShow.Rocket(at + new Vector2(0.2f, 1.9f), 1.8f, null, 0.12f, 1.5f);
+                break;
             // Museum-Sabotage "Rex erwacht": rex, rexmusic, rexlight, rexboth, rexlose (AtlasRex.Diag)
             case var r when r.StartsWith("rex", StringComparison.Ordinal) || r == "arrowinfo": AtlasRex.Diag(r, Snap); break;
             // Zug-Sabotage "Conductor's Round": ticket, ticketstamp, ticketlose (AtlasTicket.Diag)

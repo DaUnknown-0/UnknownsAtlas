@@ -311,7 +311,6 @@ internal static partial class DuoHost
             "edge" => PlanEdge(),
             "features" => PlanFeatures(),
             "uidump" => DuoUiDump.Plan(report),
-            "smokescreen" => PlanSmokescreen(),
             _ => PlanSmoke(),
         };
         yield return plan;

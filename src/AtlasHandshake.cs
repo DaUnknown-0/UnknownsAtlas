@@ -62,7 +62,8 @@ internal static class AtlasHandshake
     private static readonly Dictionary<int, Peer> Peers = new();
     private static readonly Dictionary<int, float> BuildFailedAt = new();
     private static bool _sent, _boardDirty = true, _boardListed;
-    private static float _resendAt, _nextCheck;
+    private static float _resendAt, _nextCheck, _joinedAt, _sentAt, _answerAt = -1f;
+    private static string _sentWhat;
     private static List<string> _warn = new();
     private static string _warnText;
 
@@ -91,6 +92,9 @@ internal static class AtlasHandshake
         string liveKey = AtlasSelection.CurrentKey ?? "";
         string liveHash = AtlasLive.HashOf(AtlasSelection.CurrentKey) ?? (ac.AmHost && !AtlasLive.HostPending(AtlasSelection.CurrentKey) ? AtlasLive.None : "");
         string liveSha = AtlasLive.ShaOf(AtlasSelection.CurrentKey);
+        _sentWhat = HelloContent();
+        _sentAt = Time.unscaledTime;
+        _answerAt = -1f;
         Peers[ac.ClientId] = new Peer(v, LocalEnabled, maps, liveKey, liveHash);
         _boardDirty = true;
         AtlasWorld.Send(OpHello, w =>
@@ -105,6 +109,27 @@ internal static class AtlasHandshake
             // Beim Host ist das die Vorgabe fuer alle (Commit + Pruefsumme), bei Gaesten ihr geladener Stand.
             w.Write(liveKey); w.Write(liveSha); w.Write(liveHash);
         });
+    }
+
+    /// <summary>Alles, was im Hallo steht, dazu der Host: aendert sich etwas davon, wird neu gesendet.</summary>
+    private static string HelloContent()
+    {
+        var ac = AmongUsClient.Instance;
+        string key = AtlasSelection.CurrentKey;
+        return string.Join("|", ac.HostId, LocalEnabled, key, AtlasLive.HashOf(key), AtlasLive.ShaOf(key), AtlasLive.HostPending(key),
+                           string.Join(",", AtlasSelection.ExternalMaps.Select(m => m.Key + "=" + m.ContentVersion)));
+    }
+
+    /// <summary>
+    /// Wann das Hallo in der Lobby neu geht (bis 1.2.1 alle 5 s, bei 15 Personen dauernder Verkehr): sofort, wenn sich
+    /// sein Inhalt geaendert hat, in den ersten 20 s nach dem Beitritt alle 5 s, danach nur als Sicherheitsnetz alle 45 s.
+    /// Der Empfaenger behaelt den Stand bis zum Verlassen der Lobby (Peers), auch aeltere Versionen.
+    /// </summary>
+    private static bool HelloDue(float now)
+    {
+        if (now < _resendAt) return false;
+        _resendAt = now + 1f;
+        return now - _sentAt >= (now - _joinedAt < 20f ? 5f : 45f) || HelloContent() != _sentWhat;
     }
 
     /// <summary>The local map list changed (a map of another plugin joined late): the next lobby tick sends the hello again.</summary>
@@ -134,8 +159,12 @@ internal static class AtlasHandshake
                     liveKey = reader.ReadString(); liveSha = reader.ReadString(); liveHash = reader.ReadString();
                     if (UnknownsNet.SenderIsHost(sender) && !ac.AmHost) AtlasLive.FromHost(liveKey, liveSha, liveHash);
                 }
+                bool known = Peers.ContainsKey(sender.OwnerId);
                 Peers[sender.OwnerId] = new Peer(new Version(a, b, c, d), enabled, maps, liveKey, liveHash);
                 _boardDirty = true;
+                // Wer zum ersten Mal gruesst, steht jetzt sicher in der Lobby: ihm den eigenen Stand sagen
+                // (2 s sammeln: nach einer Runde gruessen alle auf einmal)
+                if (!known && _answerAt < 0f) _answerAt = Time.unscaledTime + 2f;
                 break;
             }
             case OpBuildFailed when ac.AmHost:
@@ -157,9 +186,13 @@ internal static class AtlasHandshake
     [HarmonyPatch(typeof(AmongUsClient), nameof(AmongUsClient.OnGameJoined))]
     internal static void AmongUsClient_OnGameJoined_Postfix()
     {
+        RoundLog.Flush();                                       // Runde vorzeitig verlassen: hier ist sie sicher vorbei
         Peers.Clear();
         BuildFailedAt.Clear();
         _sent = false;
+        _joinedAt = Time.unscaledTime;
+        _extraSince = -1f;
+        _extraText = null;
         _boardDirty = true;
     }
 
@@ -273,21 +306,20 @@ internal static class AtlasHandshake
         {
             float now = Time.unscaledTime;
             bool chosen = AtlasMapChosen;
-            if ((!_sent || (chosen && now >= _resendAt)) && PlayerControl.LocalPlayer != null)
-            {
-                _sent = true; _resendAt = now + 5f; SendHello();
-            }
+            if (PlayerControl.LocalPlayer != null && (!_sent || (_answerAt >= 0f && now >= _answerAt) || (chosen && HelloDue(now)))) { _sent = true; SendHello(); }
             PublishBoard(chosen);
+            if (!chosen && AmHost && Online && __instance != null && __instance.startState != GameStartManager.StartingStates.Countdown)
+            {
+                BlockStartButton(__instance, false);
+                string extra = ExtraSabotageText(now);
+                if (extra == null) RestoreText(__instance); else ShowText(__instance, extra);
+                return;
+            }
             if (!chosen || !AmHost || !Online || __instance == null) { BlockStartButton(__instance, false); RestoreText(__instance); return; }
             if (__instance.startState == GameStartManager.StartingStates.Countdown) { RestoreText(__instance); return; }
             if (now >= _nextCheck) { _nextCheck = now + 0.25f; _warn = Mismatches(); _warnText = null; }
             BlockStartButton(__instance, _warn.Count > 0);
             if (_warn.Count == 0) { RestoreText(__instance); return; }
-            var text = __instance.GameStartText;
-            if (!Fast.Alive(text)) return;
-            string had = text.text;
-            if (had != null && had.Contains(Marker)) return;
-
             // TOR setzt den Text jeden Frame zurueck: zusammengebaut wird nur nach einer neuen Pruefung
             if (_warnText == null)
             {
@@ -295,21 +327,52 @@ internal static class AtlasHandshake
                 _warnText = $"<color=#FFA500FF>{Marker}: {(def != null ? def.DisplayName : "Atlas map")} selected, start blocked until everyone has Atlas v{Fmt(Local)}</color>\n" +
                          $"<color=#FF0000FF>{string.Join("\n", _warn)}</color>";
             }
-            text.text = string.IsNullOrEmpty(had) ? _warnText : had + "\n" + _warnText;
-            var cam = Camera.main;
-            if (cam != null)
-            {
-                Vector3 tl = cam.ViewportToWorldPoint(new Vector3(0f, 1f, 10f));
-                tl.z = text.transform.position.z;
-                text.transform.position = tl + new Vector3(0.7f, -0.5f, 0f);
-            }
-            if (!_textStyled) { _textStyled = true; _origAlign = text.alignment; _origPivot = text.rectTransform.pivot; }
-            text.alignment = TMPro.TextAlignmentOptions.TopLeft;
-            text.rectTransform.pivot = new Vector2(0f, 1f);
-            __instance.GameStartTextParent.SetActive(true);
+            ShowText(__instance, _warnText);
         }
         catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} lobby tick: {e.Message}"); _nextCheck = Time.unscaledTime + 5f; }
     }
+
+    private static void ShowText(GameStartManager g, string warning)
+    {
+        var text = g.GameStartText;
+        if (!Fast.Alive(text)) return;
+        string had = text.text;
+        if (had != null && had.Contains(Marker)) return;
+        text.text = string.IsNullOrEmpty(had) ? warning : had + "\n" + warning;
+        var cam = Camera.main;
+        if (cam != null)
+        {
+            Vector3 tl = cam.ViewportToWorldPoint(new Vector3(0f, 1f, 10f));
+            tl.z = text.transform.position.z;
+            text.transform.position = tl + new Vector3(0.7f, -0.5f, 0f);
+        }
+        if (!_textStyled) { _textStyled = true; _origAlign = text.alignment; _origPivot = text.rectTransform.pivot; }
+        text.alignment = TMPro.TextAlignmentOptions.TopLeft;
+        text.rectTransform.pivot = new Vector2(0f, 1f);
+        g.GameStartTextParent.SetActive(true);
+    }
+
+    private static float _extraSince = -1f, _extraCheckAt;
+    private static string _extraText;
+
+    /// <summary>Vanilla-Karte mit eingeschalteten Zusatz-Sabotagen: wegen wem sie in der naechsten Runde ausfallen
+    /// (AtlasVanillaCrisis.HostPrepare). null = alles in Ordnung. Erst nach 6 s, wer eben beitritt, hat noch nicht gegruesst.</summary>
+    private static string ExtraSabotageText(float now)
+    {
+        if (now < _extraCheckAt) return _extraText;
+        _extraCheckAt = now + 1f;
+        _extraText = null;
+        var who = AtlasVanillaCrisis.Wanted() ? VersionMismatches() : null;
+        if (who == null || who.Count == 0) { _extraSince = -1f; return null; }
+        if (_extraSince < 0f) _extraSince = now;
+        if (now - _extraSince < 6f) return null;
+        return _extraText = $"<color=#FFA500FF>{Marker}: extra sabotages stay off until everyone has Atlas v{Fmt(Local)}</color>\n" +
+                            $"<color=#FFD27FFF>{Shortened(who, "\n")}</color>";
+    }
+
+    /// <summary>Hoechstens drei Eintraege, der Rest als Zahl.</summary>
+    internal static string Shortened(List<string> who, string between) =>
+        who.Count <= 4 ? string.Join(between, who) : string.Join(between, who.Take(3)) + $"{between}and {who.Count - 3} more";
 
     // Der Start-Knopf selbst wird gesperrt (Opus-Audit 2026-10-02): der BeginGame-Prefix unten
     // ueberspringt nur das Original, TORs eigener BeginGame-Prefix lief trotzdem und wuerfelte bei
@@ -466,7 +529,7 @@ internal static class AtlasHandshake
         catch (Exception e) { AtlasPlugin.Logger.LogWarning($"{LogPrefix} map check: {e.Message}"); }
     }
 
-    private static void Notify(string msg)
+    internal static void Notify(string msg)
     {
         try
         {

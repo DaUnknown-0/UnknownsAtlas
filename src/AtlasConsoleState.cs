@@ -119,6 +119,7 @@ internal static class AtlasConsoleState
     private static void AmongUsClient_OnGameEnd_Postfix()
     {
         try { Reset(); } catch { }
+        RoundLog.Flush();
     }
 
     // ------------------------------------------------------------------ Takt (aus AtlasTasks, HudManager.Update)

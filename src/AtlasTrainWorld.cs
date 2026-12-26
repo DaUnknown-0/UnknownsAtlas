@@ -159,7 +159,7 @@ internal sealed class AtlasTrainWorld : IAtlasMapWorld
         if (cam == null) return;
         // leichtes Rattern, waechst mit der Fahrt; steht der Zug fast, ist Ruhe
         float f = SpeedFactor;
-        float amount = f < 0.4f ? 0f : 0.006f + 0.03f * Mathf.Clamp01((f - 0.4f) / 2.0f);
+        float amount = f < 0.4f || CalmEffects.On ? 0f : 0.006f + 0.03f * Mathf.Clamp01((f - 0.4f) / 2.0f);
         cam.shakeAmount = amount;
         cam.shakePeriod = 25f + 20f * Mathf.Clamp01(f - 1f);
     }

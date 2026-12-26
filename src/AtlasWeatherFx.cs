@@ -222,7 +222,7 @@ internal static class AtlasWeatherFx
         if (_flashT > 0f)
         {
             _flashT = Mathf.Max(0f, _flashT - dt * 2.2f);
-            float f = _flashT > 0.75f ? 0.85f : _flashT > 0.6f ? 0.1f : _flashT * 0.9f;
+            float f = CalmEffects.On ? _flashT * 0.25f : _flashT > 0.75f ? 0.85f : _flashT > 0.6f ? 0.1f : _flashT * 0.9f;
             _flash.color = Fast.Rgba(0.9f, 0.95f, 1f, f);
             _flashShown = true;
         }

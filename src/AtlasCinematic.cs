@@ -14,8 +14,10 @@
 //   - Jeder Client, IntroCutscene.CoBegin: die Intro-Koroutine wartet, bis der Vorspann fertig ist, dann laeuft das
 //     Rollen-Intro unveraendert weiter.
 //   - Host: Leertaste/Esc/Enter oder Klick auf den Hinweis -> Op 21 Sub 1 an alle, alle hoeren sofort auf.
-//   - Fehlt einem Client das Paket, sieht er fuer dieselbe Dauer eine schwarze Flaeche (die Runde startet fuer alle
-//     gleich).
+//   - Alle anderen stimmen mit denselben Tasten ab: Op 21 Sub 2 an den Host. Der meldet den Stand (Sub 3 [Stimmen]
+//     [noetig]); will mehr als die Haelfte weiter, ist der Vorspann fuer alle vorbei (Sub 1).
+//   - Fehlt einem Client das Paket, sieht er fuer dieselbe Dauer die Uebersichtskarte, den Kartennamen, die Untertitel
+//     (AtlasCinematicTexts) und wie lange es noch dauert (die Runde startet fuer alle gleich).
 //
 // Paket (.cine, Format HWP1): meta.json, f0000.jpg ..., audio_de.pcm, audio_en.pcm
 // (16 bit mono, Rate aus meta.json; Stimme und Geraeusche schon gemischt). Untertitel stehen in meta.json und werden
@@ -41,7 +43,7 @@ public static class AtlasCinematic
 {
     private const string LogPrefix = "[Atlas/Cinematic]";
     internal const byte OpCine = 21;
-    private const byte SubPlay = 0, SubSkip = 1;
+    private const byte SubPlay = 0, SubSkip = 1, SubVote = 2, SubVotes = 3;
     public const int OptionId = 1728;
 
     private static void Log(string s) => AtlasPlugin.Logger.LogInfo($"{LogPrefix} {s}");
@@ -169,6 +171,8 @@ public static class AtlasCinematic
                 _nextKey = play ? key : null;
                 _nextSeconds = secs;
                 _skip = false;
+                ClearVotes();
+                _votesOpen = play;
                 AtlasWorld.Send(OpCine, w =>
                 {
                     w.Write(SubPlay);
@@ -182,11 +186,13 @@ public static class AtlasCinematic
     }
 
     /// <summary>Aus AtlasWorld.PlayerControl_HandleRpc_Postfix (Kanal 237), vor dessen Karten-Pruefung.</summary>
-    internal static void Receive(bool fromHost, Hazel.MessageReader reader)
+    internal static void Receive(PlayerControl from, bool fromHost, Hazel.MessageReader reader)
     {
-        if (!fromHost) return;
         byte sub = reader.ReadByte();
-        if (sub == SubPlay)
+        if (sub == SubVote) { HostVote(from); return; }
+        if (!fromHost) return;
+        if (sub == SubVotes) { _votes = reader.ReadByte(); _votesNeeded = reader.ReadByte(); }
+        else if (sub == SubPlay)
         {
             bool play = reader.ReadBoolean();
             string key = reader.ReadString();
@@ -194,6 +200,7 @@ public static class AtlasCinematic
             _nextKey = play && key.Length > 0 ? key : null;
             _nextSeconds = secs;
             _skip = false;
+            ClearVotes();
         }
         else if (sub == SubSkip)
         {
@@ -207,7 +214,36 @@ public static class AtlasCinematic
     [HarmonyPatch(typeof(AmongUsClient), nameof(AmongUsClient.OnGameJoined))]
     internal static class JoinedPatch
     {
-        public static void Postfix() { _nextKey = null; _nextSeconds = 0f; _skip = false; }
+        public static void Postfix() { _nextKey = null; _nextSeconds = 0f; _skip = false; ClearVotes(); }
+    }
+
+    // ------------------------------------------------------------------ Abstimmung zum Ueberspringen
+
+    private static readonly HashSet<byte> Voters = new();      // nur beim Host
+    private static int _votes, _votesNeeded;
+    private static bool _voted;
+    private static bool _votesOpen;                            // beim Host: Vorspann angesagt und noch nicht vorbei (wer schneller laedt, stimmt schon ab)
+
+    private static void ClearVotes() { Voters.Clear(); _votes = _votesNeeded = 0; _voted = false; }
+
+    private static void HostVote(PlayerControl from)
+    {
+        var ac = AmongUsClient.Instance;
+        if (ac == null || !ac.AmHost || from == null || _skip || !_votesOpen || !Voters.Add(from.PlayerId)) return;
+        int players = 0;
+        foreach (var info in GameData.Instance.AllPlayers) if (info != null && !info.Disconnected) players++;
+        _votes = Voters.Count;
+        _votesNeeded = players / 2 + 1;                         // mehr als die Haelfte
+        byte v = (byte)Mathf.Min(_votes, 255), need = (byte)Mathf.Min(_votesNeeded, 255);
+        AtlasWorld.Send(OpCine, w => { w.Write(SubVotes); w.Write(v); w.Write(need); });
+        if (_votes >= _votesNeeded) HostSkip($"by {_votes} of {players} players");
+    }
+
+    private static void HostSkip(string who)
+    {
+        _skip = true;
+        AtlasWorld.Send(OpCine, w => w.Write(SubSkip));
+        Log($"intro skipped {who}");
     }
 
     // ------------------------------------------------------------------ Einhaengen vor dem Rollen-Intro
@@ -256,7 +292,7 @@ public static class AtlasCinematic
             yield return step;
         }
         Cleanup();
-        _playing = false;
+        _playing = _votesOpen = false;
     }
 
     [HarmonyPatch(typeof(IntroCutscene), nameof(IntroCutscene.OnDestroy))]
@@ -348,7 +384,7 @@ public static class AtlasCinematic
     private static IEnumerator Play(string key, float announcedSeconds)
     {
         if (_skip) yield break;
-        var read = Sources.TryGetValue(key, out var src) ? src() : null;
+        var read = Sources.TryGetValue(key, out var src) && !DiagMode.Contains("nofilm") ? src() : null;
         var meta = Meta.Load(read);
         bool de = German();
         bool amHost = AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
@@ -398,11 +434,28 @@ public static class AtlasCinematic
         var sub = MakeText("subtitle", 3);
         var note = MakeText("note", 3);
         note.alignment = TextAlignmentOptions.BottomRight;
-        if (amHost) note.text = de ? "<b>[Leertaste]</b> Vorspann für alle überspringen" : "<b>[Space]</b> Skip the intro for everyone";
-        else if (frame == null) note.text = de ? "Vorspann läuft ..." : "Intro playing ...";
 
         float total = meta != null ? meta.Seconds : Mathf.Max(1f, announcedSeconds);
-        if (frame == null) Warn(meta == null ? $"pack for '{key}' missing here, black screen for {total:F1} s" : "first frame unreadable, black screen");
+        if (frame == null) Warn(meta == null ? $"pack for '{key}' missing here, still picture for {total:F1} s" : "first frame unreadable, still picture");
+        var lines = meta?.Lines ?? FallbackLines(key);
+        // Ohne Film: Uebersichtskarte und Name statt Schwarz
+        SpriteRenderer plan = null, logo = null;
+        TextMeshPro title = null, wait = null;
+        if (frame == null)
+        {
+            try
+            {
+                var def = AtlasMuseumBuilder.D;
+                if (def != null) plan = Still("plan", AtlasAssets.MapMinimapSprite(def, 1f), 1, new Color(0.62f, 0.74f, 0.95f, 0.38f));
+                logo = Still("logo", AtlasSelection.LogoOf(key, 3.2f), 2, Color.white);
+                if (logo == null) { title = MakeText("title", 3); title.text = $"<b>{def?.DisplayName ?? key}</b>"; }
+            }
+            catch (Exception e) { Warn($"still picture failed: {e.Message}"); }
+            wait = MakeText("wait", 3);
+            wait.color = new Color(1f, 1f, 1f, 0.75f);
+        }
+        int noteVotes = -1, waitShown = -1;
+        bool noteVoted = false;
 
         // Ton: Stimme + Geraeusche (schon gemischt) in der Spielsprache
         if (meta != null)
@@ -448,6 +501,47 @@ public static class AtlasCinematic
                     shown = want;
                 }
             }
+            else
+            {
+                float left = Mathf.Max(0f, total - t);
+                if (plan != null)
+                {
+                    var b = plan.sprite.bounds.size;
+                    float s = Mathf.Min(cw * 0.86f / b.x, ch * 0.62f / b.y) * (1f + 0.04f * t / total);   // langsam naeher
+                    plan.transform.localScale = new Vector3(s, s, 1f);
+                    plan.transform.localPosition = new Vector3(0f, ch * 0.06f, 0f);
+                }
+                if (logo != null)
+                {
+                    float s = Mathf.Min(cw * 0.5f, ch * 0.9f) / logo.sprite.bounds.size.x;
+                    logo.transform.localScale = new Vector3(s, s, 1f);
+                    logo.transform.localPosition = new Vector3(0f, ch * 0.08f, -0.5f);
+                }
+                if (title != null)
+                {
+                    title.rectTransform.sizeDelta = new Vector2(cw * 0.8f, ch * 0.2f);
+                    title.transform.localPosition = new Vector3(0f, ch * 0.08f, -1f);
+                    title.fontSize = ch * 1.1f;
+                }
+                wait.rectTransform.sizeDelta = new Vector2(cw * 0.8f, ch * 0.08f);
+                wait.transform.localPosition = new Vector3(0f, -ch * 0.12f, -1f);
+                wait.fontSize = ch * 0.32f;
+                int sec = Mathf.CeilToInt(left);
+                if (sec != waitShown)
+                {
+                    waitShown = sec;
+                    wait.text = de ? $"Der Vorspann ist hier noch nicht geladen. Es geht weiter in {sec} s."
+                                   : $"The intro is not downloaded here yet. The round goes on in {sec} s.";
+                }
+            }
+            if (note.text.Length == 0 || noteVotes != _votes || noteVoted != _voted)
+            {
+                noteVotes = _votes; noteVoted = _voted;
+                string count = _votes > 0 ? $" ({_votes}/{_votesNeeded})" : "";
+                note.text = amHost ? (de ? "<b>[Leertaste]</b> Vorspann für alle überspringen" : "<b>[Space]</b> Skip the intro for everyone") + count
+                    : _voted ? (de ? "Für Überspringen gestimmt" : "Voted to skip") + count
+                    : (de ? "<b>[Leertaste]</b> Für Überspringen stimmen" : "<b>[Space]</b> Vote to skip") + count;
+            }
             // Untertitel im unteren Sechstel des Bildes
             float picH = frame != null ? _tex.height / 100f * fit : ch;
             float picW = frame != null ? _tex.width / 100f * fit : cw;
@@ -460,8 +554,8 @@ public static class AtlasCinematic
             FitBackground(subBg, sub, picW * 0.86f, picH * 0.012f);
             FitBackground(noteBg, note, picW * 0.5f, picH * 0.008f);
             Line line = null;
-            if (meta != null)
-                foreach (var l in meta.Lines)
+            if (lines != null)
+                foreach (var l in lines)
                     if (de ? (t >= l.SDe && t <= l.EDe) : (t >= l.SEn && t <= l.EEn)) { line = l; break; }
             if (line != current)
             {
@@ -474,13 +568,12 @@ public static class AtlasCinematic
                     sub.text = (who.Length > 0 ? $"<color=#E8B04A>{who}:</color> " : "") + txt;
                 }
             }
-            // Host ueberspringt fuer alle
-            if (amHost && !_skip && (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Return)
+            // Host ueberspringt fuer alle, die anderen stimmen ab
+            if ((amHost || !_voted) && !_skip && (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Return)
                 || (Input.GetMouseButtonDown(0) && Clicked(view, note))))
             {
-                _skip = true;
-                AtlasWorld.Send(OpCine, w => w.Write(SubSkip));
-                Log("intro skipped by the host");
+                if (amHost) HostSkip("by the host");
+                else { _voted = true; AtlasWorld.Send(OpCine, w => w.Write(SubVote)); }
             }
             if (_skip) break;
             // die letzten 0,3 s ausblenden
@@ -489,6 +582,29 @@ public static class AtlasCinematic
             yield return null;
         }
         Cleanup();
+    }
+
+    private static SpriteRenderer Still(string name, Sprite sprite, int order, Color color)
+    {
+        if (sprite == null) return null;
+        var go = new GameObject(name) { layer = _layer };
+        go.transform.SetParent(_root.transform, false);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        sr.color = color;
+        sr.sortingLayerID = _sortLayer;
+        sr.sortingOrder = _baseOrder + order;
+        return sr;
+    }
+
+    /// <summary>Untertitel der eingebauten Vorspanne, solange das Paket fehlt.</summary>
+    private static List<Line> FallbackLines(string key)
+    {
+        if (!AtlasCinematicTexts.Lines.TryGetValue(key, out var known)) return null;
+        var list = new List<Line>();
+        foreach (var l in known)
+            list.Add(new Line { Speaker = l.Speaker, SpeakerDe = l.SpeakerDe, En = l.En, De = l.De, SEn = l.SEn, EEn = l.EEn, SDe = l.SDe, EDe = l.EDe });
+        return list;
     }
 
     private static string Frame(int i) => $"f{i:0000}.jpg";
@@ -596,7 +712,8 @@ public static class AtlasCinematic
     // ------------------------------------------------------------------ Diagnose (Freeplay)
 
     // ATLAS_CINE_DIAG=<key>[,skip]: spielt den Vorspann 2 s nach dem Kartenbau ohne Host-Entscheidung, fotografiert
-    // ihn (AtlasShots/cine_<t>.png) und beendet das Spiel danach ("skip": nach 3 s ueberspringen).
+    // ihn (AtlasShots/cine_<t>.png) und beendet das Spiel danach ("skip": nach 3 s ueberspringen, "nofilm": so, als
+    // waere der Film nicht geladen, "keep": danach weiterspielen).
     private static readonly string DiagMode = Environment.GetEnvironmentVariable("ATLAS_CINE_DIAG") ?? "";
     private static float _diagAt = -1f;
     private static bool _diagDone;
@@ -630,14 +747,14 @@ public static class AtlasCinematic
         string dir = Path.Combine(BepInEx.Paths.GameRootPath, "AtlasShots");
         Directory.CreateDirectory(dir);
         _playing = true;
-        var play = Play(key, 0f);
+        var play = Play(key, DiagMode.Contains("nofilm") ? 9f : 0f);
         while (true)
         {
             bool more;
             try { more = play.MoveNext(); } catch (Exception e) { AtlasPlugin.Logger.LogError($"{LogPrefix} diag playback: {e}"); more = false; }
             if (!more) break;
             float t = Time.time - t0;
-            if (skip && t >= 3f && !_skip) { _skip = true; Log("diag: skip"); }
+            if (skip && t >= (DiagMode.Contains("nofilm") ? 8f : 3f) && !_skip) { _skip = true; Log("diag: skip"); }
             if (next < at.Length && t >= at[next])
             {
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir, FormattableString.Invariant($"cine_{key}_{at[next]:0.0}s.png")));
@@ -649,6 +766,7 @@ public static class AtlasCinematic
         _playing = false;
         Log($"diag: done after {Time.time - t0:F1} s");
         yield return new WaitForSeconds(1f);
+        if (DiagMode.Contains("keep")) yield break;
         Log("diag: all done");
         Application.Quit();
     }

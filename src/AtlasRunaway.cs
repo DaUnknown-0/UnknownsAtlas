@@ -98,8 +98,24 @@ internal static class AtlasRunaway
         if (station > 1 || MyInput[station] == on) return;
         MyInput[station] = on;
         if (!Active && on) return;
+        Report(station, on);
+    }
+
+    private static void Report(byte station, bool on)
+    {
+        _reportAt = Time.time + 1.5f;
         if (AmHost) HostInput(PlayerControl.LocalPlayer, station, on);
         else Send(SubInput, w => { w.Write(station); w.Write(on); });
+    }
+
+    private static float _reportAt;
+
+    /// <summary>Gehaltene Station alle 1,5 s neu melden (Hostwechsel, siehe AtlasVanillaCrisis.KeepReporting).</summary>
+    private static void KeepReporting()
+    {
+        if (!(MyInput[0] || MyInput[1]) || Time.time < _reportAt) return;
+        if (MyInput[0]) Report(0, true);
+        if (MyInput[1]) Report(1, true);
     }
 
     // ------------------------------------------------------------------ Host
@@ -242,6 +258,7 @@ internal static class AtlasRunaway
         if (!Available || !AtlasMuseumBuilder.Active) return;
         FlashTick();
         if (!Active) return;
+        KeepReporting();
         if (AmHost) HostTick(dt);
         else TimeLeft = Mathf.Max(0f, TimeLeft - dt);
         if (!Active) return;
@@ -264,7 +281,7 @@ internal static class AtlasRunaway
     {
         if (!Active && !_flashLive) return;                    // nach dem Ende noch ein Durchgang zum Ausblenden
         _flashLive = Active;
-        bool want = Active && !AtlasFrame.Meeting && Mathf.Repeat(AtlasFrame.Now - _flashStart, 2f) < 1f;
+        bool want = Active && !AtlasFrame.Meeting && (CalmEffects.On || Mathf.Repeat(AtlasFrame.Now - _flashStart, 2f) < 1f);
         if (!Fast.Alive(_flash))
         {
             if (!want) return;
@@ -277,7 +294,7 @@ internal static class AtlasRunaway
             _flash.enabled = true;
         }
         if (_flash.gameObject.activeSelf != want) _flash.gameObject.SetActive(want);
-        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, 0.373f);
+        if (want) _flash.color = Fast.Rgba(1f, 0f, 0f, CalmEffects.On ? AtlasPlugin.CalmAlarm : 0.373f);
     }
 
     // ------------------------------------------------------------------ Pfeile, Aufgabenliste

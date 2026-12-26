@@ -39,9 +39,12 @@ internal static class AtlasAutoFreeplay
         if (addr == "127.0.0.1" || addr == "localhost") port = (ushort)TestPort;
     }
 
-    private static void MoveTestPort()
+    private static bool _portMoved;
+
+    internal static void MoveTestPort()
     {
-        if (TestPort <= 0) return;
+        if (TestPort <= 0 || _portMoved) return;
+        _portMoved = true;
         try
         {
             var h = new Harmony("unknowns.atlas.testport");
@@ -54,10 +57,31 @@ internal static class AtlasAutoFreeplay
         catch (Exception e) { AtlasPlugin.Logger.LogError($"[Atlas/Diag] auto freeplay: moving the local port failed: {e}"); }
     }
 
+    internal static bool Wanted => !string.IsNullOrWhiteSpace(AtlasPlugin.CfgTaskTest?.Value) && !string.IsNullOrWhiteSpace(AtlasPlugin.CfgForceMap?.Value);
+
+    /// <summary>Zweiter Durchgang im selben Spiel: TaskTest = "&lt;erster Test&gt;;&lt;Karte&gt;;&lt;ATLAS_CINE_DIAG oder leer&gt;;&lt;Tests&gt;".</summary>
+    internal static bool Chained => (AtlasPlugin.CfgTaskTest?.Value ?? "").Split(';').Length == 4;
+
+    /// <summary>Vor dem Patchen: die Vorspann-Diagnose liest ihre Vorgabe aus der Umgebung.</summary>
+    internal static void ReadChain()
+    {
+        if (Chained && AtlasPlugin.CfgTaskTest.Value.Split(';')[2] is { Length: > 0 } cine) Environment.SetEnvironmentVariable("ATLAS_CINE_DIAG", cine);
+    }
+
+    internal static void NextInChain()
+    {
+        if (!Chained) return;
+        var part = AtlasPlugin.CfgTaskTest.Value.Split(';');
+        AtlasPlugin.CfgForceMap.Value = part[1];
+        AtlasPlugin.CfgTaskTest.Value = part[3];
+        _fired = false;
+        AtlasPlugin.Logger.LogInfo($"[Atlas/Diag] next: map {part[1]}, tests {part[3]}");
+        AmongUsClient.Instance.ExitGame(DisconnectReasons.ExitGame);
+    }
+
     internal static void Postfix(MainMenuManager __instance)
     {
-        if (_fired) return;
-        if (string.IsNullOrWhiteSpace(AtlasPlugin.CfgTaskTest?.Value) || string.IsNullOrWhiteSpace(AtlasPlugin.CfgForceMap?.Value)) return;
+        if (_fired || !Wanted || !AtlasLobbyShot.Done) return;       // Lobbyfotos zuerst, danach kommt das Hauptmenue noch einmal
         _fired = true;
         __instance.StartCoroutine(Run());
     }

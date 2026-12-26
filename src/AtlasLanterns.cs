@@ -182,7 +182,7 @@ internal static class AtlasLanterns
         l.Lit = light;
         l.Until = Time.time + Duration;
         Broadcast(idx);
-        AtlasPlugin.Logger.LogInfo($"{LogPrefix} lantern {idx} {(light ? "lit" : "snuffed")} by {from.PlayerId}");
+        RoundLog.Info(AtlasPlugin.Logger, $"{LogPrefix} lantern {idx} {(light ? "lit" : "snuffed")} by {from.PlayerId}");   // ausblasen duerfen nur Impostor: geheim bis zum Rundenende
         return true;
     }
 

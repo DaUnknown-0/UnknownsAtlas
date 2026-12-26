@@ -13,16 +13,20 @@ other plugins read from the repository the plugin names with `AtlasMaps.SetLiveS
 
 ## How it reaches the players
 
-1. The host looks up the newest commit of the branch when the lobby opens, when a map is chosen and every 90 s while
+1. The host looks up the newest commit of the branch (Git reference list of GitHub, the API only as a fallback) when the lobby opens, when a map is chosen and every 90 s while
    the lobby is open. Nothing changes during the start countdown or a round.
 2. The host downloads `live/<key>.json` of exactly that commit and sends commit and SHA-256 in the Atlas hello.
-3. Guests download the same commit and report their SHA-256 back.
+3. Guests check that the commit really belongs to the official branch (GitHub also serves commits of foreign copies under
+   the address of the original repository), download it and report their SHA-256 back. A guest who finds the same file on
+   `main` needs no further request; otherwise the tip, the last 20 commits and finally the API decide. A commit that is
+   not on the branch is refused, and the start button names the player.
 4. Before the start the handshake compares: the host's start button stays blocked ("still loading the map
    corrections") until everybody has the host's state. During the round everybody plays the same map.
 
 A push therefore reaches every lobby within about 90 seconds, at the latest with the next lobby. No game restart and no
-mod update are needed. Without a connection the host keeps the state he has; with none at all he plays the built-in map
-and so does everybody else.
+mod update are needed. Without a connection the host keeps the state he has. If he has none yet, he uses the last good
+state from `BepInEx/cache/UnknownsAtlas/live/<key>/`, and without that the built-in map. He gets a note in the lobby in
+both cases, and everybody else plays the same as he does.
 
 ## Format (format 1)
 
@@ -59,7 +63,8 @@ Set `[LiveMaps] ExportFolder` in `com.daunknown0.atlas.cfg` to a folder. Every m
 
 - Freeplay: set `[LiveMaps] LocalFolder` to a folder that contains `live/<key>.json` (and `live/files/<key>/`). The
   corrections are read at every map build, no repository involved.
-- Online: push to a separate branch and set `[LiveMaps] Branch` on the host only. Guests follow the host.
+- Online: push to a separate branch and set `[LiveMaps] Branch` to it on the host AND on every guest. Since the check of
+  the origin a guest only accepts commits of `main` and of the branch in his own config.
 
 The log shows each step with the prefix `[Atlas/Live]`: `corrections <hash> loaded (commit ...)`,
 `corrections <hash> applied (n field(s), m file(s))`, or why they could not be applied (the map then stays as built).

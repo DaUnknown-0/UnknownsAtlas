@@ -127,13 +127,13 @@ internal static class AtlasParkFun
         switch (sub)
         {
             case LukasReq:
-                if (!alive || now < _lukasUntil) return;
+                if (!alive || now < _lukasUntil || !AtThe(pc, AtlasParkWorldData.LukasUse)) return;
                 Broadcast(LukasHit, pid, 0);
                 break;
             case CostumeReq:
                 if (arg == 1)
                 {
-                    if (!alive || _wearer != None || _worn.Contains(pid) || now < _rackFreeAt) return;
+                    if (!alive || _wearer != None || _worn.Contains(pid) || now < _rackFreeAt || !AtThe(pc, AtlasParkWorldData.CostumeUse)) return;
                     Broadcast(CostumeState, pid, 0);
                 }
                 else if (_wearer == pid) Broadcast(CostumeState, None, 0);
@@ -150,6 +150,10 @@ internal static class AtlasParkFun
                 break;
         }
     }
+
+    /// <summary>Host: steht dieser Spieler wirklich dort, ausserhalb eines Meetings? (Der eigene Radius ist 1,3.)</summary>
+    private static bool AtThe(PlayerControl pc, Vector2 spot) =>
+        MeetingHud.Instance == null && ExileController.Instance == null && AtlasUse.HostNear(pc, spot, 1.3f);
 
     private static void Apply(byte sub, byte a, byte b)
     {
@@ -626,6 +630,7 @@ internal static class AtlasParkFun
                 foreach (var pc in PlayerControl.AllPlayerControls)
                     if (pc != null && pc != lp && pc.Data != null && !pc.Data.IsDead)
                     {
+                        try { pc.NetTransform.SnapTo(AtlasParkWorldData.CostumeUse + feet); } catch { }   // der Host prueft den Abstand
                         HostRequest(CostumeReq, pc.PlayerId, 1);
                         snap(pc.GetTruePosition() + new Vector2(-1.2f, -0.6f) + feet);
                         break;

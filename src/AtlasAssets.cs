@@ -101,9 +101,17 @@ internal static class AtlasAssets
     /// <summary>Gecachte Kartentextur verwerfen (ein Bild der Kartenkorrekturen hat sich geaendert).</summary>
     internal static void ForgetTexture(string res)
     {
-        if (!MapTextures.TryGetValue(res, out var t)) return;
-        MapTextures.Remove(res);
-        if (t != null) { Masks.Remove(t); UnityEngine.Object.Destroy(t); }
+        // mit den Sprites darauf (Bodenkachel unter demselben Namen, Minikarte als "<res>@<Massstab>"): ein Sprite ohne
+        // seine Textur bliebe sonst im Speicher und die Kachel leer
+        string scaled = res + "@";
+        foreach (var key in new List<string>(MapTextures.Keys))
+        {
+            if (key != res && !key.StartsWith(scaled, StringComparison.Ordinal)) continue;
+            if (MapSprites.Remove(key, out var s) && s != null) UnityEngine.Object.Destroy(s);
+            var t = MapTextures[key];
+            MapTextures.Remove(key);
+            if (t != null) { Masks.Remove(t); UnityEngine.Object.Destroy(t); }
+        }
     }
 
     private static string Res(AtlasMapDef m, string file) =>
@@ -441,7 +449,13 @@ internal static class AtlasAssets
         string res = Res(m, string.IsNullOrEmpty(m.MinimapFile) ? $"{m.ResourcePrefix}_minimap.png" : m.MinimapFile);
         string key = $"{res}@{mapScale:F3}";
         if (MapSprites.TryGetValue(key, out var cached) && cached != null) return cached;
-        var tex = LoadTexture(res, asm: m.ResourceAssembly);
+        Texture2D tex = null;
+        if (AtlasLive.TryImage(res, out var live))                    // Bild aus den Kartenkorrekturen
+        {
+            tex = new Texture2D(2, 2, TextureFormat.ARGB32, false) { hideFlags = HideFlags.HideAndDontSave };
+            if (!ImageConversion.LoadImage(tex, live, false)) { UnityEngine.Object.Destroy(tex); tex = null; }
+        }
+        if (tex == null) tex = LoadTexture(res, asm: m.ResourceAssembly);
         if (tex == null) { AtlasPlugin.Logger.LogError($"[Atlas] embedded resource missing: {res}"); return null; }
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.filterMode = FilterMode.Bilinear;
