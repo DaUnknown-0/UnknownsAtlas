@@ -1,5 +1,9 @@
 # Unknown's Atlas
 
+> **Unknown's Atlas geht in Rust weiter: [Atlas-rust](https://github.com/DaUnknown-0/Atlas-rust).** Version 1.3.1 ist die letzte in C#. Sie holt die Rust-Fassungen aller
+> installierten Mods von uns selbst und bittet um einen Neustart, deine Einstellungen bleiben. Klappt ein Start nicht, kommen die C#-Mods zurück.
+> Für das 64-Bit-Spiel (Epic Games, Microsoft Store) gibt es keine Rust-Fassung, dort bleibt es bei 1.3.1.
+
 Neue Karten für Among Us · Copyright (C) 2026 DaUnknown-0 · GPL-3.0-or-later
 
 Fünf vollständig spielbare Karten, auswählbar neben den Vanilla-Karten, jede mit eigenen Räumen, eigenen
@@ -125,5 +129,5 @@ tools/preview_*.py, inspect_*.py                 Abnahme ohne Spiel
 Neu erzeugen: `python tools/gen_museum.py`, `gen_wald.py` bzw. `gen_park.py` (Python 3, Pillow, shapely,
 numpy; mit `PYTHONHASHSEED=0` für gleiche Ergebnisse), danach `dotnet build -c Release`.
 
-Releases entstehen allein durch einen Tag-Push (`vX.Y.Z` stable, `vX.Y.Z.W` Testversion); die CI stempelt die
-Version aus dem Tag und hängt die DLL an.
+Releases baut die CI: den Workflow „Release“ von Hand mit der Nummer starten (`vX.Y.Z`), er stempelt die Version
+und legt die DLL in einen Entwurf.
